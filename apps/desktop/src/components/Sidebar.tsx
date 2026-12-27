@@ -22,7 +22,7 @@ export const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.u
 export function TitleBar({ title, onNewPost }: { title: string; onNewPost?: () => void }) {
   if (!IS_MAC) return <div className="h-frame shrink-0" />;
   return (
-    <div data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-1 ps-[92px] pe-3 select-none">
+    <div data-tauri-drag-region data-glass-frame="" className="flex h-12 shrink-0 items-center gap-1 ps-[92px] pe-3 select-none">
       {onNewPost && (
         <button
           type="button"
@@ -30,7 +30,7 @@ export function TitleBar({ title, onNewPost }: { title: string; onNewPost?: () =
           data-glass-button="accent"
           aria-label={t("titleBar.newPost")}
           title={t("titleBar.newPostShortcut")}
-          className="flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-hover hover:text-ink"
+          className="flex h-7 w-7 items-center justify-center rounded-full glass-accent transition-colors"
         >
           <Add01Icon size={20} />
         </button>
@@ -74,7 +74,7 @@ export function Rail({ route, onCalendar }: { route: Route; onCalendar: () => vo
   const reconnect = !!channels?.some((c) => c.needsReconnect);
   const channelsActive = route.name === "channels" || route.name === "channel-setup";
   return (
-    <nav aria-label={t("sidebar.navLabel")} className="flex w-[60px] shrink-0 flex-col items-center gap-1 pb-3">
+    <nav aria-label={t("sidebar.navLabel")} data-glass-frame="" className="flex w-[60px] shrink-0 flex-col items-center gap-1 pb-3">
       <div className="mb-2">
         <WorkspaceSwitcher />
       </div>

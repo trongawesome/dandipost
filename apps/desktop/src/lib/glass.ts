@@ -1,4 +1,4 @@
-// The Mac app's glass. The window is see-through, with the system's sidebar
+// The Mac app's glass. The window is see-through, with the system's popover
 // material behind the page (src-tauri/tauri.macos.conf.json). This tells the
 // window what to put between the two: a wash of the window colour, and a pane
 // of Liquid Glass behind each `data-glass-button` (src-tauri/src/glass.rs).

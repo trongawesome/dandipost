@@ -74,7 +74,7 @@ export function OpenSlot({ day, slot, onCompose }: { day: Date; slot?: FreeSlot;
         aria-label={t("calendar.newPostOn", { when: formatDate(at, "EEEE d MMMM 'at' HH:mm") })}
         className="absolute inset-0 flex w-full flex-col items-center justify-center gap-1.5 rounded-item border border-dashed border-line-strong text-[12px] text-faint transition-colors hover:border-ink hover:text-ink"
       >
-        <span className="mb-1 grid h-7 w-7 place-items-center rounded-full shadow-control">
+        <span className="mb-1 grid h-7 w-7 place-items-center rounded-full glass-clear">
           <Add01Icon size={14} aria-hidden />
         </span>
         {slot ? (

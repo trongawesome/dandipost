@@ -19,16 +19,22 @@ so light and dark both follow from that file.
   (`src/lib/tint.ts`, `components/WindowColour.tsx`). It sets `window`,
   `window-bg`, the accent family, and the sheet: the window shows through it as through Dia's content layer (white at 80%, dark at 60%), mixed to a solid colour so fields and cards on it match. Pick it in
   Settings → Appearance or from the swatch at the right of the title bar.
-- **Glass** (macOS only): the window is see-through over the system's `sidebar`
-  material, under a wash of the window colour at 35% (`--glass-wash`), so the
+- **Glass** (macOS only): the window is see-through over the system's `popover`
+  material (`sidebar` is flat grey in light mode), under a wash of the window colour at 35% (`--glass-wash`), so the
   title bar, the rail and the gap round the sheet are frosted. From macOS 26,
   both New post buttons (tinted with the accent), the window colour swatch and Settings
   stand on real Liquid Glass: mark a button with `data-glass-button` and
   `src/lib/glass.ts` tells the window (`src-tauri/src/glass.rs`) where to put a
   pane. On the sheet, which is solid, it also opens the white behind the
   button. Panes follow a frame late, so only for buttons that stand still, never
-  in anything that scrolls. The wash is flat: the window colour's gradient
+  in anything that scrolls. Before macOS 26 the frost is the same and those four
+  buttons are drawn by the page (run a debug build with
+  `POSTA_NO_LIQUID_GLASS=1` to see it). The wash is flat: the window colour's gradient
   shows only on Windows and Linux, whose windows stay solid.
+- **Buttons** are pills that look like glass, drawn in CSS on every system: `glass-accent`
+  for the one main action, `glass-clear` for the rest, `glass-danger`, and
+  `glass-ink`. Use `Button`, or the utility on a link that acts as one. Quiet
+  icon buttons and menu rows stay flat.
 - **Sheet**: the page on white, radius 12, hairline edge, inset 5px (`frame`) from the
   window. Panes inside it are split by 1px `line` borders; every pane header
   is 48px (title 14px medium, actions on the right as 28px icon buttons).

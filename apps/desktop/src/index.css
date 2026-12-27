@@ -127,7 +127,9 @@
   --shadow-sheet: 0 0 0 0.5px rgb(21 28 50 / 0.08), 0 1px 2px rgb(21 28 50 / 0.05), 0 6px 16px -8px rgb(21 28 50 / 0.1);
   --shadow-raised: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.1), 0 2px 6px -2px rgb(0 0 0 / 0.08);
   --shadow-control: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 1px 0 rgb(0 0 0 / 0.06);
-  --shadow-accent: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 0 var(--color-accent-shadow), 0 2px 6px -2px var(--color-accent-shadow);
+  /* The rim and the glow of a glass button (the glass-* utilities): colored glass, then clear glass. No drop: they lie flat on the page. */
+  --shadow-glass-tint: inset 0 0 0 0.5px rgb(255 255 255 / 0.16), inset 0 1px 0.5px rgb(255 255 255 / 0.22), inset 0 -1px 0.5px rgb(255 255 255 / 0.18), inset 0 0 7px rgb(255 255 255 / 0.1);
+  --shadow-glass-clear: inset 0 0 0 1px rgb(255 255 255 / 0.65), inset 0 1px 1px rgb(255 255 255 / 0.9), 0 0 0 0.5px rgb(0 0 0 / 0.17);
   --shadow-menu: 0 0 0 0.5px rgb(21 28 50 / 0.1), 0 2px 6px rgb(21 28 50 / 0.06), 0 14px 32px -6px rgb(21 28 50 / 0.22);
   --shadow-dialog: 0 0 0 0.5px rgb(21 28 50 / 0.1), 0 4px 12px rgb(21 28 50 / 0.08), 0 28px 56px -12px rgb(21 28 50 / 0.3);
 
@@ -203,6 +205,7 @@
   --shadow-sheet: inset 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-control: inset 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 0.5px 1px rgb(0 0 0 / 0.3);
   --shadow-raised: inset 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-glass-clear: inset 0 0 0 0.5px rgb(255 255 255 / 0.16), inset 0 1px 0.5px rgb(255 255 255 / 0.16), inset 0 -1px 0.5px rgb(255 255 255 / 0.07);
   --shadow-menu: 0 0 0 1px rgb(255 255 255 / 0.08), 0 4px 10px rgb(0 0 0 / 0.4), 0 16px 36px -8px rgb(0 0 0 / 0.5);
   --shadow-dialog: inset 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 0 3px rgb(0 0 0 / 0.3), 0 28px 56px -12px rgb(0 0 0 / 0.6);
 }
@@ -275,6 +278,11 @@
   :root[data-glass-panes] body {
     background: none;
   }
+  /* The window behind can be any shade, and grey on mid-grey would be lost. */
+  :root[data-glass] [data-glass-frame] {
+    --color-muted: var(--color-ink);
+    --color-ink-soft: var(--color-ink);
+  }
   ::selection {
     background: var(--color-selection);
   }
@@ -334,6 +342,55 @@
 
 @utility hairline {
   border-color: var(--color-line);
+}
+
+/*
+ * Buttons that look like Liquid Glass, drawn by the page: the same on every
+ * system, in lists that scroll and in dialogs, where the window's own panes
+ * (see "glass buttons" below) cannot go. Colored glass for the main action,
+ * clear glass for the rest, ink for the odd dark one.
+ */
+@utility glass-accent {
+  color: var(--color-on-accent);
+  background-color: var(--color-accent);
+  box-shadow: var(--shadow-glass-tint);
+  &:hover:not(:disabled) {
+    background-color: var(--color-accent-hover);
+  }
+  &:disabled {
+    background-color: var(--color-ink-disabled);
+    box-shadow: none;
+  }
+}
+@utility glass-danger {
+  color: var(--color-on-accent);
+  background-color: var(--color-danger);
+  box-shadow: var(--shadow-glass-tint);
+  &:hover:not(:disabled) {
+    filter: brightness(0.95);
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+@utility glass-ink {
+  color: var(--color-on-ink);
+  background-color: var(--color-ink);
+  box-shadow: var(--shadow-glass-tint);
+  &:hover:not(:disabled) {
+    background-color: var(--color-ink-hover);
+  }
+}
+@utility glass-clear {
+  color: var(--color-ink);
+  background-color: var(--color-hover);
+  box-shadow: var(--shadow-glass-clear);
+  &:hover:not(:disabled) {
+    background-color: var(--color-selected);
+  }
+  &:disabled {
+    color: var(--color-faint);
+  }
 }
 
 .scroll-quiet {
@@ -401,7 +458,17 @@
  * while the window is in front (macOS greys it otherwise), so behind another
  * window the accent button shows its own fill instead. The title bar's are
  * round; the rail's keeps the rail's shape.
+ *
+ * macOS before 26 has no Liquid Glass (no `data-glass-panes`): the accent
+ * ones are `glass-accent` already, and the clear ones are drawn here.
  */
+:root[data-glass]:not([data-glass-panes]) [data-glass-button=""]:not([aria-current], [aria-expanded="true"]) {
+  background: var(--color-hover);
+  box-shadow: var(--shadow-glass-clear);
+}
+:root[data-glass]:not([data-glass-panes]) button[data-glass-button] {
+  border-radius: 999px;
+}
 :root[data-glass-panes] button[data-glass-button] {
   border-radius: 999px;
 }

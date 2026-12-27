@@ -1,5 +1,5 @@
 //! The glass of macOS behind the page. The window is see-through there, with the
-//! system's sidebar material at the back (`tauri.macos.conf.json`). Between that
+//! system's popover material at the back (`tauri.macos.conf.json`). Between that
 //! material and the page this puts a wash of the window colour over the whole
 //! window, and above the wash a pane of the system's Liquid Glass wherever the
 //! page says one of its glass buttons is (`src/lib/glass.ts`). Liquid Glass is
@@ -130,6 +130,10 @@ mod mac {
     }
 
     pub fn has_glass() -> bool {
+        // A debug build can be shown as it is on macOS before 26.
+        if cfg!(debug_assertions) && std::env::var_os("POSTA_NO_LIQUID_GLASS").is_some() {
+            return false;
+        }
         glass_class().is_some()
     }
 
@@ -281,7 +285,7 @@ mod tests {
         assert_eq!(mac.remove("transparent"), Some(json!(true)));
         assert_eq!(
             mac.remove("windowEffects"),
-            Some(json!({ "effects": ["sidebar"], "state": "active" }))
+            Some(json!({ "effects": ["popover"], "state": "active" }))
         );
         for key in ["titleBarStyle", "hiddenTitle", "trafficLightPosition"] {
             assert!(mac.remove(key).is_some(), "{key}");
