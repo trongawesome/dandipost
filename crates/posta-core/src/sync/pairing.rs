@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::SyncKey;
-use super::exchange::Device;
-use super::schema::state;
+use super::removal::keys_changed;
+use super::schema::{set_state, state};
 use crate::messages::Msg;
 use crate::providers::Secrets;
 use crate::relay::{cloudflare, sync as relay_sync};
@@ -227,6 +227,7 @@ impl Posta {
         let Some(s) = self.sync_session()? else {
             return Err(Msg::SyncIsOff.into());
         };
+        self.sync_removal_finished()?;
         let secrets = &self.inner.secrets;
         let relay = secrets
             .get(relay_sync::RELAY_KEY)?
@@ -265,13 +266,68 @@ impl Posta {
         )
         .await?;
         self.sync_turn().await?;
-        let others = |d: &Device| !d.this_computer;
-        if !self.sync_devices()?.iter().any(others) {
+        if self.sync_others()?.is_empty() {
             return Err(Msg::PairingCodeOld.into());
         }
         // The bucket came with the rest.
         let bucket = self.media_bucket().await?.map(|b| b.bucket);
         self.relay_record_joined(version as u32, bucket.as_deref())
+    }
+
+    /// The code of a workspace that is here already: takes the keys that
+    /// changed. `false`: none did.
+    async fn sync_renew(&self, code: &PairingCode) -> Result<bool> {
+        let secrets = &self.inner.secrets;
+        let relay = secrets.get(relay_sync::RELAY_KEY)?.unwrap_or_default();
+        let cf = secrets.get(cloudflare::CF_KEY)?.unwrap_or_default();
+        let removed = self.sync_was_removed()?;
+        let same_token = code.cf_token.is_empty() || text(&cf, "token") == code.cf_token;
+        if !removed
+            && same_token
+            && text(&relay, "url") == code.relay_url
+            && text(&relay, "authKey") == code.auth_key
+            && text(&relay, "dataKey") == code.data_key
+            && self.sync_session()?.is_some_and(|s| s.key == code.sync_key)
+        {
+            return Ok(false);
+        }
+        self.relay_check_key(&code.relay_url, &code.auth_key)
+            .await?;
+        {
+            let _relay = self.relay_locks().await;
+            let _one = self.sync_locks().await;
+            self.relay_attach(&code.relay_url, &code.auth_key, &code.data_key)
+                .await?;
+            if !same_token {
+                self.save_cloudflare_token(&code.cf_token, &code.cf_account_id)?;
+            }
+            self.sync_save_key(&code.sync_key, &[])?;
+            self.db(|c| {
+                let tx = db::write_tx(c)?;
+                keys_changed(&tx)?;
+                // Files the others don't know of yet are sealed with the
+                // key from before.
+                tx.execute(
+                    "UPDATE sync_media SET bucket = NULL WHERE media_id IN \
+                       (SELECT id FROM sync_outbox WHERE kind = 'media')",
+                    [],
+                )?;
+                tx.execute("DELETE FROM sync_state WHERE key = 'stopped'", [])?;
+                if removed {
+                    // The relay is told of this computer as of a new one, and
+                    // what was deleted since goes here too.
+                    tx.execute("DELETE FROM sync_state WHERE key = 'store'", [])?;
+                    set_state(&tx, "resync", "1")?;
+                }
+                tx.commit()?;
+                Ok(())
+            })?;
+        }
+        self.changed();
+        if let Err(e) = self.sync_turn().await {
+            tracing::info!("sync: new keys, nothing exchanged yet: {e}");
+        }
+        Ok(true)
     }
 
     /// Joining didn't work: the relay forgets this computer again.
@@ -290,7 +346,7 @@ fn can_sync(version: u64, bucket: Option<&str>) -> bool {
 }
 
 /// The workspace a data folder syncs as.
-fn synced_as(dir: &Path) -> Option<String> {
+pub(crate) fn synced_as(dir: &Path) -> Option<String> {
     let path = dir.join("posta.db");
     if !path.exists() {
         return None;
@@ -301,7 +357,8 @@ fn synced_as(dir: &Path) -> Option<String> {
 impl Workspaces {
     /// Joins the workspace a pairing code is for: a new workspace here, with
     /// everything in it. The workspaces that are here are left alone. It
-    /// does not become current.
+    /// does not become current. If the workspace is here already, it takes
+    /// the code's keys where they changed, and stays the one it is.
     pub async fn join_synced(
         &self,
         code: &PairingCode,
@@ -325,6 +382,10 @@ impl Workspaces {
             .iter()
             .find(|w| synced_as(&w.path).as_deref() == Some(&code.sync_id))
         {
+            let posta = Posta::open_with(&w.path, options(&w.path))?;
+            if posta.sync_renew(code).await? {
+                return Ok(w.clone());
+            }
             return Err(Msg::AlreadyJoined {
                 name: w.name().to_string(),
             }
@@ -347,7 +408,7 @@ impl Workspaces {
         };
         if let Err(e) = joined {
             // Nothing half-done stays behind.
-            if let Err(e) = self.delete_with(new.id(), |dir| options(dir).secrets).await {
+            if let Err(e) = self.erase(new.id(), |dir| options(dir).secrets).await {
                 tracing::warn!("sync: the workspace of a failed join is still here: {e}");
             }
             return Err(e);

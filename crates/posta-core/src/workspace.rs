@@ -557,6 +557,29 @@ impl Workspaces {
         id: &str,
         secrets: impl Fn(&Path) -> Box<dyn SecretStore>,
     ) -> Result<WorkspaceInfo> {
+        // The other computers it syncs with stop listing this one.
+        let dir = self.get(id)?.path;
+        if id != DEFAULT_WORKSPACE_ID
+            && dir.exists()
+            && crate::sync::synced_as(&dir).is_some()
+            && check_workspace_folder(&dir).is_ok()
+            && SchedulerLock::try_acquire(&dir)?.is_some()
+        {
+            let options = PostaOptions {
+                secrets: secrets(&dir),
+                ..PostaOptions::from_env(&dir)
+            };
+            crate::sync::say_farewell(&dir, options).await;
+        }
+        self.erase(id, secrets).await
+    }
+
+    /// [`Workspaces::delete_with`] without telling anyone.
+    pub(crate) async fn erase(
+        &self,
+        id: &str,
+        secrets: impl Fn(&Path) -> Box<dyn SecretStore>,
+    ) -> Result<WorkspaceInfo> {
         if id == DEFAULT_WORKSPACE_ID {
             return Err(Msg::DefaultCantBeDeleted.into());
         }
@@ -578,37 +601,9 @@ impl Workspaces {
         }
         let lock = if dir.exists() {
             check_workspace_folder(&dir)?;
-            let Some(lock) = SchedulerLock::try_acquire(&dir)? else {
-                return Err(Msg::WorkspaceRunningElsewhere {
-                    name: info.name().to_string(),
-                }
-                .into());
-            };
+            let lock = lock_idle(&info)?;
             let store = secrets(&dir);
-            let names = {
-                let posta = Posta::open_with(
-                    &dir,
-                    PostaOptions {
-                        secrets: Box::new(crate::secrets::MemorySecretStore::default()),
-                        ..PostaOptions::from_env(&dir)
-                    },
-                )?;
-                let sending = posta.sending_count()?;
-                if sending > 0 {
-                    let name = info.name().to_string();
-                    return Err(if sending == 1 {
-                        Msg::WorkspaceSendingOne { name }
-                    } else {
-                        Msg::WorkspaceSendingMany {
-                            count: sending,
-                            name,
-                        }
-                    }
-                    .into());
-                }
-                secret_names(&posta, &dir).await?
-            };
-            for name in &names {
+            for name in &names_of_idle(&info).await? {
                 store.delete(name)?;
             }
             Some(lock)
@@ -630,6 +625,72 @@ impl Workspaces {
         }
         Ok(info)
     }
+
+    /// The Default workspace can't be deleted: its contents and keys are,
+    /// except what belongs to Posta on this computer (the licence).
+    pub(crate) async fn empty_default(
+        &self,
+        secrets: impl Fn(&Path) -> Box<dyn SecretStore>,
+    ) -> Result<WorkspaceInfo> {
+        let info = self.get(DEFAULT_WORKSPACE_ID)?;
+        let dir = &info.path;
+        let _lock = lock_idle(&info)?;
+        let store = secrets(dir);
+        let mut names = names_of_idle(&info).await?;
+        names.extend(crate::sync::LOCAL_SECRETS.iter().map(|s| s.to_string()));
+        names.remove(crate::broker::LICENCE_SECRET_KEY);
+        for name in &names {
+            store.delete(name)?;
+        }
+        for file in ["posta.db", "posta.db-wal", "posta.db-shm"] {
+            match std::fs::remove_file(dir.join(file)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                _ => {}
+            }
+        }
+        for folder in ["media", crate::TEMP_DIR] {
+            if dir.join(folder).exists() {
+                std::fs::remove_dir_all(dir.join(folder))?;
+            }
+        }
+        Ok(info)
+    }
+}
+
+/// Locks a workspace whose scheduler doesn't run.
+fn lock_idle(info: &WorkspaceInfo) -> Result<SchedulerLock> {
+    SchedulerLock::try_acquire(&info.path)?.ok_or_else(|| {
+        Msg::WorkspaceRunningElsewhere {
+            name: info.name().to_string(),
+        }
+        .into()
+    })
+}
+
+/// The keychain names of a workspace that is to go; an error while posts
+/// are being sent.
+async fn names_of_idle(info: &WorkspaceInfo) -> Result<BTreeSet<String>> {
+    let posta = Posta::open_with(
+        &info.path,
+        PostaOptions {
+            secrets: Box::new(crate::secrets::MemorySecretStore::default()),
+            ..PostaOptions::from_env(&info.path)
+        },
+    )?;
+    let sending = posta.sending_count()?;
+    if sending > 0 {
+        let name = info.name().to_string();
+        return Err(if sending == 1 {
+            Msg::WorkspaceSendingOne { name }
+        } else {
+            Msg::WorkspaceSendingMany {
+                count: sending,
+                name,
+            }
+        }
+        .into());
+    }
+    secret_names(&posta, &info.path).await
 }
 
 /// Every keychain name workspace folder `dir` may have used: the ones
@@ -651,6 +712,7 @@ pub(crate) async fn secret_names(posta: &Posta, dir: &Path) -> Result<BTreeSet<S
     {
         names.insert(format!("oauth-app:{}", p.info().id));
     }
+    names.extend(posta.sync_secret_names()?);
     Ok(names)
 }
 

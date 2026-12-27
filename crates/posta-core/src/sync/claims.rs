@@ -195,7 +195,7 @@ impl Session {
             .decode(r["blob"].as_str().unwrap_or_default())
             .map_err(|_| bad())?;
         let context = self.claim_context(r["id"].as_str().unwrap_or_default());
-        let plain = self.key.open(&context, &blob).map_err(|_| bad())?;
+        let plain = self.key.open_name(&context, &blob).map_err(|_| bad())?;
         let v: Value = serde_json::from_slice(&plain)?;
         let id = v["id"].as_str().ok_or_else(bad)?;
         save_claim(c, id, &claim, v["version"].as_str())
@@ -215,7 +215,7 @@ impl Session {
             let version = merge::content_stamp(c, &group)?.map(|s| s.to_string());
             let blind = self.blind_post(id);
             let plain = serde_json::to_vec(&json!({ "id": id, "version": version }))?;
-            let blob = B64.encode(self.key.seal(&self.claim_context(&blind), &plain));
+            let blob = B64.encode(self.key.seal_name(&self.claim_context(&blind), &plain));
             posts.push(json!({ "id": blind, "settled": settled, "blob": blob }));
             named.insert(blind, (id.clone(), version));
         }
@@ -487,7 +487,7 @@ impl Posta {
     }
 
     /// Posts another computer said it is sending.
-    fn sync_strays(&self) -> Result<Vec<String>> {
+    pub(super) fn sync_strays(&self) -> Result<Vec<String>> {
         self.db(|c| {
             let mut st = c.prepare(
                 "SELECT id FROM posts WHERE status = 'publishing' AND claim_owner IS NULL \
@@ -557,7 +557,7 @@ impl Posta {
             .is_none_or(|d| self.now() - d.last_seen >= Duration::minutes(GONE_MINUTES)))
     }
 
-    fn sync_left_unclear(&self, id: &str) -> Result<()> {
+    pub(super) fn sync_left_unclear(&self, id: &str) -> Result<()> {
         let now = ts(self.now());
         let done = self.db(|c| {
             let tx = db::write_tx(c)?;

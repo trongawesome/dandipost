@@ -134,6 +134,22 @@ fn a_key_survives_being_saved_and_never_prints_itself() {
     assert!(SyncKey::from_text("short").is_err());
 }
 
+/// Records, claims and files keep their names when a computer is removed, so
+/// that what was claimed or done stays so; what they say needs the new key.
+#[test]
+fn a_new_key_keeps_the_names_and_opens_nothing_old() {
+    let old = SyncKey::generate();
+    let new = old.renewed();
+    assert_eq!(new.blind("post:1"), old.blind("post:1"));
+    assert_ne!(SyncKey::generate().blind("post:1"), old.blind("post:1"));
+    assert!(new.open("a", &old.seal("a", b"x")).is_err());
+    assert!(old.open("a", &new.seal("a", b"x")).is_err());
+    // What a claim is about: ids, which both have.
+    assert_eq!(new.open_name("a", &old.seal_name("a", b"x")).unwrap(), b"x");
+    assert!(new.open("a", &new.seal_name("a", b"x")).is_err());
+    assert_eq!(SyncKey::from_text(&new.to_text()).unwrap(), new);
+}
+
 // --------------------------------------------------------------- the outbox
 
 mod common;

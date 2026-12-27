@@ -12,7 +12,7 @@ use common::worker::{
 };
 use common::{Env, env, t0};
 use posta_core::clock::Clock;
-use posta_core::sync::{Kind, SyncKey};
+use posta_core::sync::{Kind, PairingCode, SyncKey};
 use posta_core::*;
 use serde_json::{Value, json};
 
@@ -359,6 +359,21 @@ async fn a_relay_set_up_again_is_filled_again() {
     // Home is first, with its old version and the later clock; filling the
     // relay again is no edit.
     b.clock.set(a.clock.now() + Duration::minutes(1));
+    // It was also in the middle of a full download, which deletes what the
+    // relay doesn't have.
+    let db = posta_core::db::open(&b.dir.path().join("posta.db")).unwrap();
+    db.execute(
+        "INSERT OR REPLACE INTO sync_state VALUES ('resync', '1')",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    // The first try to fill it breaks off.
+    let push = json!({ "path": "/v1/sync/push", "device": device(&b).await, "fail": true });
+    control(&again.w, "/__stall", push).await;
+    again.reach(&b).await;
+    assert!(b.posta.sync_now().await.is_err());
+    wake(&again).await;
     for e in [&b, &a] {
         again.reach(e).await;
         sync(e).await;
@@ -2815,14 +2830,19 @@ async fn automatic_work_waits_for_a_sign_in_too() {
 /// A computer with a relay and a bucket, ready to turn sync on.
 async fn ready(net: &Net) -> Env {
     let e = env();
-    set_up(net, &e).await;
+    make_ready(net, &e).await;
+    e
+}
+
+async fn make_ready(net: &Net, e: &Env) {
+    set_up(net, e).await;
     let mut cf = providers::Secrets::new();
     cf.insert("token".into(), json!("cloudflare-token"));
     cf.insert("accountId".into(), json!("acc"));
+    cf.insert("api".into(), json!(format!("{}/__cf", net.w.url)));
     FileSecretStore::new(e.dir.path().join("secrets.json"))
         .set("relay-cloudflare", &cf)
         .unwrap();
-    e
 }
 
 async fn set_up(net: &Net, e: &Env) {
@@ -3060,4 +3080,788 @@ async fn sync_isnt_turned_on_while_a_post_is_going_out() {
     assert!(!e.posta.sync_enabled().unwrap());
     sending.await.unwrap().unwrap();
     e.posta.sync_turn_on("Work").await.unwrap();
+}
+
+// ------------------------------------------------------ removing computers
+
+/// A computer of the workspace, as `Workspaces` has it.
+struct Joined {
+    root: tempfile::TempDir,
+    id: String,
+    posta: Posta,
+    clock: MockClock,
+}
+
+/// A picture of its own, by its size.
+fn picture(dir: &std::path::Path, width: u32) -> std::path::PathBuf {
+    let path = dir.join(format!("{width}.png"));
+    image::RgbImage::new(width, 3).save(&path).unwrap();
+    path
+}
+
+async fn joined(net: &Net, code: &PairingCode, name: &str) -> Joined {
+    let root = tempfile::tempdir().unwrap();
+    let there = Workspaces::at(root.path());
+    let w = there.join_synced_with(code, name, options).await.unwrap();
+    let clock = MockClock::new(t0() + Duration::seconds(1));
+    let own = PostaOptions {
+        clock: std::sync::Arc::new(clock.clone()),
+        ..options(&w.path)
+    };
+    let posta = Posta::open_with(&w.path, own).unwrap();
+    posta.set_media_host(Some(std::sync::Arc::new(WorkerBucket {
+        url: net.w.url.clone(),
+    })));
+    let id = w.id().to_string();
+    Joined {
+        root,
+        id,
+        posta,
+        clock,
+    }
+}
+
+impl Joined {
+    fn all(&self) -> Workspaces {
+        Workspaces::at(self.root.path())
+    }
+
+    async fn sync(&self) {
+        self.posta.sync_now().await.unwrap();
+    }
+
+    /// What it says is wrong when it tries to sync.
+    async fn problem(&self) -> String {
+        let _ = self.posta.sync_now().await;
+        let s = self.posta.sync_status().await.unwrap();
+        s.problem.unwrap_or_default()
+    }
+
+    async fn edit(&self, id: &str, text: &str) {
+        self.clock.advance(Duration::milliseconds(5));
+        let patch = PostPatch {
+            content: Some(text.into()),
+            ..Default::default()
+        };
+        self.posta.update_post(id, patch).await.unwrap();
+    }
+
+    async fn text(&self, id: &str) -> String {
+        self.posta.get_post(id).await.unwrap().content
+    }
+}
+
+/// The id of the computer called `name`.
+async fn id_of(posta: &Posta, name: &str) -> String {
+    let all = posta.sync_status().await.unwrap().devices;
+    all.into_iter().find(|d| d.name == name).unwrap().id
+}
+
+async fn names(posta: &Posta) -> Vec<String> {
+    let all = posta.sync_status().await.unwrap().devices;
+    let mut names: Vec<_> = all.into_iter().map(|d| d.name).collect();
+    names.sort();
+    names
+}
+
+/// The keys the relay's Worker is asked with.
+fn auth_key(dir: &std::path::Path) -> String {
+    let relay = secret(dir, "relay").unwrap();
+    relay["authKey"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn a_removed_computer_can_no_longer_pull() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let ch = a.channel("Shop").await;
+    let p = draft(&a, &ch.id, "one").await;
+    let due = a.schedule(&ch.id, "due", t0() + Duration::hours(1)).await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let laptop = joined(&net, &code, "Laptop").await;
+    sync(&a).await;
+    let before = auth_key(a.dir.path());
+
+    let gone = id_of(&a.posta, "Laptop").await;
+    let steps = a.posta.sync_remove_lost(&gone).await.unwrap();
+    assert_eq!(steps.computer, "Laptop");
+    assert!(steps.waiting.is_empty(), "{:?}", steps.waiting);
+    assert_ne!(auth_key(a.dir.path()), before);
+    edit(&a, &p.id, "after").await;
+    sync(&a).await;
+    assert_eq!(names(&a.posta).await, ["Work"]);
+
+    let why = laptop.problem().await;
+    assert!(why.contains("keys were changed"), "{why}");
+    assert_eq!(laptop.text(&p.id).await, "one");
+    // The relay itself turns it away.
+    let ep = posta_core::relay::client::RelayEndpoint {
+        url: net.w.url.clone(),
+        auth_key: vec![3u8; 32],
+    };
+    let http = posta_core::relay::client::http_client();
+    let ping =
+        posta_core::relay::client::call(&http, &ep, "/v1/ping", &json!({}), a.clock.now()).await;
+    assert!(ping.unwrap_err().to_string().contains("did not accept"));
+    // The code it has opens nothing either, for anyone.
+    let again = tempfile::tempdir().unwrap();
+    let again = Workspaces::at(again.path())
+        .join_synced_with(&code, "Thief", options)
+        .await;
+    assert!(
+        again
+            .unwrap_err()
+            .to_string()
+            .contains("doesn't work any more")
+    );
+    // Nor does it send.
+    net.time(&[&a], t0() + Duration::hours(1)).await;
+    laptop.clock.set(t0() + Duration::hours(1));
+    laptop.posta.tick().await.unwrap();
+    let status = laptop.posta.get_post(&due.id).await.unwrap().status;
+    assert_eq!(status, PostStatus::Scheduled);
+    turn(&a).await;
+    a.posta.tick().await.unwrap();
+    assert_eq!(a.post(&due.id).await.status, PostStatus::Published);
+}
+
+#[tokio::test]
+async fn this_computer_isnt_removed_as_a_lost_one() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    a.posta.sync_turn_on("Work").await.unwrap();
+    let before = auth_key(a.dir.path());
+    let why = a.posta.sync_remove_lost("a typo").await.unwrap_err();
+    assert!(matches!(why, Error::NotFound(_)), "{why}");
+    let me = id_of(&a.posta, "Work").await;
+    let why = a.posta.sync_remove_lost(&me).await.unwrap_err().to_string();
+    assert!(why.contains("this computer"), "{why}");
+    assert_eq!(auth_key(a.dir.path()), before);
+}
+
+#[tokio::test]
+async fn after_removing_a_lost_computer_the_others_rejoin_with_the_new_code() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let ch = a.channel("Shop").await;
+    let p = draft(&a, &ch.id, "one").await;
+    let q = draft(&a, &ch.id, "two").await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let home = joined(&net, &code, "Home").await;
+    let _laptop = joined(&net, &code, "Laptop").await;
+    sync(&a).await;
+    // Edited at home, not sent yet when the keys change.
+    home.edit(&p.id, "one, from home").await;
+
+    let gone = id_of(&a.posta, "Laptop").await;
+    let steps = a.posta.sync_remove_lost(&gone).await.unwrap();
+    assert_eq!(steps.waiting, ["Home"]);
+    edit(&a, &q.id, "two, from work").await;
+    sync(&a).await;
+    assert!(home.problem().await.contains("keys were changed"));
+
+    // The new code, entered where the old one was.
+    let new = a.posta.sync_pairing_code().await.unwrap();
+    let w = home
+        .all()
+        .join_synced_with(&new, "ignored", options)
+        .await
+        .unwrap();
+    assert_eq!(w.id(), home.id);
+    assert_eq!(home.all().list().unwrap().len(), 2);
+    home.sync().await;
+    sync(&a).await;
+    assert_eq!(text(&a, &p.id).await, "one, from home");
+    assert_eq!(home.text(&q.id).await, "two, from work");
+    assert_eq!(home.problem().await, "");
+    assert_eq!(names(&a.posta).await, ["Home", "Work"]);
+    let steps = a.posta.sync_lost_computer().await.unwrap().unwrap();
+    assert!(steps.waiting.is_empty());
+    // It is the current code now.
+    let again = home.all().join_synced_with(&new, "Home", options).await;
+    let again = again.unwrap_err().to_string();
+    assert!(again.contains("on this computer already"), "{again}");
+}
+
+#[tokio::test]
+async fn a_picture_added_while_the_keys_changed_opens_on_the_others() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let home = joined(&net, &code, "Home").await;
+    let _laptop = joined(&net, &code, "Laptop").await;
+    sync(&a).await;
+    // The file goes up, and the connection fails before anyone hears of it.
+    let file = picture(home.root.path(), 7);
+    let m = home.posta.import_media(&file).await.unwrap();
+    let id = id_of(&a.posta, "Home").await;
+    let push = json!({ "path": "/v1/sync/push", "device": id, "fail": true });
+    control(&net.w, "/__stall", push).await;
+    assert!(home.posta.sync_now().await.is_err());
+    assert_eq!(bucket_keys(&net.w).await.len(), 1);
+    wake(&net).await;
+
+    let gone = id_of(&a.posta, "Laptop").await;
+    a.posta.sync_remove_lost(&gone).await.unwrap();
+    // Once Work has forgotten the old key, only Home can seal it again.
+    sync(&a).await;
+    let _ = home.posta.sync_now().await;
+    assert!(home.problem().await.contains("keys were changed"));
+
+    let new = a.posta.sync_pairing_code().await.unwrap();
+    let back = home.all().join_synced_with(&new, "Home", options).await;
+    back.unwrap();
+    home.sync().await;
+    sync(&a).await;
+    let here = a.posta.sync_fetch_media(&m.id).await.unwrap();
+    assert_eq!(std::fs::read(here).unwrap(), std::fs::read(file).unwrap());
+}
+
+/// Cloudflare took the relay's new key, and Posta stopped before it noted it.
+#[tokio::test]
+async fn a_key_change_that_posta_didnt_see_the_end_of_is_noticed_later() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let _laptop = joined(&net, &code, "Laptop").await;
+    sync(&a).await;
+    let before = auth_key(a.dir.path());
+    let gone = id_of(&a.posta, "Laptop").await;
+    a.posta.sync_remove_lost(&gone).await.unwrap();
+    let after = auth_key(a.dir.path());
+
+    let store = FileSecretStore::new(a.dir.path().join("secrets.json"));
+    let mut relay = store.get("relay").unwrap().unwrap();
+    relay.insert("authKey".into(), json!(before));
+    relay.insert("nextAuthKey".into(), json!(after));
+    store.set("relay", &relay).unwrap();
+    a.posta.sync_now().await.unwrap();
+    assert_eq!(auth_key(a.dir.path()), after);
+    assert_eq!(a.posta.sync_status().await.unwrap().problem, None);
+}
+
+#[tokio::test]
+async fn a_code_that_doesnt_work_leaves_a_workspace_as_it_was() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let home = joined(&net, &code, "Home").await;
+    let mut wrong = code.clone();
+    wrong.auth_key = b64(&[9u8; 32]);
+    let e = home.all().join_synced_with(&wrong, "Home", options).await;
+    let e = e.unwrap_err().to_string();
+    assert!(e.contains("doesn't work any more"), "{e}");
+    assert_eq!(home.problem().await, "");
+}
+
+/// A computer that was forgotten and still has the workspace (put back from
+/// a backup, say) comes back with a code.
+#[tokio::test]
+async fn a_removed_computer_comes_back_with_a_code() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let ch = a.channel("Shop").await;
+    let p = draft(&a, &ch.id, "one").await;
+    let q = draft(&a, &ch.id, "two").await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let home = joined(&net, &code, "Home").await;
+    let gone = id_of(&home.posta, "Home").await;
+    a.posta.sync_forget_device(&gone).await.unwrap();
+    assert_eq!(home.problem().await, "This computer was removed from sync.");
+    home.edit(&p.id, "one, from home").await;
+    a.posta.delete_post(&q.id).await.unwrap();
+    sync(&a).await;
+    home.all()
+        .join_synced_with(&code, "Home", options)
+        .await
+        .unwrap();
+    home.sync().await;
+    sync(&a).await;
+    assert_eq!(home.problem().await, "");
+    assert_eq!(text(&a, &p.id).await, "one, from home");
+    assert!(home.posta.get_post(&q.id).await.is_err());
+    assert!(a.posta.get_post(&q.id).await.is_err());
+}
+
+/// Every blob in the relay's store, with what it was sealed as.
+async fn sealed(net: &Net, sync_id: &str) -> Vec<(String, Vec<u8>)> {
+    let rows: Vec<(String, Value)> = serde_json::from_str(&stored(&net.w).await).unwrap();
+    let bytes = |v: &Value| {
+        let text = v.as_str().unwrap();
+        base64::engine::general_purpose::STANDARD_NO_PAD
+            .decode(text)
+            .unwrap()
+    };
+    let mut out = Vec::new();
+    for (k, v) in &rows {
+        let Some(k) = k.strip_prefix(&format!("sync:{sync_id}:")) else {
+            continue;
+        };
+        if let Some(id) = k.strip_prefix("dev:") {
+            out.push((format!("{sync_id}/device/{id}"), bytes(&v["name"])));
+        } else if k.starts_with("log:") && v["kind"] != "claim" {
+            let part = |p: &str| v[p].as_str().unwrap().to_string();
+            let context = format!(
+                "{sync_id}/{}/{}/{}",
+                part("kind"),
+                part("id"),
+                part("stamp")
+            );
+            out.push((context, bytes(&v["blob"])));
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn the_old_sync_key_opens_nothing_after_rotation() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let ch = a.channel("Shop").await;
+    let (own, _) = picture_post(&a, &ch.id, PostMode::Draft).await;
+    let old = a.posta.sync_turn_on("Work").await.unwrap();
+    sync(&a).await;
+    let home = joined(&net, &old, "Home").await;
+    // A picture from home that was never opened at work.
+    let file = picture(home.root.path(), 7);
+    let theirs = home.posta.import_media(&file).await.unwrap();
+    home.sync().await;
+    sync(&a).await;
+    assert!(!here(&a.posta.get_media(&theirs.id).await.unwrap()));
+    // And one that nothing uses any more.
+    let unused = picture(a.dir.path(), 9);
+    let unused = a.posta.import_media(&unused).await.unwrap();
+    sync(&a).await;
+    a.posta.delete_media(&unused.id).await.unwrap();
+    sync(&a).await;
+    assert_eq!(bucket_keys(&net.w).await.len(), 3);
+
+    let gone = id_of(&a.posta, "Home").await;
+    a.posta.sync_remove_lost(&gone).await.unwrap();
+    sync(&a).await;
+    let new = a.posta.sync_pairing_code().await.unwrap();
+    assert_eq!(new.sync_id, old.sync_id);
+    let all = sealed(&net, &old.sync_id).await;
+    assert!(all.len() > 5, "{}", all.len());
+    for (context, blob) in &all {
+        assert!(old.sync_key.open(context, blob).is_err(), "{context}");
+        assert!(new.sync_key.open(context, blob).is_ok(), "{context}");
+    }
+    let keys = bucket_keys(&net.w).await;
+    assert_eq!(keys.len(), 2, "{keys:?}");
+    let at = |n: &str| a.dir.path().join(n);
+    let shas = [own.path.clone(), file.display().to_string()].map(|f| {
+        use sha2::Digest;
+        hex::encode(sha2::Sha256::digest(std::fs::read(f).unwrap()))
+    });
+    let mut opened = 0;
+    for key in &keys {
+        std::fs::write(at("sealed"), bucket_object(&net.w, key).await).unwrap();
+        for sha in &shas {
+            let context = format!("{}/file/{sha}", old.sync_id);
+            let (from, to) = (at("sealed"), at("open"));
+            assert!(old.sync_key.open_file(&context, &from, &to).is_err());
+            opened += usize::from(new.sync_key.open_file(&context, &from, &to).is_ok());
+        }
+    }
+    assert_eq!(opened, 2);
+    // A new computer gets everything.
+    let desk = joined(&net, &new, "Desk").await;
+    for id in [&own.id, &theirs.id] {
+        assert!(desk.posta.sync_fetch_media(id).await.unwrap().exists());
+    }
+    // The old key isn't kept once nothing needs it.
+    let kept = secret(a.dir.path(), "sync-key").unwrap();
+    assert_eq!(
+        kept.as_object().unwrap().len(),
+        1,
+        "{:?}",
+        kept.as_object().unwrap().keys()
+    );
+}
+
+#[tokio::test]
+async fn new_keys_never_send_a_post_twice() {
+    need_node!();
+    let net = Net::new().await;
+    let e = OEnv::new().await;
+    let ch = e.connect().await.id;
+    let first = Env {
+        posta: e.posta.clone(),
+        clock: e.clock.clone(),
+        dir: e.dir,
+        mock: std::sync::Arc::new(providers::mock::MockProvider::new()),
+    };
+    make_ready(&net, &first).await;
+    let a = Pc {
+        posta: e.posta,
+        clock: e.clock,
+        dir: first.dir,
+    };
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let _old = joined(&net, &code, "Old").await;
+    let post = thread_at(&a, &ch, "hello", t0() + Duration::hours(1)).await;
+    a.turn().await;
+    a.posta.relay_sync().await.unwrap();
+    assert_eq!(a.at(&post).await, held());
+    let claimed = async || {
+        let rows: Vec<(String, Value)> = serde_json::from_str(&stored(&net.w).await).unwrap();
+        rows.into_iter()
+            .filter(|(k, _)| k.contains("rec:claim:"))
+            .map(|(k, v)| (k, v["claim"]["n"].clone()))
+            .collect::<Vec<_>>()
+    };
+    let before = claimed().await;
+    assert!(!before.is_empty());
+    let old = id_of(&a.posta, "Old").await;
+    a.posta.sync_remove_lost(&old).await.unwrap();
+    a.turn().await;
+    // The relay still has it, under the same claims.
+    assert_eq!(claimed().await, before);
+    assert_eq!(a.at(&post).await, held());
+    worker_time(&net.w, due()).await;
+    a.clock.set(due());
+    control(&net.w, "/__run", json!({})).await;
+    a.turn().await;
+    a.posta.relay_sync().await.unwrap();
+    a.posta.tick().await.unwrap();
+    assert_eq!(e.platform.posts().len(), 2, "the post and its reply, once");
+    assert_eq!(a.at(&post).await.1, PostStatus::Published);
+}
+
+#[tokio::test]
+async fn a_removal_that_was_interrupted_can_be_done_again() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let ch = a.channel("Shop").await;
+    let p = draft(&a, &ch.id, "one").await;
+    let old = a.posta.sync_turn_on("Work").await.unwrap();
+    let _laptop = joined(&net, &old, "Laptop").await;
+    sync(&a).await;
+    let gone = id_of(&a.posta, "Laptop").await;
+
+    // Cloudflare refuses: nothing has changed.
+    let before = auth_key(a.dir.path());
+    control(&net.w, "/__cloudflare", json!({ "refuseUploads": true })).await;
+    a.posta.sync_remove_lost(&gone).await.unwrap_err();
+    assert_eq!(auth_key(a.dir.path()), before);
+    assert!(a.posta.sync_lost_computer().await.unwrap().is_none());
+    sync(&a).await;
+    assert_eq!(names(&a.posta).await, ["Laptop", "Work"]);
+
+    // The relay cleared its store, and the answer never came.
+    control(&net.w, "/__cloudflare", json!({ "refuseUploads": false })).await;
+    let me = id_of(&a.posta, "Work").await;
+    let lost = json!({ "path": "/v1/sync/clear", "device": me, "lost": true });
+    control(&net.w, "/__stall", lost).await;
+    a.posta.sync_remove_lost(&gone).await.unwrap_err();
+    control(&net.w, "/__stall", json!({})).await;
+    sync(&a).await;
+    let left = a.posta.sync_lost_computer().await.unwrap().unwrap();
+    assert_eq!((left.finished, &*left.computer), (false, "Laptop"));
+    for why in [
+        a.posta.sync_pairing_code().await.unwrap_err(),
+        a.posta.sync_lost_computer_done().await.unwrap_err(),
+    ] {
+        assert!(why.to_string().contains("Remove it again"), "{why}");
+    }
+    a.posta.sync_remove_lost(&gone).await.unwrap();
+    sync(&a).await;
+    let new = a.posta.sync_pairing_code().await.unwrap();
+    assert_ne!(new.sync_key, old.sync_key);
+    for (context, blob) in sealed(&net, &old.sync_id).await {
+        assert!(new.sync_key.open(&context, &blob).is_ok(), "{context}");
+    }
+    let desk = joined(&net, &new, "Desk").await;
+    assert_eq!(desk.text(&p.id).await, "one");
+}
+
+#[tokio::test]
+async fn a_new_cloudflare_token_is_verified_before_it_is_saved() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let old = a.posta.sync_turn_on("Work").await.unwrap();
+    let _laptop = joined(&net, &old, "Laptop").await;
+    sync(&a).await;
+    let gone = id_of(&a.posta, "Laptop").await;
+    let steps = a.posta.sync_remove_lost(&gone).await.unwrap();
+    assert!(!steps.new_token);
+    assert_eq!(steps.old_token_works, Some(true));
+    assert!(steps.token_url.contains("api-tokens"));
+
+    let tokens = json!({ "cloudflare-token": "edit", "new-token": "edit", "read-token": "read" });
+    control(&net.w, "/__cloudflare", json!({ "tokens": tokens })).await;
+    for (token, why) in [
+        ("made-up", "token"),
+        ("read-token", "permission"),
+        ("cloudflare-token", "has now"),
+        ("  ", "token"),
+    ] {
+        let e = a.posta.sync_set_cloudflare_token(token).await;
+        let e = e.unwrap_err().to_string();
+        assert!(e.contains(why), "{token}: {e}");
+        let saved = secret(a.dir.path(), "relay-cloudflare").unwrap();
+        assert_eq!(saved["token"], "cloudflare-token");
+    }
+    let code = a
+        .posta
+        .sync_set_cloudflare_token(" new-token ")
+        .await
+        .unwrap();
+    assert_eq!(code.cf_token, "new-token");
+    assert_eq!(code, a.posta.sync_pairing_code().await.unwrap());
+    let steps = a.posta.sync_lost_computer().await.unwrap().unwrap();
+    assert!(steps.new_token);
+    assert_eq!(steps.old_token_works, Some(true));
+    // Deleted in Cloudflare's dashboard.
+    let tokens = json!({ "tokens": { "new-token": "edit" } });
+    control(&net.w, "/__cloudflare", tokens).await;
+    let steps = a.posta.sync_lost_computer().await.unwrap().unwrap();
+    assert_eq!(steps.old_token_works, Some(false));
+    a.posta.relay_update().await.unwrap();
+    // Seen by the person: the guide goes, and the old token with it.
+    a.posta.sync_lost_computer_done().await.unwrap();
+    assert!(a.posta.sync_lost_computer().await.unwrap().is_none());
+    let saved = secret(a.dir.path(), "relay-cloudflare").unwrap();
+    assert!(!saved.to_string().contains("cloudflare-token"));
+}
+
+#[tokio::test]
+async fn removing_this_computer_deletes_the_workspace_here_and_nothing_else() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let ch = a.channel("Shop").await;
+    let p = draft(&a, &ch.id, "one").await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let home = joined(&net, &code, "Home").await;
+    home.edit(&p.id, "a last word from home").await;
+    let all = home.all();
+    let path = all.get(&home.id).unwrap().path;
+    let (id, root) = (home.id.clone(), home.root);
+    drop(home.posta);
+
+    // Its last changes can't be sent now: nothing is deleted.
+    let me = {
+        let posta = Posta::open_with(&path, options(&path)).unwrap();
+        id_of(&posta, "Home").await
+    };
+    let fail = json!({ "path": "/v1/sync/push", "device": me, "fail": true });
+    control(&net.w, "/__stall", fail).await;
+    let refused = all.remove_this_computer_with(&id, options).await;
+    assert!(refused.is_err());
+    assert!(path.join("posta.db").exists());
+    sync(&a).await;
+    assert_eq!(names(&a.posta).await, ["Home", "Work"]);
+
+    control(&net.w, "/__stall", json!({})).await;
+    all.remove_this_computer_with(&id, options).await.unwrap();
+    assert!(!path.exists());
+    assert_eq!(all.list().unwrap().len(), 1);
+    sync(&a).await;
+    assert_eq!(names(&a.posta).await, ["Work"]);
+    assert_eq!(text(&a, &p.id).await, "a last word from home");
+    // The last one keeps it.
+    let why = Workspaces::at(a.dir.path())
+        .remove_this_computer_with("default", options)
+        .await;
+    let why = why.unwrap_err().to_string();
+    assert!(why.contains("only computer"), "{why}");
+    drop(root);
+}
+
+#[tokio::test]
+async fn the_default_workspace_is_emptied_when_its_computer_is_removed() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let ch = a.channel("Shop").await;
+    let (picture, _) = picture_post(&a, &ch.id, PostMode::Draft).await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    sync(&a).await;
+    let home = joined(&net, &code, "Home").await;
+    let there = Workspaces::at(a.dir.path());
+    let other = WorkspaceInput {
+        name: "Bakery".into(),
+        color: None,
+        emoji: None,
+    };
+    let other = there.create(other).unwrap();
+    drop(a.posta);
+    there
+        .remove_this_computer_with("default", options)
+        .await
+        .unwrap();
+    assert!(!std::path::Path::new(&picture.path).exists());
+    for name in [
+        "sync-key",
+        "relay",
+        "relay-cloudflare",
+        "media-bucket",
+        &ch.id,
+    ] {
+        assert_eq!(secret(a.dir.path(), name), None, "{name}");
+    }
+    let empty = Posta::open_with(a.dir.path(), options(a.dir.path())).unwrap();
+    assert!(empty.channels().await.unwrap().is_empty());
+    assert!(!empty.sync_enabled().unwrap());
+    assert!(other.path.join("posta.db").exists());
+    home.sync().await;
+    assert_eq!(names(&home.posta).await, ["Home"]);
+    assert_eq!(home.posta.channels().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn deleting_a_synced_workspace_tells_the_others() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let home = joined(&net, &code, "Home").await;
+    let (all, id, _root) = (home.all(), home.id.clone(), home.root);
+    drop(home.posta);
+    // It is opened the usual way, with the computer's own clock.
+    net.time(&[&a], Utc::now()).await;
+    all.delete_with(&id, |d| options(d).secrets).await.unwrap();
+    sync(&a).await;
+    assert_eq!(names(&a.posta).await, ["Work"]);
+}
+
+#[tokio::test]
+async fn turning_sync_off_keeps_everything_here_and_nothing_at_the_relay() {
+    need_node!();
+    let net = Net::new().await;
+    let e = OEnv::new().await;
+    let ch = e.connect().await.id;
+    let first = Env {
+        posta: e.posta.clone(),
+        clock: e.clock.clone(),
+        dir: e.dir,
+        mock: std::sync::Arc::new(providers::mock::MockProvider::new()),
+    };
+    make_ready(&net, &first).await;
+    let a = Pc {
+        posta: e.posta,
+        clock: e.clock,
+        dir: first.dir,
+    };
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let home = joined(&net, &code, "Home").await;
+    let file = picture(home.root.path(), 7);
+    let picture = home.posta.import_media(&file).await.unwrap();
+    home.sync().await;
+    let post = thread_at(&a, &ch, "hello", t0() + Duration::hours(1)).await;
+    a.turn().await;
+    a.posta.relay_sync().await.unwrap();
+    assert_eq!(a.at(&post).await, held());
+
+    // Two computers that don't know of each other would both send.
+    let why = a.posta.sync_turn_off().await.unwrap_err().to_string();
+    assert!(why.contains("Home"), "{why}");
+    assert!(a.posta.sync_enabled().unwrap());
+    let all = home.all();
+    let (id, _root) = (home.id.clone(), home.root);
+    drop(home.posta);
+    all.remove_this_computer_with(&id, options).await.unwrap();
+
+    a.posta.sync_turn_off().await.unwrap();
+    assert!(!a.posta.sync_enabled().unwrap());
+    assert_eq!(a.posta.sync_status().await.unwrap(), Default::default());
+    assert!(here(&a.posta.get_media(&picture.id).await.unwrap()));
+    assert!(
+        !stored(&net.w)
+            .await
+            .contains(&format!("sync:{}", code.sync_id))
+    );
+    assert!(bucket_keys(&net.w).await.is_empty());
+    assert_eq!(secret(a.dir.path(), "sync-key"), None);
+    // The relay may have seen any number from the other computers.
+    let db = posta_core::db::open(&a.dir.path().join("posta.db")).unwrap();
+    let number: i64 = db
+        .query_row(
+            "SELECT gen FROM relay_leases WHERE channel_id = ?1",
+            [&ch],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(number >= t0().timestamp_millis(), "{number}");
+    // The relay sends it as it did before there was sync, sign-in included.
+    a.posta.relay_sync().await.unwrap();
+    assert_eq!(a.at(&post).await, held());
+    worker_time(&net.w, due()).await;
+    a.clock.set(due());
+    control(&net.w, "/__run", json!({})).await;
+    a.posta.relay_sync().await.unwrap();
+    assert_eq!(e.platform.posts().len(), 2);
+    assert_eq!(a.at(&post).await.1, PostStatus::Published);
+    // And it can be turned on again.
+    worker_time(&net.w, t0()).await;
+    a.clock.set(t0());
+    let again = a.posta.sync_turn_on("Work").await.unwrap();
+    assert_ne!(again.sync_id, code.sync_id);
+    let home = joined(&net, &again, "Home").await;
+    assert_eq!(home.text(&post).await, "hello");
+}
+
+#[tokio::test]
+async fn the_relay_isnt_removed_while_computers_sync_through_it() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let ch = a.channel("Shop").await;
+    let p = a.schedule(&ch.id, "one", t0() + Duration::hours(1)).await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let why = a.posta.relay_remove().await.unwrap_err().to_string();
+    assert!(why.contains("Turn sync off first"), "{why}");
+    assert!(a.posta.relay_status().await.unwrap().set_up);
+    let _home = joined(&net, &code, "Home").await;
+    // The way out for a relay that is gone also ends sync here.
+    let f = a.posta.relay_forget().await.unwrap();
+    assert!(f.worker_deleted && !f.removed);
+    assert!(!a.posta.sync_enabled().unwrap());
+    a.clock.set(t0() + Duration::hours(1));
+    a.posta.tick().await.unwrap();
+    assert_eq!(a.post(&p.id).await.status, PostStatus::Published);
+}
+
+#[tokio::test]
+async fn forgetting_the_relay_of_a_single_computer_turns_sync_off() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    a.posta.sync_turn_on("Work").await.unwrap();
+    let f = a.posta.relay_forget().await.unwrap();
+    assert!(f.removed, "{:?}", f.problem);
+    assert!(!a.posta.sync_enabled().unwrap());
+    assert!(!stored(&net.w).await.contains("sync:"));
+}
+
+#[tokio::test]
+async fn an_older_posta_doesnt_replace_a_newer_relay() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    a.posta.sync_turn_on("Work").await.unwrap();
+    control(&net.w, "/__cloudflare", json!({ "version": 99 })).await;
+    let why = a.posta.relay_update().await.unwrap_err().to_string();
+    assert!(why.contains("Update Posta"), "{why}");
+    let before = auth_key(a.dir.path());
+    let why = a
+        .posta
+        .sync_remove_lost("gone")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(why.contains("Update Posta"), "{why}");
+    assert_eq!(auth_key(a.dir.path()), before);
 }

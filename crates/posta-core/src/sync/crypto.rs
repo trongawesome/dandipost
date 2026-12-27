@@ -1,6 +1,10 @@
-//! The sync key: 32 random bytes every computer of a synced workspace has
-//! in its keychain and Cloudflare never sees. Everything synced is sealed
-//! with it (AES-256-GCM) before it leaves the computer.
+//! The sync key: random bytes every computer of a synced workspace has in
+//! its keychain and Cloudflare never sees. Everything synced is sealed with
+//! it (AES-256-GCM) before it leaves the computer.
+//!
+//! It has two halves. One seals, and is replaced when a computer is removed.
+//! The other makes the names records go by at the relay, and stays: what was
+//! claimed or done under a name can't happen again because of a new key.
 
 use std::fmt;
 use std::io::{Read, Write};
@@ -23,7 +27,10 @@ const FILE_CHUNK: usize = 1024 * 1024;
 const TAG_LEN: usize = 16;
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct SyncKey([u8; 32]);
+pub struct SyncKey {
+    seal: [u8; 32],
+    names: [u8; 32],
+}
 
 impl fmt::Debug for SyncKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -33,25 +40,62 @@ impl fmt::Debug for SyncKey {
 
 impl SyncKey {
     pub fn generate() -> Self {
-        Self(Aes256Gcm::generate_key(OsRng).into())
+        Self {
+            seal: Aes256Gcm::generate_key(OsRng).into(),
+            names: Aes256Gcm::generate_key(OsRng).into(),
+        }
+    }
+
+    /// The key after a computer was removed: opens nothing sealed before,
+    /// and gives everything the same name.
+    #[must_use]
+    pub fn renewed(&self) -> Self {
+        Self {
+            seal: Aes256Gcm::generate_key(OsRng).into(),
+            names: self.names,
+        }
     }
 
     /// The key as text, for the keychain and the pairing code.
     pub fn to_text(&self) -> String {
-        URL_SAFE_NO_PAD.encode(self.0)
+        URL_SAFE_NO_PAD.encode([self.seal, self.names].concat())
     }
 
     pub fn from_text(s: &str) -> Result<Self> {
+        let halves = |b: Vec<u8>| {
+            let (seal, names) = b.split_at_checked(32)?;
+            Some(Self {
+                seal: seal.try_into().ok()?,
+                names: names.try_into().ok()?,
+            })
+        };
         URL_SAFE_NO_PAD
             .decode(s)
             .ok()
-            .and_then(|b| b.try_into().ok())
-            .map(Self)
+            .and_then(halves)
             .ok_or_else(|| Error::Invalid("this is not a sync key".into()))
     }
 
     fn cipher(&self) -> Aes256Gcm {
-        Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.0))
+        Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.seal))
+    }
+
+    /// The key that seals names only.
+    fn for_names(&self) -> Self {
+        Self {
+            seal: crate::media_host::hmac_sha256(&self.names, b"posta-names"),
+            names: self.names,
+        }
+    }
+
+    /// Seals which post a claim is about: ids and a time, never text. Every
+    /// key of the workspace opens it, so claims outlive a new key.
+    pub fn seal_name(&self, context: &str, plain: &[u8]) -> Vec<u8> {
+        self.for_names().seal(context, plain)
+    }
+
+    pub fn open_name(&self, context: &str, sealed: &[u8]) -> Result<Vec<u8>> {
+        self.for_names().open(context, sealed)
     }
 
     /// Encrypts `plain`: a random nonce, then the ciphertext. `context` says
@@ -71,10 +115,11 @@ impl SyncKey {
         [nonce.as_slice(), &sealed].concat()
     }
 
-    /// A name for `what` that only holders of the key can make or
+    /// A name for `what` that only holders of a key of the workspace can make or
     /// recognise (HMAC-SHA256, 128 bits of it).
     pub fn blind(&self, what: &str) -> String {
-        let mac = crate::media_host::hmac_sha256(&self.0, format!("posta-id\n{what}").as_bytes());
+        let mac =
+            crate::media_host::hmac_sha256(&self.names, format!("posta-id\n{what}").as_bytes());
         hex::encode(&mac[..16])
     }
 
@@ -142,7 +187,7 @@ impl SyncKey {
     }
 
     fn file_cipher(&self, salt: &[u8]) -> Aes256Gcm {
-        let key = crate::media_host::hmac_sha256(&self.0, &[b"posta-file\n", salt].concat());
+        let key = crate::media_host::hmac_sha256(&self.seal, &[b"posta-file\n", salt].concat());
         Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key))
     }
 }

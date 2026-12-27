@@ -22,6 +22,7 @@ use super::schema::{self, set_state, state};
 use super::{SYNC_KEY_NAME, Stamp, SyncKey};
 use crate::db::ts;
 use crate::messages::Msg;
+use crate::relay::client::RelayError;
 use crate::{Error, Posta, Result};
 
 /// Records in one push, and the characters of sealed records in it
@@ -111,6 +112,11 @@ pub(super) struct Session {
     pub(super) sync_id: String,
     pub(super) device: String,
     pub(super) key: SyncKey,
+    /// Keys from before computers were removed, while files in the bucket
+    /// are still sealed with them.
+    pub(super) old_keys: Vec<SyncKey>,
+    /// Another word after each change of the key (`sync_state.keys`).
+    pub(super) keys: Option<String>,
 }
 
 /// What is sealed for a record.
@@ -118,6 +124,14 @@ pub(super) struct Session {
 struct Sealed {
     id: String,
     envelope: Envelope,
+}
+
+/// A synced workspace's relay refuses the key only when it has a new one.
+fn unanswered(e: RelayError) -> Error {
+    if e.is_refusal() {
+        return Msg::SyncKeysChanged.into();
+    }
+    Error::Invalid(e.to_string())
 }
 
 impl Session {
@@ -166,22 +180,41 @@ impl Posta {
     }
 
     pub(super) fn sync_session(&self) -> Result<Option<Session>> {
-        let (Some(sync_id), Some(device)) =
-            self.db(|c| Ok((state(c, "sync_id")?, state(c, "device_id")?)))?
+        let (Some(sync_id), Some(device), keys) = self.db(|c| {
+            Ok((
+                state(c, "sync_id")?,
+                state(c, "device_id")?,
+                state(c, "keys")?,
+            ))
+        })?
         else {
             return Ok(None);
         };
-        let key = self
-            .inner
-            .secrets
-            .get(SYNC_KEY_NAME)?
-            .and_then(|s| Some(s.get("key")?.as_str()?.to_string()))
-            .ok_or_else(|| Error::Invalid("this workspace's sync key is missing".into()))?;
+        let missing = || Error::Invalid("this workspace's sync key is missing".into());
+        let saved = self.inner.secrets.get(SYNC_KEY_NAME)?.unwrap_or_default();
+        let key = saved.get("key").and_then(Value::as_str);
+        let old_keys = saved.get("old").and_then(Value::as_array);
         Ok(Some(Session {
             sync_id,
             device,
-            key: SyncKey::from_text(&key)?,
+            key: SyncKey::from_text(key.ok_or_else(missing)?)?,
+            old_keys: old_keys
+                .into_iter()
+                .flatten()
+                .map(|k| SyncKey::from_text(k.as_str().unwrap_or_default()))
+                .collect::<Result<_>>()?,
+            keys,
         }))
+    }
+
+    pub(super) fn sync_save_key(&self, key: &SyncKey, old: &[SyncKey]) -> Result<()> {
+        let mut s = crate::providers::Secrets::new();
+        s.insert("key".into(), json!(key.to_text()));
+        if !old.is_empty() {
+            let old: Vec<String> = old.iter().map(SyncKey::to_text).collect();
+            s.insert("old".into(), json!(old));
+        }
+        self.inner.secrets.set(SYNC_KEY_NAME, &s)
     }
 
     /// Starts syncing this workspace as `sync_id`. `upload`: its contents
@@ -195,9 +228,7 @@ impl Posta {
         device_name: &str,
         upload: bool,
     ) -> Result<()> {
-        let mut s = crate::providers::Secrets::new();
-        s.insert("key".into(), json!(key.to_text()));
-        self.inner.secrets.set(SYNC_KEY_NAME, &s)?;
+        self.sync_save_key(key, &[])?;
         self.db(|c| {
             schema::start_tracking(c)?;
             set_state(c, "device_name", device_name)?;
@@ -208,6 +239,15 @@ impl Posta {
         }
         self.changed();
         Ok(())
+    }
+
+    /// Every secret that was ever synced, for deleting a workspace.
+    pub(crate) fn sync_secret_names(&self) -> Result<Vec<String>> {
+        self.db(|c| {
+            let mut st = c.prepare("SELECT id FROM sync_versions WHERE kind = 'secret'")?;
+            let v = st.query_map([], |r| r.get(0))?;
+            Ok(v.collect::<rusqlite::Result<_>>()?)
+        })
     }
 
     async fn sync_queue_everything(&self) -> Result<()> {
@@ -223,6 +263,19 @@ impl Posta {
 
     fn sync_format(&self) -> u32 {
         self.inner.sync.format.load(Ordering::SeqCst)
+    }
+
+    /// What the person is told when syncing has stopped.
+    pub(super) fn sync_stopped_why(&self) -> Result<Option<Msg>> {
+        Ok(self.sync_stopped()?.map(|why| match why {
+            Stopped::Newer { .. } => Msg::SyncNeedsNewerPosta,
+            Stopped::Removed => Msg::SyncRemoved,
+        }))
+    }
+
+    /// Whether another computer removed this one.
+    pub(super) fn sync_was_removed(&self) -> Result<bool> {
+        Ok(self.sync_stopped()? == Some(Stopped::Removed))
     }
 
     /// Why syncing stopped, if it still has to.
@@ -249,7 +302,9 @@ impl Posta {
         Ok(!self.sync_enabled()? || self.sync_stopped()?.is_none())
     }
 
-    async fn sync_locks(&self) -> (tokio::sync::OwnedMutexGuard<()>, Option<std::fs::File>) {
+    pub(crate) async fn sync_locks(
+        &self,
+    ) -> (tokio::sync::OwnedMutexGuard<()>, Option<std::fs::File>) {
         let g = self.refresh_lock(LOCK).lock_owned().await;
         let f = self.refresh_file_lock(LOCK).await;
         (g, f)
@@ -266,10 +321,11 @@ impl Posta {
     ) -> Result<Option<Value>> {
         body["syncId"] = json!(s.sync_id);
         body["deviceId"] = json!(s.device);
-        let v = self
-            .relay_call(path, &body)
-            .await
-            .map_err(|e| Error::Invalid(e.to_string()))?;
+        let mut v = self.relay_call(path, &body).await;
+        if v.as_ref().is_err_and(RelayError::is_refusal) && self.relay_adopt_next_key().await? {
+            v = self.relay_call(path, &body).await;
+        }
+        let v = v.map_err(unanswered)?;
         match v["refused"].as_str() {
             None => Ok(Some(v)),
             Some("unknown_device") => {
@@ -303,7 +359,7 @@ impl Posta {
         let v = self
             .relay_call("/v1/devices/register", &body)
             .await
-            .map_err(|e| Error::Invalid(e.to_string()))?;
+            .map_err(unanswered)?;
         let Some(store) = v["store"].as_str() else {
             let detail = v["refused"].as_str().unwrap_or("no reason given");
             return Err(Msg::SyncRefused {
@@ -317,6 +373,11 @@ impl Posta {
         }
         self.db(|c| {
             set_state(c, "position", "0")?;
+            if known.is_some() {
+                // A full download deletes what isn't there, and this store
+                // is only being filled.
+                set_state(c, "resync", "0")?;
+            }
             set_state(c, "store", store)
         })?;
         self.sync_save_devices(s, &v["devices"])
@@ -470,7 +531,7 @@ impl Posta {
         self.sync_pull_locked(true).await
     }
 
-    async fn sync_pull_locked(&self, sender: bool) -> Result<PullReport> {
+    pub(super) async fn sync_pull_locked(&self, sender: bool) -> Result<PullReport> {
         let mut report = PullReport::default();
         let Some(s) = self.sync_session()? else {
             return Ok(report);
@@ -597,7 +658,7 @@ impl Posta {
     }
 
     /// Records first, then files, then the records that waited for theirs.
-    async fn sync_exchange(&self) -> Result<PullReport> {
+    pub(super) async fn sync_exchange(&self) -> Result<PullReport> {
         let mut report = self.sync_records_alone(false).await?;
         if self.sync_files().await? > 0 {
             let r = self.sync_records_alone(false).await?;
@@ -607,7 +668,7 @@ impl Posta {
         Ok(report)
     }
 
-    async fn sync_records(&self, sender: bool) -> Result<PullReport> {
+    pub(super) async fn sync_records(&self, sender: bool) -> Result<PullReport> {
         let mut report = PullReport::default();
         for _ in 0..ROUNDS {
             let r = self.sync_pull_locked(sender).await?;
@@ -684,7 +745,7 @@ impl Posta {
             .saturating_sub(self.sync_held_media()?.len()))
     }
 
-    fn sync_waiting(&self) -> Result<usize> {
+    pub(super) fn sync_waiting(&self) -> Result<usize> {
         self.db(|c| {
             Ok(c.query_row("SELECT COUNT(*) FROM sync_outbox", [], |r| {
                 r.get::<_, i64>(0)
@@ -698,9 +759,8 @@ impl Posta {
         }
         let get = |key: &str| self.db(|c| Ok(state(c, key)?.filter(|s| !s.is_empty())));
         let names = self.sync_device_names()?;
-        let problem = match self.sync_stopped()? {
-            Some(Stopped::Newer { .. }) => Some(Msg::SyncNeedsNewerPosta.to_string()),
-            Some(Stopped::Removed) => Some(Msg::SyncRemoved.to_string()),
+        let problem = match self.sync_stopped_why()? {
+            Some(why) => Some(why.to_string()),
             None => get("problem")?
                 .or(self.sync_files_problem()?)
                 .or(get("too_large")?),
@@ -726,7 +786,7 @@ impl Posta {
         let v = self
             .relay_call("/v1/devices/forget", &body)
             .await
-            .map_err(|e| Error::Invalid(e.to_string()))?;
+            .map_err(unanswered)?;
         self.sync_save_devices(&s, &v["devices"])
     }
 

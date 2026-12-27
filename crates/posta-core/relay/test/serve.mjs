@@ -18,6 +18,13 @@
 //   GET /__bucket             the keys in the bucket, as JSON
 //   GET /__bucket/<key>       an object's bytes
 //   GET /__storage            everything the relay has stored, as JSON
+//   /__cf/...                 Cloudflare's API as Posta uses it, for the
+//                             account "acc". Uploading the Worker starts it
+//                             again with the keys that came with it
+//   POST /__cloudflare {"tokens": {token: "edit" | "read"}, "refuseUploads",
+//                             "version"}  which tokens work and what they
+//                             may; whether deploying fails; the version the
+//                             relay says it is
 import { createServer } from "node:http";
 
 import worker, { PostaRelay, hooks } from "../worker.js";
@@ -33,8 +40,32 @@ const env = {
   MEDIA: new FakeBucket({}),
 };
 const storage = new FakeStorage();
-const relay = new PostaRelay({ storage }, env);
+let relay = new PostaRelay({ storage }, env);
 env.RELAY = { idFromName: () => "posta", get: () => relay };
+
+let cloudflare = { tokens: { "cloudflare-token": "edit" } };
+
+/** One request to Cloudflare's API: [status, result or error]. */
+async function cloudflareApi(req, body) {
+  const path = req.url.slice("/__cf".length).split("?")[0];
+  const may = cloudflare.tokens[(req.headers.authorization || "").replace("Bearer ", "")];
+  if (!may) return [401, { code: 1000, message: "Invalid API Token" }];
+  if (path === "/user/tokens/verify") return [200, { status: "active" }];
+  if (path === "/accounts") return [200, [{ id: "acc", name: "Test account" }]];
+  const script = "/accounts/acc/workers/scripts/posta-relay";
+  if (!path.startsWith(script)) return [404, { code: 7003, message: "No route for that URI" }];
+  if (req.method === "GET") return [200, { bindings: [] }];
+  if (may !== "edit") return [403, { code: 10000, message: "Authentication error" }];
+  if (path === script && req.method === "PUT") {
+    if (cloudflare.refuseUploads) return [500, { code: 10001, message: "Try again" }];
+    const form = await new Request("http://cf.test/", { method: "PUT", headers: { "content-type": req.headers["content-type"] }, body }).formData();
+    const metadata = form.get("metadata");
+    const { bindings } = JSON.parse(typeof metadata === "string" ? metadata : await metadata.text());
+    for (const b of bindings) if (b.type === "secret_text") env[b.name] = b.text;
+    relay = new PostaRelay({ storage }, env);
+  }
+  return [200, null];
+}
 
 let stalled = {};
 let waiting = [];
@@ -44,6 +75,12 @@ async function readBody(req) {
   for await (const c of req) chunks.push(c);
   return Buffer.concat(chunks);
 }
+
+const ping = PostaRelay.prototype.ping;
+PostaRelay.prototype.ping = async function () {
+  const said = await ping.call(this);
+  return cloudflare.version ? { ...said, version: cloudflare.version } : said;
+};
 
 const server = createServer(async (req, res) => {
   try {
@@ -57,6 +94,17 @@ const server = createServer(async (req, res) => {
       stalled = JSON.parse(body.toString());
       for (const go of waiting.splice(0)) go();
       res.writeHead(204).end();
+      return;
+    }
+    if (req.url === "/__cloudflare") {
+      cloudflare = { ...cloudflare, ...JSON.parse(body.toString()) };
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.url.startsWith("/__cf/")) {
+      const [status, out] = await cloudflareApi(req, body);
+      const answer = status === 200 ? { success: true, errors: [], result: out } : { success: false, errors: [out], result: null };
+      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(answer));
       return;
     }
     if (req.url === "/__storage") {

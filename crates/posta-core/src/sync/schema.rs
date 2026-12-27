@@ -432,6 +432,29 @@ pub fn stop_tracking(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Sync is off: its tables are as before it was turned on. Versions that were
+/// replaced can still be put back, and stamps go on from the last one.
+pub(super) fn forget(tx: &Connection) -> Result<()> {
+    drop_triggers(tx)?;
+    for table in [
+        "sync_outbox",
+        "sync_versions",
+        "sync_rounds",
+        "sync_claims",
+        "sync_waiting",
+        "sync_alias",
+        "sync_deleted_posts",
+        "sync_media",
+    ] {
+        tx.execute(&format!("DELETE FROM {table}"), [])?;
+    }
+    tx.execute(
+        "DELETE FROM sync_state WHERE key NOT IN ('device_id', 'clock')",
+        [],
+    )?;
+    Ok(())
+}
+
 /// Makes the triggers this version of Posta defines, if tracking is on and
 /// another version made the ones there. Called at every open.
 pub(crate) fn refresh_triggers(conn: &Connection) -> Result<()> {

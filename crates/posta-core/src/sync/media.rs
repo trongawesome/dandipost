@@ -208,7 +208,54 @@ impl Posta {
                 Err(e) => return Err(e),
             }
         }
-        self.sync_media_gc(s, &name).await
+        self.sync_media_gc(s, &name).await?;
+        self.sync_drop_old_keys(&name).await.map_err(Failure::File)
+    }
+
+    /// Forgets the keys from before computers were removed, once no file is
+    /// sealed with them.
+    async fn sync_drop_old_keys(&self, bucket: &str) -> Result<()> {
+        if self.sync_session()?.is_none_or(|s| s.old_keys.is_empty()) {
+            return Ok(());
+        }
+        let _one = self.sync_locks().await;
+        let left: bool = self.db(|c| {
+            Ok(c.query_row(
+                "SELECT EXISTS (SELECT 1 FROM sync_media WHERE sha <> '' AND bucket IS NOT ?1)",
+                [bucket],
+                |r| r.get(0),
+            )?)
+        })?;
+        match self.sync_session()? {
+            Some(s) if !left => self.sync_save_key(&s.key, &[]),
+            _ => Ok(()),
+        }
+    }
+
+    /// Media whose file is only in the bucket.
+    pub(super) fn sync_media_elsewhere(&self) -> Result<Vec<String>> {
+        let all: Vec<(String, String)> = self.db(|c| {
+            let mut st = c.prepare(
+                "SELECT m.id, m.path FROM media m JOIN sync_media s ON s.media_id = m.id \
+                 WHERE s.sha <> ''",
+            )?;
+            let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            Ok(v.collect::<rusqlite::Result<_>>()?)
+        })?;
+        let elsewhere = all
+            .into_iter()
+            .filter(|(_, path)| !Path::new(path).exists());
+        Ok(elsewhere.map(|(id, _)| id).collect())
+    }
+
+    /// The keys of the workspace's files in the bucket.
+    pub(super) fn sync_bucket_files(&self, s: &Session) -> Result<Vec<String>> {
+        let shas: Vec<String> = self.db(|c| {
+            let mut st = c.prepare("SELECT DISTINCT sha FROM sync_media WHERE sha <> ''")?;
+            let v = st.query_map([], |r| r.get(0))?;
+            Ok(v.collect::<rusqlite::Result<_>>()?)
+        })?;
+        Ok(shas.iter().map(|sha| s.file_key(sha)).collect())
     }
 
     /// Puts one file in the bucket, unless it is there. `true` if the record
@@ -226,9 +273,11 @@ impl Posta {
         let known = |sha: &str, bucket: Option<&str>| {
             self.db(|c| {
                 c.execute(
-                    "INSERT INTO sync_media (media_id, sha, bucket) VALUES (?1, ?2, ?3) \
+                    // Not if the key was changed meanwhile.
+                    "INSERT INTO sync_media (media_id, sha, bucket) VALUES (?1, ?2, CASE WHEN \
+                       (SELECT value FROM sync_state WHERE key = 'keys') IS ?4 THEN ?3 END) \
                      ON CONFLICT(media_id) DO UPDATE SET sha = excluded.sha, bucket = excluded.bucket",
-                    params![id, sha, bucket],
+                    params![id, sha, bucket, s.keys],
                 )?;
                 Ok(())
             })
@@ -239,7 +288,14 @@ impl Posta {
             if waited {
                 known("", None)?;
             }
-            return Ok(waited);
+            if waited || s.old_keys.is_empty() {
+                return Ok(waited);
+            }
+            // Only the bucket has it, sealed with a key from before.
+            match self.sync_fetch(s, id).await {
+                Ok(_) => {}
+                Err(Failure::File(e) | Failure::Bucket(e)) => return Err(Failure::File(e)),
+            }
         }
         let host = self.sync_media_host()?;
         let sha = match sha {
@@ -348,25 +404,37 @@ impl Posta {
             .await
             .map_err(bucket)?;
         let (key, context) = (s.key.clone(), s.file_context(&sha));
+        let old_keys = s.old_keys.clone();
         let (from, opened, target) = (sealed.0.clone(), plain.0.clone(), to.clone());
         let want = sha.clone();
-        blocking(move || {
-            key.open_file(&context, &from, &opened)?;
+        let current = blocking(move || {
+            let current = key.open_file(&context, &from, &opened);
+            if let Err(e) = &current
+                && !old_keys
+                    .iter()
+                    .any(|k| k.open_file(&context, &from, &opened).is_ok())
+            {
+                return Err(std::io::Error::other(e.to_string()));
+            }
             if sha_of(&opened)? != want {
                 return Err(std::io::Error::other("the synced file is another one"));
             }
             if let Some(dir) = target.parent() {
                 std::fs::create_dir_all(dir)?;
             }
-            std::fs::rename(&opened, &target)
+            std::fs::rename(&opened, &target)?;
+            Ok(current.is_ok())
         })
         .await
         .map_err(|e| Failure::File(Error::Io(e)))?;
         let name = self.sync_bucket_name().map_err(Failure::File)?;
         self.db(|c| {
             c.execute(
-                "UPDATE sync_media SET bucket = ?2 WHERE media_id = ?1",
-                params![id, name],
+                // One sealed with a key from before is sealed again.
+                "UPDATE sync_media SET bucket = CASE WHEN ?3 \
+                   AND (SELECT value FROM sync_state WHERE key = 'keys') IS ?4 THEN ?2 END \
+                 WHERE media_id = ?1",
+                params![id, name, current, s.keys],
             )?;
             Ok(())
         })

@@ -548,3 +548,15 @@ fn the_token_link_asks_for_exactly_these_permissions() {
     assert_eq!(g.token_url, url);
     assert_eq!(g.permissions.len(), 2);
 }
+
+/// The guide for a lost computer opens the same page.
+#[test]
+fn the_guides_token_link_is_the_one_posta_makes() {
+    let guides = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guides/steps.json"),
+    )
+    .unwrap();
+    let guides: serde_json::Value = serde_json::from_str(&guides).unwrap();
+    let first = &guides["sync-lost-computer"]["steps"][0];
+    assert_eq!(first["link"], relay::token_url());
+}

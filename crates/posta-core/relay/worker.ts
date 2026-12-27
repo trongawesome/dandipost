@@ -1025,7 +1025,7 @@ export class PostaRelay {
   // keeps the latest version of each record, sealed with a key it never has.
   // Every key is under the workspace's sync id:
   //
-  //   sync:<sid>:meta           {store, seq, floor, sender, claim}
+  //   sync:<sid>:meta           {store, seq, floor, sender, claim, clearing}
   //   sync:<sid>:dev:<device>   {name, lastSeen, lastSender, read}
   //   sync:<sid>:rec:<kind>:<id>  {stamp, seq, deadAt}
   //   sync:<sid>:log:<seq>      {kind, id, stamp, deleted, blob, from}
@@ -1100,6 +1100,7 @@ export class PostaRelay {
         await this.storage.put({ syncs: known.includes(sid) ? known : [...known, sid], [`${at}meta`]: meta });
       });
     }
+    if (meta.clearing) await this.dropSealed(at, meta);
     const key = `${at}dev:${p.deviceId}`;
     const old = (await this.storage.get(key)) || { read: meta.seq };
     await this.storage.put(key, { ...old, name: p.name, lastSeen: hooks.now() });
@@ -1109,6 +1110,52 @@ export class PostaRelay {
   async forgetDevice(at: string, p: any): Promise<any> {
     await this.storage.delete(`${at}dev:${p.deviceId}`);
     return { devices: await this.deviceList(at) };
+  }
+
+  /** The workspace gets a new key: what was sealed with the old one goes,
+   * and every computer, which has to come back with the new one. Who sends
+   * or renews what, and what was done already, stays: nothing may happen
+   * twice because of a new key. `all`: sync is turned off, nothing stays. */
+  async clearSync(at: string, p: any): Promise<any> {
+    const { refused, meta } = await this.syncDevice(at, p);
+    if (refused) return refused;
+    if (p.all === true) {
+      await this.dropAll(at, () => true);
+      await this.syncAlone("syncs", async () => {
+        const known = (await this.storage.get("syncs")) || [];
+        await this.storage.put("syncs", known.filter((sid: string) => sid !== p.syncId));
+      });
+      return { store: null };
+    }
+    // Another store from here on, also if this stops halfway: whoever comes
+    // next goes on with it (`registerDevice`).
+    Object.assign(meta, { store: randomId(), floor: 0, sender: null, clearing: true });
+    const devices = [...(await this.storage.list({ prefix: `${at}dev:` })).keys()];
+    const first = devices.slice(0, 128);
+    await Promise.all([this.storage.put(`${at}meta`, meta), this.storage.delete(first)]);
+    for (let i = 128; i < devices.length; i += 128) await this.storage.delete(devices.slice(i, i + 128));
+    await this.dropSealed(at, meta);
+    return { store: meta.store };
+  }
+
+  private async dropSealed(at: string, meta: any): Promise<void> {
+    await this.dropAll(`${at}log:`, (r) => r.kind !== "claim");
+    await this.dropAll(`${at}dead:`, () => true);
+    await this.dropAll(`${at}rec:`, (r) => !r.claim);
+    delete meta.clearing;
+    await this.storage.put(`${at}meta`, meta);
+  }
+
+  /** Deletes the rows under `prefix` for which `goes` is true. */
+  private async dropAll(prefix: string, goes: (row: any) => boolean): Promise<void> {
+    for (let startAfter = prefix; ; ) {
+      // Few at a time: records can be large.
+      const page = await this.storage.list({ prefix, startAfter, limit: 100 });
+      const drop = [...page].filter(([, row]: any) => goes(row)).map(([k]: any) => k);
+      if (drop.length) await this.storage.delete(drop);
+      if (page.size < 100) return;
+      startAfter = [...page.keys()].pop();
+    }
   }
 
   async syncPush(at: string, p: any): Promise<any> {
@@ -3108,6 +3155,7 @@ const SYNC_PATHS: any = {
   "/v1/devices/forget": "forgetDevice",
   "/v1/sync/push": "syncPush",
   "/v1/sync/pull": "syncPull",
+  "/v1/sync/clear": "clearSync",
   "/v1/claims/take": "claimTake",
   "/v1/claims/auto": "claimAuto",
   "/v1/lease/done": "leaseDone",

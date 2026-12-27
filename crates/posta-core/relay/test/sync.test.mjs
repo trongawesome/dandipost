@@ -44,6 +44,7 @@ function setup() {
       auto: (key, more = {}) => call("/v1/claims/auto", { syncId: sid, deviceId, key, ...more }),
       results: () => call("/v1/results", { syncId: sid, deviceId }),
       ack: (more) => call("/v1/ack", { syncId: sid, deviceId, ...more }),
+      clear: (more = {}) => call("/v1/sync/clear", { syncId: sid, deviceId, ...more }),
       forget: (other) => call("/v1/devices/forget", { syncId: sid, deviceId: other }),
       hold: (plan, posts, lease) => call("/v1/hold", { plan, syncId: sid, deviceId, posts, ...(lease ? { lease } : {}) }),
       lease: (more = {}) => call("/v1/lease/take", { syncId: sid, deviceId, channelId: "ch1", ...more }),
@@ -741,4 +742,78 @@ test("the relay takes a sign-in only from the computer that may renew it", async
   await refused(a, mine.n - 1);
   // The post is still free.
   assert.ok((await b.claim(posts, "t")).numbers);
+});
+
+// ---------------------------------------------------------------- new keys
+
+test("clearing drops what was sealed and the computers, and starts a new store", async () => {
+  const { computer, storage } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.push([rec("x"), rec("y"), rec("gone", T0, { deleted: true })]);
+  const before = (await a.pull()).store;
+  const out = await a.clear();
+  assert.notEqual(out.store, before);
+  for (const c of [a, b]) assert.deepEqual(await c.pull(), { refused: "unknown_device", store: out.store });
+  const left = [...storage.map.keys()].filter((k) => k.startsWith(`sync:${S}:`));
+  assert.deepEqual(left, [`sync:${S}:meta`]);
+  // Filled again, a computer gets it all from the start, without a full
+  // download (which would delete what isn't back yet).
+  await a.register();
+  await a.push([rec("x", T0, { blob: "sealed anew" })]);
+  await b.register();
+  const got = await b.pull();
+  assert.deepEqual([got.resync, got.records.map((r) => r.blob)], [false, ["sealed anew"]]);
+});
+
+test("clearing keeps who sends what, and what was done", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  const post = { id: "p1", settled: 0, blob: "claim blob" };
+  await b.claim([post], "t1");
+  await b.auto("repost-1");
+  await a.push([rec("x")]);
+  await a.clear();
+  await a.register();
+  const got = await a.pull();
+  assert.deepEqual(got.records.map((r) => [r.kind, r.id, r.blob]), [["claim", "p1", "claim blob"]]);
+  assert.equal((await a.claim([post], "t2")).result, "held");
+  assert.equal((await a.auto("repost-1")).result, "held");
+});
+
+test("clearing that stopped halfway goes on when a computer comes", async () => {
+  const { computer, storage } = setup();
+  const a = await computer("a");
+  await a.push(Array.from({ length: 150 }, (_, i) => rec(`r${i}`)));
+  const del = storage.delete.bind(storage);
+  let n = 0;
+  storage.delete = async (k) => {
+    if (++n > 2) throw new Error("the relay stopped");
+    return del(k);
+  };
+  await a.clear().catch(() => {});
+  storage.delete = del;
+  await a.register();
+  assert.deepEqual((await a.pull(0, { full: true })).records, []);
+});
+
+test("clearing all of it leaves nothing, and other workspaces alone", async () => {
+  const { computer, storage } = setup();
+  const [a, other] = [await computer("a"), await computer("a", "eeeeeeeeeeee")];
+  await a.push([rec("x")]);
+  await a.claim([{ id: "p1", settled: 0, blob: "b" }], "t1");
+  await a.auto("k");
+  await other.push([rec("theirs")]);
+  assert.deepEqual(await a.clear({ all: true }), { store: null });
+  assert.deepEqual([...storage.map.keys()].filter((k) => k.startsWith(`sync:${S}:`)), []);
+  assert.deepEqual(await storage.get("syncs"), ["eeeeeeeeeeee"]);
+  assert.equal((await other.pull(0, { full: true })).records.length, 1);
+});
+
+test("only a computer of the workspace can clear it", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.push([rec("x")]);
+  await a.forget("b");
+  assert.equal((await b.clear()).refused, "unknown_device");
+  assert.equal((await a.pull(0, { full: true })).records.length, 1);
 });

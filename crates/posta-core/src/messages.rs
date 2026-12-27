@@ -897,6 +897,17 @@ messages! {
     SyncUnreadable = "sync_unreadable" => "Your relay sent a change that can't be opened with this workspace's sync key, so syncing stopped before it.";
     SyncFilesWait { detail: Detail } = "sync_files_wait" => "Some pictures or videos couldn't be synced yet: {detail}";
     SyncTooLarge { count: usize } = "sync_too_large" => "Changes too large to sync, kept only on this computer: {count}.";
+    SyncKeysChanged = "sync_keys_changed" => "This workspace's keys were changed on another computer, so this one stopped syncing. Show a new pairing code there and enter it here. If nobody changed them, check this computer's clock.";
+    SyncLostIsThis = "sync_lost_is_this" => "That is this computer. To take it out of the workspace, remove this computer instead";
+    SyncRemovalUnfinished { computer: String } = "sync_removal_unfinished" => "Removing {computer} stopped halfway. Remove it again first";
+    SyncOnlyComputer = "sync_only_computer" => "This is the only computer that has this workspace. Turn sync off or delete the workspace instead";
+    SyncNotAllSent { detail: Detail } = "sync_not_all_sent" => "The other computers don't have everything from this one yet, so nothing was removed. Try again in a minute. {detail}";
+    SyncOthersFirst { names: String } = "sync_others_first" => "Other computers still sync this workspace. Remove them first: {names}";
+    SyncOffWhileSending = "sync_off_while_sending" => "A post is being sent right now. Turn sync off again in a few minutes";
+    SyncTurnOffFirst = "sync_turn_off_first" => "Your computers sync through this relay. Turn sync off first";
+    RelayNewer = "relay_newer" => "Your relay comes from a newer Posta. Update Posta on this computer first";
+    RelayKeyNotTaken = "relay_key_not_taken" => "Cloudflare has the relay's new key but doesn't use it yet. Try again in a minute";
+    CloudflareTokenSame = "cloudflare_token_same" => "This is the token Posta has now. Create a new one with the link and paste that one";
     SyncRefused { detail: Detail } = "sync_refused" => "your relay did not take the changes ({detail})";
     // ------------------------------------------------------------ browser sign-in (connect.rs)
     SignInCancelled = "sign_in_cancelled" => "the sign-in was cancelled";
