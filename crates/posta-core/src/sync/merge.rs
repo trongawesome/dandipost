@@ -221,6 +221,10 @@ fn text<'a>(o: &'a Map<String, Value>, key: &str) -> &'a str {
     o.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
+fn int(o: &Map<String, Value>, key: &str) -> i64 {
+    o.get(key).and_then(Value::as_i64).unwrap_or(0)
+}
+
 fn list<'a>(body: &'a Value, key: &str) -> &'a [Value] {
     body.get(key)
         .and_then(Value::as_array)
@@ -342,6 +346,11 @@ pub fn export(
     })
 }
 
+/// The last claim whose outcome is known here: an edit made with it knows
+/// whether that attempt gave the post to the platform.
+const KNOWS_CLAIM: &str =
+    "COALESCE((SELECT MAX(claim, settled) FROM sync_rounds WHERE post_id = posts.id), 0)";
+
 const THREAD_ORDER: &str = "ORDER BY channel_id, thread_index, id";
 
 fn content_cols() -> String {
@@ -373,14 +382,15 @@ fn export_content(conn: &Connection, group: &str) -> Result<Option<Value>> {
     let mut found = rows(
         conn,
         &format!(
-            "SELECT id, {}, {KNOWN_SENT} AS sent FROM posts WHERE group_id = ?1 {THREAD_ORDER}",
+            "SELECT id, {}, {KNOWN_SENT} AS sent, {KNOWS_CLAIM} AS knows_claim \
+             FROM posts WHERE group_id = ?1 {THREAD_ORDER}",
             content_cols()
         ),
         &[group],
     )?;
     for r in &mut found {
-        // What its author knew: an edit of a post that is out is only taken
-        // from someone who knew it was.
+        // What its author knew: an edit of a post that is out, or that the
+        // platform holds, is only taken from someone who knew it was.
         let sent = r.get("sent") == Some(&json!(1));
         r.insert("sent".into(), sent.into());
     }
@@ -415,9 +425,10 @@ fn export_sending(conn: &Connection, group: &str) -> Result<Option<Value>> {
         return Ok(None);
     }
     for r in &mut found {
-        // With what went out, so that nobody shows an edit that came too
-        // late for it.
-        if r.remove("sent") == Some(json!(1)) {
+        // With what went out, or is at the platform, so that nobody shows
+        // an edit that came too late for it.
+        let sent = r.remove("sent") == Some(json!(1));
+        if sent || int(r, "platform_holds") == 1 {
             let sql = format!("SELECT {} FROM posts WHERE id = ?1", content_cols());
             let content = row(conn, &sql, &[text(r, "id")])?;
             r.insert(
@@ -1044,7 +1055,8 @@ fn apply_in(
     let lost = keeps_previous(inc.kind)
         && !local.known_to(&inc.envelope.seen)
         && before.is_some()
-        && plain(before.as_ref()) != plain(body.as_ref());
+        && plain(before.as_ref()) != plain(body.as_ref())
+        && (inc.kind != Kind::PostContent || typed_here(tx, inc.id, body.as_ref())?);
     let wrote = write(tx, secrets, inc, body.as_ref())?;
     if wrote == Wrote::Waiting {
         wait(tx, inc)?;
@@ -1058,7 +1070,10 @@ fn apply_in(
     {
         keep_previous(tx, inc.kind, inc.id, inc.stamp, inc.from, b)?;
     }
-    finish(tx, inc, &local, wrote != Wrote::AsSent)?;
+    if inc.kind == Kind::PostContent && wrote != Wrote::Refused {
+        forget_versions_in_use(tx, inc.id)?;
+    }
+    finish(tx, inc, &local, wrote)?;
     Ok(match wrote {
         Wrote::Refused => Applied::RefusedSentPost,
         _ if lost => Applied::KeptLocalAsPrevious,
@@ -1068,9 +1083,19 @@ fn apply_in(
 
 /// Records the version, and queues the record again if it became something
 /// its author doesn't have.
-fn finish(tx: &Connection, inc: &Incoming, local: &Local, merged: bool) -> Result<()> {
+fn finish(tx: &Connection, inc: &Incoming, local: &Local, wrote: Wrote) -> Result<()> {
+    let merged = wrote != Wrote::AsSent;
     let mut seen = inc.envelope.seen.clone();
     add_seen(&mut seen, &seen_of(inc.stamp));
+    if wrote == Wrote::Refused {
+        // Not taken into account: whoever has it keeps it as a previous
+        // version when the refusal arrives, and says so.
+        let device = &inc.stamp.device;
+        match local.seen.get(device) {
+            Some(before) => seen.insert(device.clone(), before.clone()),
+            None => seen.remove(device),
+        };
+    }
     if merged {
         add_seen(&mut seen, &local.seen);
         if let Some(p) = &local.pending {
@@ -1204,7 +1229,7 @@ fn write(
             }
             Ok(Wrote::AsSent)
         }
-        Kind::PostContent => write_content(tx, id, body),
+        Kind::PostContent => write_content(tx, inc, body),
         Kind::PostTag => {
             let mut tags = Vec::new();
             for t in body.map(|b| list(b, "tags")).unwrap_or_default() {
@@ -1453,6 +1478,7 @@ fn plain(body: Option<&Value>) -> Option<Value> {
     let mut rows: Vec<Value> = rows.clone();
     for r in rows.iter_mut().filter_map(Value::as_object_mut) {
         r.remove("sent");
+        r.remove("knows_claim");
     }
     Some(Value::Array(rows))
 }
@@ -1463,7 +1489,8 @@ fn delete_post(tx: &Connection, id: &str) -> Result<()> {
         &format!(
             "WITH RECURSIVE t(id) AS (SELECT ?1 UNION SELECT p.id FROM posts p JOIN t ON p.parent_id = t.id) \
              INSERT INTO sync_deleted_posts (post_id, group_id, sent) \
-               SELECT id, group_id, status IN {SENT} FROM posts WHERE id IN (SELECT id FROM t) \
+               SELECT id, group_id, status IN {SENT} OR handed_off = 1 FROM posts \
+                 WHERE id IN (SELECT id FROM t) \
              ON CONFLICT(post_id) DO UPDATE SET sent = excluded.sent"
         ),
         params![id],
@@ -1520,7 +1547,42 @@ fn update_post(tx: &Connection, id: &str, r: &Map<String, Value>) -> Result<()> 
     )?;
     let mut values = content_values(&media_dir(tx)?, r);
     values.push(("updated_at", Sql::Text(ts(Utc::now()))));
+    tx.execute(
+        "UPDATE sync_rounds SET held_edit = 0 WHERE post_id = ?1",
+        params![id],
+    )?;
     update(tx, "posts", &values, "id", id)
+}
+
+/// Whether replacing the posts of a group loses something typed here. The
+/// text of one the platform holds is only news of what is there: its author
+/// had it, unless it was changed from here.
+fn typed_here(tx: &Connection, group: &str, body: Option<&Value>) -> Result<bool> {
+    let theirs = body.map(|b| list(b, "rows")).unwrap_or_default();
+    let here = rows(
+        tx,
+        &format!(
+            "SELECT id, {}, {KNOWS_CLAIM} AS knows_claim, \
+               (status = 'scheduled' AND handed_off = 1 AND NOT EXISTS (SELECT 1 FROM sync_rounds \
+                  WHERE post_id = posts.id AND held_edit = 1)) AS only_held \
+             FROM posts WHERE group_id = ?1",
+            content_cols()
+        ),
+        &[group],
+    )?;
+    Ok(here.iter().any(|h| {
+        let r = theirs
+            .iter()
+            .filter_map(Value::as_object)
+            .find(|r| text(r, "id") == text(h, "id"));
+        match r {
+            Some(r) => {
+                content_of(r) != content_of(h)
+                    && !(int(h, "only_held") == 1 && int(r, "knows_claim") >= int(h, "knows_claim"))
+            }
+            None => true,
+        }
+    }))
 }
 
 /// An occurrence of a recurring post made by two computers at once: `true`
@@ -1559,7 +1621,81 @@ fn loses_to_occurrence_here(
     Ok(false)
 }
 
-fn write_content(tx: &Connection, group: &str, body: Option<&Value>) -> Result<Wrote> {
+/// Something done elsewhere to a post, without knowing that the platform
+/// holds it: it is done there too ([`crate::Posta::sync_do_held_wishes`]).
+fn wish(
+    tx: &Connection,
+    id: &str,
+    what: &str,
+    stamp: &Stamp,
+    body: Option<&Map<String, Value>>,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO sync_held_wishes (post_id, what, stamp, body) VALUES (?1, ?2, ?3, ?4) \
+         ON CONFLICT(post_id, what) DO UPDATE SET stamp = excluded.stamp, \
+           body = excluded.body, base = NULL, tries = 0, next_at = NULL WHERE excluded.stamp > stamp",
+        params![
+            id,
+            what,
+            stamp.to_string(),
+            body.map(serde_json::to_string).transpose()?
+        ],
+    )?;
+    Ok(())
+}
+
+/// One post's content as it is synced.
+pub(super) fn content_row(conn: &Connection, id: &str) -> Result<Map<String, Value>> {
+    row(
+        conn,
+        &format!("SELECT id, {} FROM posts WHERE id = ?1", content_cols()),
+        &[id],
+    )?
+    .ok_or_else(|| Error::NotFound(format!("post {id}")))
+}
+
+/// The posts of a replaced version (none when it isn't one of a post).
+pub(super) fn version_rows(conn: &Connection, seq: i64) -> Result<Vec<Map<String, Value>>> {
+    let found = row(
+        conn,
+        "SELECT body FROM sync_previous WHERE seq = CAST(?1 AS INTEGER) AND kind = ?2",
+        &[&seq.to_string(), Kind::PostContent.as_str()],
+    )?;
+    let Some(found) = found else {
+        return Ok(vec![]);
+    };
+    let mut body: Value = serde_json::from_str(text(&found, "body"))?;
+    follow_aliases(conn, &mut body)?;
+    let rows = list(&body, "rows").iter().filter_map(Value::as_object);
+    Ok(rows.cloned().collect())
+}
+
+/// Previous versions of a post that say what it says now: they came through
+/// after all.
+pub(super) fn forget_versions_in_use(conn: &Connection, group: &str) -> Result<()> {
+    let now = export_content(conn, group)?;
+    let now: BTreeMap<&str, Map<String, Value>> = now
+        .as_ref()
+        .map(|b| list(b, "rows"))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(Value::as_object)
+        .map(|r| (text(r, "id"), content_of(r)))
+        .collect();
+    for v in previous_versions(conn, Kind::PostContent, group)? {
+        let mut rows = list(&v.body, "rows")
+            .iter()
+            .filter_map(Value::as_object)
+            .peekable();
+        if rows.peek().is_some() && rows.all(|r| now.get(text(r, "id")) == Some(&content_of(r))) {
+            conn.execute("DELETE FROM sync_previous WHERE seq = ?1", params![v.seq])?;
+        }
+    }
+    Ok(())
+}
+
+fn write_content(tx: &Connection, inc: &Incoming, body: Option<&Value>) -> Result<Wrote> {
+    let group = inc.id;
     let incoming: Vec<&Map<String, Value>> = body
         .map(|b| list(b, "rows"))
         .unwrap_or_default()
@@ -1586,7 +1722,9 @@ fn write_content(tx: &Connection, group: &str, body: Option<&Value>) -> Result<W
     let here = rows(
         tx,
         &format!(
-            "SELECT id, {KNOWN_SENT} AS sent, {} FROM posts WHERE group_id = ?1 {THREAD_ORDER}",
+            "SELECT id, {KNOWN_SENT} AS sent, {}, {KNOWS_CLAIM} AS knows_claim, \
+               (status = 'scheduled' AND handed_off = 1) AS held \
+             FROM posts WHERE group_id = ?1 {THREAD_ORDER}",
             content_cols()
         ),
         &[group],
@@ -1601,6 +1739,7 @@ fn write_content(tx: &Connection, group: &str, body: Option<&Value>) -> Result<W
     let known_gone: BTreeSet<&str> = known_gone.iter().map(|r| text(r, "post_id")).collect();
 
     let known_out = |h: &Map<String, Value>| h.get("sent") == Some(&json!(1));
+    let held = |h: &Map<String, Value>| int(h, "held") == 1;
     let mut out = Wrote::AsSent;
     let mut dropped: BTreeSet<&str> = BTreeSet::new();
     for r in &incoming {
@@ -1628,6 +1767,11 @@ fn write_content(tx: &Connection, group: &str, body: Option<&Value>) -> Result<W
                 out = Wrote::Refused;
                 continue;
             }
+            Some(h) if held(h) && int(r, "knows_claim") < int(h, "knows_claim") => {
+                wish(tx, id, "change", inc.stamp, Some(r))?;
+                out = Wrote::Refused;
+                continue;
+            }
             Some(_) => update_post(tx, id, r)?,
         }
         if knew_sent {
@@ -1645,7 +1789,10 @@ fn write_content(tx: &Connection, group: &str, body: Option<&Value>) -> Result<W
         if incoming.iter().any(|r| text(r, "id") == *id) {
             continue;
         }
-        if known_out(h) && !deleted_sent.contains(id) {
+        if (known_out(h) || held(h)) && !deleted_sent.contains(id) {
+            if held(h) {
+                wish(tx, id, "delete", inc.stamp, None)?;
+            }
             out = out.max_merged();
         } else {
             delete_post(tx, id)?;
@@ -1737,7 +1884,11 @@ fn apply_sending(
         let sent_content = t
             .get("content")
             .and_then(Value::as_object)
-            .filter(|_| is_sent(status));
+            .filter(|_| is_sent(status) || int(t, "platform_holds") == 1);
+        let holds = |r: &Map<String, Value>| {
+            int(r, "platform_holds") == 1 && text(r, "status") == "scheduled"
+        };
+        let knows = |r: &Map<String, Value>| int(r, "claim").max(int(r, "settled"));
         let Some(h) = here.get(id) else {
             let deleted = row(
                 tx,
@@ -1757,6 +1908,9 @@ fn apply_sending(
                 {
                     insert_post(tx, group, id, c)?;
                     set_sending(tx, id, t)?;
+                    if let (true, Some(at)) = (holds(t), &content.pending) {
+                        wish(tx, id, "delete", at, None)?;
+                    }
                     queue(tx, Kind::PostContent, group)?;
                     (taken, changed) = (true, true);
                 }
@@ -1775,34 +1929,61 @@ fn apply_sending(
                 status_rank(status),
             )
         };
-        let number =
-            |r: &Map<String, Value>, c: &str| r.get(c).and_then(Value::as_i64).unwrap_or(0);
-        let same = number(h, "platform_holds") == number(t, "platform_holds")
+        let same = int(h, "platform_holds") == int(t, "platform_holds")
             && schema::POST_SENDING
                 .iter()
                 .all(|c| h.get(*c).unwrap_or(&Value::Null) == t.get(*c).unwrap_or(&Value::Null));
         // Which attempts are over is known to both from now on, whichever
         // state is taken.
-        let settled = (number(h, "settled"), number(t, "settled"));
+        let settled = (int(h, "settled"), int(t, "settled"));
         if settled.1 > settled.0 {
             settle(tx, id, settled.1)?;
         }
         merged |= settled.0 > settled.1;
+        // One of the two didn't know that the platform holds it.
+        let unscheduled = |r: &Map<String, Value>| status_rank(text(r, "status")) <= 1;
+        let unaware_there = holds(h) && unscheduled(t) && knows(t) < knows(h);
+        let unaware_here = holds(t) && unscheduled(h) && knows(h) < knows(t);
+        if unaware_there {
+            if text(t, "status") == "draft" {
+                wish(tx, id, "draft", inc.stamp, None)?;
+            }
+            // Later than what they did, or they wouldn't believe it.
+            tx.execute(
+                "UPDATE sync_rounds SET round = MAX(round, ?2) WHERE post_id = ?1",
+                params![id, int(t, "round")],
+            )?;
+            (taken, merged) = (true, true);
+            continue;
+        }
         let take = match rank(t).cmp(&rank(h)) {
+            _ if unaware_here => true,
             Ordering::Greater => true,
             Ordering::Less => false,
             Ordering::Equal => !same && local.stamp().is_none_or(|s| inc.stamp > s),
         };
         if take {
-            if let Some(c) = sent_content.filter(|_| h.get("sent") != Some(&json!(1))) {
+            let new = h.get("sent") != Some(&json!(1)) && (!holds(t) || unaware_here);
+            if let Some(c) = sent_content.filter(|_| new) {
                 let sql = format!("SELECT {} FROM posts WHERE id = ?1", content_cols());
                 let now = row(tx, &sql, &[id])?.unwrap_or_default();
                 if content_of(&now) != content_of(c) {
                     too_late |= ours_unsent;
+                    if let (true, true, Some(at)) = (holds(t), ours_unsent, content.stamp()) {
+                        wish(tx, id, "change", at, Some(&now))?;
+                    }
                     update_post(tx, id, c)?;
                 }
             }
+            if unaware_here
+                && text(h, "status") == "draft"
+                && let Some(at) = local.stamp()
+            {
+                wish(tx, id, "draft", at, None)?;
+            }
             set_sending(tx, id, t)?;
+            // Someone may have heard of the round that was begun here.
+            merged |= int(h, "round") > int(t, "round");
             changed = true;
         } else if rank(t) != rank(h) || !same {
             merged = true;
@@ -1820,7 +2001,12 @@ fn apply_sending(
         }
         return Ok(Applied::Waiting);
     }
-    finish(tx, inc, local, merged || (old_news && changed))?;
+    let wrote = if merged || (old_news && changed) {
+        Wrote::Merged
+    } else {
+        Wrote::AsSent
+    };
+    finish(tx, inc, local, wrote)?;
     if missing {
         wait(tx, inc)?;
         return Ok(Applied::Waiting);
@@ -2157,6 +2343,8 @@ pub fn restore_previous(conn: &Connection, seq: i64) -> Result<()> {
         // Decided by what is out now, not then.
         for r in rows.iter_mut().filter_map(Value::as_object_mut) {
             r.insert("sent".into(), false.into());
+            // The platform was told first (`sync_restore_previous`).
+            r.insert("knows_claim".into(), i64::MAX.into());
         }
     }
     // Merging drops what a deleted channel leaves behind. Here that would
@@ -2187,8 +2375,15 @@ pub fn restore_previous(conn: &Connection, seq: i64) -> Result<()> {
         },
         from: text(&found, "device_name"),
     };
-    if write(&tx, &secrets, &inc, Some(&body))? == Wrote::Waiting {
-        return Err(crate::messages::Msg::SyncVersionNeedsChannel.into());
+    match write(&tx, &secrets, &inc, Some(&body))? {
+        Wrote::Waiting => return Err(crate::messages::Msg::SyncVersionNeedsChannel.into()),
+        // Nothing of it could be put back: it stays in the list.
+        Wrote::Refused
+            if plain(export(&tx, &secrets, kind, id)?.as_ref()) == plain(now.as_ref()) =>
+        {
+            return Err(crate::messages::Msg::AlreadyPublic.into());
+        }
+        _ => {}
     }
     if let (Some(now), Some(at)) = (&now, local.stamp()) {
         keep_previous(&tx, kind, id, at, inc.from, now)?;

@@ -81,19 +81,22 @@ function RelaySetup({ guide, onStatus }: { guide: RelaySetupGuide | null; onStat
   const [token, setToken] = useState("");
   const [account, setAccount] = useState("");
   const [askAccount, setAskAccount] = useState(false);
+  const [askReplace, setAskReplace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const connect = async () => {
+  const connect = async (replace = false) => {
     setBusy(true);
     setError(null);
+    setAskReplace(false);
     try {
-      const s = await api.relayConnect(token.trim(), account.trim() || null);
+      const s = await api.relayConnect(token.trim(), account.trim() || null, replace);
       setToken("");
       onStatus(s);
       toast(t("relay.setUpToast"));
     } catch (e) {
       if (e instanceof PostaError && e.coded?.code === "cloudflare_many_accounts") setAskAccount(true);
+      if (e instanceof PostaError && e.coded?.code === "relay_in_use") setAskReplace(true);
       setError(errorText(e));
     } finally {
       setBusy(false);
@@ -129,6 +132,11 @@ function RelaySetup({ guide, onStatus }: { guide: RelaySetupGuide | null; onStat
         <Button type="submit" variant="primary" busy={busy} disabled={!token.trim()}>
           {t("relay.setUp")}
         </Button>
+        {askReplace && (
+          <Button variant="danger" onClick={() => void connect(true)} disabled={!token.trim()}>
+            {t("relay.replace")}
+          </Button>
+        )}
         {busy && <p className="text-[12px] text-muted">{t("relay.settingUp")}</p>}
       </div>
       <p className="text-[12px] text-muted">{t("relay.freePlan")}</p>

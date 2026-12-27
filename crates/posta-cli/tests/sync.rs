@@ -192,6 +192,11 @@ async fn a_workspace_on_two_computers() {
 
     // Nothing that can't be undone goes without --yes.
     assert!(fails(a, &["sync", "off"], "").contains("Home"));
+    let forget = fails(a, &["relay", "forget"], "");
+    assert!(
+        forget.contains("Home") && forget.contains("both send every post"),
+        "{forget}"
+    );
     assert!(fails(a, &["sync", "remove", "Home"], "").contains("--yes"));
     assert!(fails(a, &["sync", "remove", "Nobody", "--yes"], "").contains("Home"));
     let args = ["--workspace", &ws, "sync", "leave"];

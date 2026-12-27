@@ -162,6 +162,8 @@ pub(crate) struct Inner {
     pub(crate) semaphores: Mutex<HashMap<String, Arc<Semaphore>>>,
     pub(crate) in_flight: Mutex<HashSet<String>>,
     pub(crate) notify: Notify,
+    /// Something the other computers should hear now, not at the next turn.
+    pub(crate) sync_soon: Notify,
     pub(crate) running: AtomicBool,
     pub(crate) http: providers::http::HttpClient,
     pub(crate) oauth_sessions: Mutex<HashMap<String, connect::Session>>,
@@ -280,6 +282,7 @@ impl Posta {
                 semaphores: Mutex::new(HashMap::new()),
                 in_flight: Mutex::new(HashSet::new()),
                 notify: Notify::new(),
+                sync_soon: Notify::new(),
                 running: AtomicBool::new(false),
                 http: providers::http::HttpClient::default(),
                 oauth_sessions: Mutex::new(HashMap::new()),

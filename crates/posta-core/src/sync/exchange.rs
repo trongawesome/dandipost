@@ -11,7 +11,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD as B64;
 use chrono::{DateTime, Utc};
-use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -177,6 +176,25 @@ impl Posta {
     /// Whether this workspace is synced with other computers.
     pub fn sync_enabled(&self) -> Result<bool> {
         self.db(|c| Ok(state(c, "sync_id")?.is_some()))
+    }
+
+    /// What forgetting the relay means for the other computers that sync
+    /// through it (`None`: there are none), for the CLI and the MCP server.
+    pub async fn sync_uses_relay(&self) -> Result<Option<String>> {
+        let devices = self.sync_status().await?.devices;
+        let others: Vec<String> = devices
+            .into_iter()
+            .filter(|d| !d.this_computer)
+            .map(|d| d.name)
+            .collect();
+        Ok((!others.is_empty()).then(|| {
+            format!(
+                "Your other computers sync through this relay too ({}). Forget it on one \
+                 computer only and delete the workspace on the others: if two of them go on \
+                 without the relay, both send every post.",
+                others.join(", ")
+            )
+        }))
     }
 
     pub(super) fn sync_session(&self) -> Result<Option<Session>> {
@@ -690,8 +708,8 @@ impl Posta {
         tokio::join!(self.run_sync_records(), self.run_sync_files());
     }
 
-    /// Takes changes at the start and every minute, sends them at most
-    /// every 10 seconds.
+    /// Takes changes at the start and every minute, sends them every 10
+    /// seconds, and at once when a post is going out or is done.
     async fn run_sync_records(&self) {
         let mut pulled: Option<std::time::Instant> = None;
         loop {
@@ -706,7 +724,10 @@ impl Posta {
                     }
                 }
             }
-            tokio::time::sleep(PUSH_EVERY).await;
+            tokio::select! {
+                () = tokio::time::sleep(PUSH_EVERY) => {}
+                () = self.inner.sync_soon.notified() => {}
+            }
         }
     }
 
@@ -805,14 +826,6 @@ impl Posta {
     pub async fn sync_discard_previous(&self, seq: i64) -> Result<()> {
         self.db(|c| merge::discard_previous(c, seq))?;
         self.changed();
-        Ok(())
-    }
-
-    /// Puts a replaced version back, as a new edit.
-    pub async fn sync_restore_previous(&self, seq: i64) -> Result<()> {
-        self.db(|c: &Connection| merge::restore_previous(c, seq))?;
-        self.changed();
-        self.inner.notify.notify_one();
         Ok(())
     }
 }

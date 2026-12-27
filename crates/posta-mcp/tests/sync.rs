@@ -203,4 +203,12 @@ async fn a_replaced_version_is_listed_and_put_back() {
         .tool("restore_replaced_version", json!({ "number": 9999 }))
         .await;
     assert!(failed && !text.contains("confirmationToken"), "{text}");
+
+    // Forgetting the relay says what it means for the other computers.
+    let (failed, why, _) = c.tool("relay_forget", json!({})).await;
+    assert!(failed && why.contains("Nothing was done"), "{why}");
+    assert!(
+        why.contains("Home") && why.contains("both send every post"),
+        "{why}"
+    );
 }

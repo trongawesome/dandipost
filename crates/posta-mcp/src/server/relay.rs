@@ -176,12 +176,17 @@ impl PostaServer {
             .await
             .map(|s| s.posts_held)
             .unwrap_or(0);
+        let sync = match self.posta.sync_uses_relay().await {
+            Ok(Some(uses)) => format!(". {uses}"),
+            Ok(None) => String::new(),
+            Err(e) => return tool_error(core_message(&e)),
+        };
         if let Some(refusal) = self.confirmation(
             "relay_forget",
             &args,
             args.confirmation_token.as_deref(),
             Some(format!(
-                "Posta stops talking to the relay and takes the {held} post(s) and the comment-reply channels it holds back WITHOUT the relay confirming; if the relay is still running it may still send them, so a post could go out twice (posts due within the hour or already due come back needing review)"
+                "Posta stops talking to the relay and takes the {held} post(s) and the comment-reply channels it holds back WITHOUT the relay confirming; if the relay is still running it may still send them, so a post could go out twice (posts due within the hour or already due come back needing review){sync}"
             )),
         ) {
             return refusal;

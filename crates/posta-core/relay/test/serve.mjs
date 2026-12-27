@@ -150,6 +150,8 @@ const server = createServer(async (req, res) => {
     }
     const h = {};
     resp.headers.forEach((v, k) => (h[k] = v));
+    // Cloudflare says what time it is on every answer.
+    h.date = new Date(now).toUTCString();
     res.writeHead(resp.status, h).end(out);
   } catch (e) {
     res.writeHead(500).end(String(e && e.stack));

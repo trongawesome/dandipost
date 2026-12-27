@@ -506,13 +506,16 @@ impl Posta {
 
     /// Sets up the relay with a Cloudflare API token: checks it, deploys
     /// the Worker with new keys, and tests it. `account_id` picks one when
-    /// the token can use several accounts.
+    /// the token can use several accounts. A relay that is there already and
+    /// isn't this workspace's is only replaced with `replace`: whoever uses
+    /// it can't any more.
     pub async fn relay_connect(
         &self,
         token: &str,
         account_id: Option<&str>,
+        replace: bool,
     ) -> Result<RelayStatus> {
-        self.relay_connect_with(CF_API, token, account_id, None)
+        self.relay_connect_with(CF_API, token, account_id, replace, None)
             .await
     }
 
@@ -524,10 +527,15 @@ impl Posta {
         api: &str,
         token: &str,
         account_id: Option<&str>,
+        replace: bool,
         relay_url: Option<&str>,
     ) -> Result<RelayStatus> {
         let cf = Cf::new(api, token);
         let (account, account_name) = cf.account(account_id).await?;
+        let there = cf.script_exists(&account).await?;
+        if there && !replace && !self.relay_is_ours(&account)? {
+            return Err(Msg::RelayInUse.into());
+        }
         let sub = cf.subdomain(&account).await?;
         // Keys: the ones already in use (setting up again keeps the posts
         // it holds readable), else new.
@@ -542,9 +550,8 @@ impl Posta {
             .and_then(Value::as_str)
             .map(String::from)
             .unwrap_or_else(new_key);
-        let first = !cf.script_exists(&account).await?;
         let bucket = self.relay_bucket(&account).await;
-        cf.upload(&account, first, (&auth, &data), bucket.as_deref())
+        cf.upload(&account, !there, (&auth, &data), bucket.as_deref())
             .await?;
         self.save_cloudflare(api, token, &account)?;
         let url = relay_url
@@ -554,6 +561,14 @@ impl Posta {
         self.relay_record_deploy(&account_name, bucket.as_deref())?;
         self.relay_self_test().await?;
         self.relay_status().await
+    }
+
+    /// Whether this workspace has the keys of the relay in `account`.
+    fn relay_is_ours(&self, account: &str) -> Result<bool> {
+        let keys = self.inner.secrets.get(RELAY_KEY)?.unwrap_or_default();
+        let cf = self.inner.secrets.get(CF_KEY)?.unwrap_or_default();
+        let theirs = cf.get("accountId").and_then(Value::as_str);
+        Ok(keys.contains_key("authKey") && theirs.is_none_or(|a| a == account))
     }
 
     fn save_cloudflare(&self, api: &str, token: &str, account: &str) -> Result<()> {

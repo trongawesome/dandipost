@@ -2091,10 +2091,14 @@ export const mock = {
     };
   },
 
-  async relay_connect(args: { token: string; accountId?: string | null }): Promise<RelayStatus> {
+  async relay_connect(args: { token: string; accountId?: string | null; replace?: boolean }): Promise<RelayStatus> {
     await delay(1_500);
     if (!args.token.trim() || args.token.includes("wrong")) {
       throw new PostaError("invalid", "Cloudflare did not accept this token. Copy it again from the Cloudflare page, or create a new one with the link");
+    }
+    // A token with "used" in it: another workspace's relay is there already.
+    if (args.token.includes("used") && !args.replace) {
+      throw new PostaError("invalid", "This Cloudflare account already has a Posta relay, set up by another workspace or computer. Replacing it stops that one: what it holds is lost, and computers that sync through it stop syncing. To use one workspace on several computers, join it with a pairing code instead", { code: "relay_in_use", params: {} });
     }
     relay = { url: "https://posta-relay.posta-1a2b.workers.dev", account: "My account", at: new Date().toISOString(), version: RELAY_VERSION };
     changed();

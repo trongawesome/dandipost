@@ -128,10 +128,10 @@ pub struct SchedulerConfig {
     pub release_checks: Vec<chrono::Duration>,
 }
 
-/// Bounds of a provider's `pending_check_after`.
 /// How long the loop waits, at least, with posts due that aren't sent from
 /// here now.
 const WAITS_FOR_OTHERS: Duration = Duration::from_secs(5);
+/// Bounds of a provider's `pending_check_after`.
 const MIN_CHECK_AFTER: Duration = Duration::from_secs(1);
 const MAX_CHECK_AFTER: Duration = Duration::from_secs(5 * 60);
 
@@ -942,7 +942,9 @@ impl Posta {
 
         // From here on it may go out, so only with the claim.
         match self.sync_claim(id).await {
-            Ok(true) => {}
+            // Told now: if this computer stops here, the others know why
+            // the post is theirs to look at.
+            Ok(true) => self.inner.sync_soon.notify_one(),
             Ok(false) => return Outcome::NotClaimed("sent from elsewhere".into()),
             Err(e) => return Outcome::NotClaimed(e.to_string()),
         }
@@ -1939,6 +1941,9 @@ impl Posta {
         }
         self.changed();
         self.inner.notify.notify_one();
+        if !matches!(outcome, Outcome::NotClaimed(_)) {
+            self.inner.sync_soon.notify_one();
+        }
         if let Some(e) = event {
             self.post_event(id, e);
         }

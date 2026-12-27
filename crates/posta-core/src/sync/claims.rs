@@ -48,6 +48,17 @@ pub(crate) const CLAIMED_ELSEWHERE: &str = "EXISTS (SELECT 1 FROM sync_claims k 
      WHERE k.post_id = p.id AND k.released = 0 AND k.n > COALESCE(r.settled, 0) \
        AND k.holder IS NOT (SELECT value FROM sync_state WHERE key = 'device_id'))";
 
+/// `posts` rows (as `p`) another computer is sending, as far as is known
+/// here: it said so, or it has the claim and hasn't said anything yet.
+fn sent_by_another() -> String {
+    format!(
+        "((p.status = 'publishing' AND p.claim_owner IS NULL AND p.pending_data IS NULL) \
+          OR (p.status = 'scheduled' AND p.handed_off = 0 AND p.claim_owner IS NULL \
+              AND {CLAIMED_ELSEWHERE} \
+              AND (SELECT holder FROM sync_claims WHERE post_id = p.id) <> 'relay'))"
+    )
+}
+
 /// A claim as the relay tells it.
 struct Claim {
     n: i64,
@@ -486,13 +497,13 @@ impl Posta {
         })
     }
 
-    /// Posts another computer said it is sending.
+    /// Posts another computer is sending.
     pub(super) fn sync_strays(&self) -> Result<Vec<String>> {
         self.db(|c| {
-            let mut st = c.prepare(
-                "SELECT id FROM posts WHERE status = 'publishing' AND claim_owner IS NULL \
-                 AND pending_data IS NULL ORDER BY thread_index",
-            )?;
+            let mut st = c.prepare(&format!(
+                "SELECT p.id FROM posts p WHERE {} ORDER BY p.thread_index",
+                sent_by_another()
+            ))?;
             let ids = st.query_map([], |r| r.get(0))?;
             Ok(ids.collect::<rusqlite::Result<_>>()?)
         })
@@ -505,11 +516,17 @@ impl Posta {
         let now = self.now();
         for id in self.sync_strays()? {
             let (since, holder) = self.db(|c| {
-                let group: String =
-                    c.query_row("SELECT group_id FROM posts WHERE id = ?1", [&id], |r| {
-                        r.get(0)
-                    })?;
-                let since = merge::sending_stamp(c, &group)?.map_or(0, |s| s.ms);
+                let (group, status): (String, String) = c.query_row(
+                    "SELECT group_id, status FROM posts WHERE id = ?1",
+                    [&id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?;
+                // One that never said that it began: how long ago that was
+                // is how long nobody has seen it.
+                let since = match status.as_str() {
+                    "publishing" => merge::sending_stamp(c, &group)?.map_or(0, |s| s.ms),
+                    _ => 0,
+                };
                 let holder: Option<String> = c
                     .query_row(
                         "SELECT k.holder FROM sync_claims k \
@@ -569,8 +586,11 @@ impl Posta {
             )?;
             let why = needs_review_message(&channel, &Msg::StoppedWhileSending.to_string());
             let done = tx.execute(
-                "UPDATE posts SET status = 'needs_review', error = ?2, updated_at = ?3 \
-                 WHERE id = ?1 AND status = 'publishing' AND claim_owner IS NULL",
+                &format!(
+                    "UPDATE posts AS p SET status = 'needs_review', error = ?2, \
+                       updated_at = ?3 WHERE p.id = ?1 AND {}",
+                    sent_by_another()
+                ),
                 params![id, why, now],
             )?;
             if done == 1 {

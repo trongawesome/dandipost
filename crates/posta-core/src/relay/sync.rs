@@ -1037,7 +1037,6 @@ impl Posta {
         self.relay_take_locked(&plan).await
     }
 
-    /// Takes back a plan; the caller holds the relay lock.
     /// Takes a plan back whose posts may be gone from here.
     pub(crate) async fn relay_take_back_plan(&self, plan_id: &str) -> Result<()> {
         let _relay = self.relay_locks().await;
@@ -1059,6 +1058,7 @@ impl Posta {
         }
     }
 
+    /// Takes back a plan; the caller holds the relay lock.
     async fn relay_take_locked(&self, plan_id: &str) -> Result<()> {
         let prev: Option<String> = self.db(|c| {
             let tx = db::write_tx(c)?;
@@ -1347,6 +1347,7 @@ impl Posta {
         }
         if report.problem.is_none() {
             self.sync_take_back_outdated().await?;
+            self.sync_do_held_wishes().await?;
         }
         // Holds not confirmed, then new hand-overs.
         let handing = self.db(|c| {

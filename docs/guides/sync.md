@@ -75,7 +75,8 @@ If Posta says that the removal stopped halfway, choose **Remove** again.
 
 ## When something goes wrong
 
-- **"This workspace's keys were changed on another computer":** a computer was removed as lost. Enter the new pairing code. If nobody did that, check this computer's clock: the relay refuses requests that are more than a few minutes off.
+- **"This workspace's keys were changed on another computer":** a computer was removed as lost. Enter the new pairing code.
+- **"This computer's clock is … minutes off":** the relay refuses requests that are more than five minutes off. Set the date and time in the system settings.
 - **"This computer was removed from sync":** another computer removed it. Join again with a pairing code to come back.
 - **"Update Posta on this computer to keep syncing":** another computer has a newer version.
 - **"Other computers still sync this workspace":** sync can only be turned off on the last computer. Take the others out first.

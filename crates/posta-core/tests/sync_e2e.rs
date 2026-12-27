@@ -4037,3 +4037,700 @@ async fn an_older_posta_doesnt_replace_a_newer_relay() {
     assert!(why.contains("Update Posta"), "{why}");
     assert_eq!(auth_key(a.dir.path()), before);
 }
+
+// ------------------------------------------- found by the final review
+
+/// Work claims the post, and nobody ever hears from it again.
+#[tokio::test]
+async fn a_claimed_post_whose_computer_vanished_needs_review() {
+    need_node!();
+    let net = Net::new().await;
+    let (a, b, p) = two(&net).await;
+    net.time(&[&a, &b], due()).await;
+    a.mock.push(providers::mock::MockBehavior::Hang);
+    // Closed before it could tell anyone that it is sending.
+    let asleep = starts_sending(&a, &p.id, |e| e.mock.attempts() == 1).await;
+    asleep.abort();
+    net.time(&[&a, &b], due() + Duration::minutes(4)).await;
+    turn(&b).await;
+    b.posta.tick().await.unwrap();
+    assert_eq!(status(&b, &p.id).await, PostStatus::Scheduled, "wait");
+    net.time(&[&a, &b], due() + Duration::minutes(11)).await;
+    turn(&b).await;
+    b.posta.tick().await.unwrap();
+    assert_eq!(status(&b, &p.id).await, PostStatus::NeedsReview);
+    assert!(b.post(&p.id).await.error.is_some());
+    assert_eq!(b.mock.attempts(), 0, "never by itself");
+    // The person looked, and sends it again.
+    b.clock.advance(Duration::milliseconds(5));
+    let again = PostPatch {
+        publish_at: Some(b.clock.now()),
+        status: Some(PostStatus::Scheduled),
+        ..Default::default()
+    };
+    b.posta.update_post(&p.id, again).await.unwrap();
+    b.posta.tick().await.unwrap();
+    assert_eq!(status(&b, &p.id).await, PostStatus::Published);
+}
+
+/// Work sent it, and was lost before it told anyone.
+#[tokio::test]
+async fn a_removed_computers_unreported_send_needs_review() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let ch = a.channel("Shop").await;
+    let p = a.schedule(&ch.id, "hello", t0() + Duration::hours(1)).await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let b = env();
+    make_ready(&net, &b).await;
+    b.posta
+        .sync_attach(&code.sync_id, &code.sync_key, "Home", false)
+        .await
+        .unwrap();
+    sync(&b).await;
+    sync(&a).await;
+    net.time(&[&a, &b], due()).await;
+    turn(&a).await;
+    a.posta.tick().await.unwrap();
+    assert_eq!(a.mock.attempts(), 1);
+
+    net.time(&[&a, &b], due() + Duration::minutes(4)).await;
+    turn(&b).await;
+    let gone = id_of(&b.posta, "Work").await;
+    b.posta.sync_remove_lost(&gone).await.unwrap();
+    turn(&b).await;
+    b.posta.tick().await.unwrap();
+    assert_eq!(status(&b, &p.id).await, PostStatus::NeedsReview);
+    assert_eq!(sent(&[&a, &b]), 1);
+}
+
+/// The others hear at once that a post is going out, and how it went.
+#[tokio::test]
+async fn sending_is_told_at_once() {
+    need_node!();
+    let net = Net::new().await;
+    let (a, b, p) = two(&net).await;
+    let posta = a.posta.clone();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let running = tokio::spawn(async move {
+        posta
+            .run_scheduler(async {
+                let _ = stopped.await;
+            })
+            .await
+    });
+    // Its first push is over: the next one would be in ten seconds.
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    a.mock.push(providers::mock::MockBehavior::Delay(
+        std::time::Duration::from_millis(1000),
+    ));
+    let new = NewPost {
+        channel_ids: vec![p.channel_id.clone()],
+        content: "right now".into(),
+        mode: PostMode::Now,
+        ..Default::default()
+    };
+    let id = a.posta.create_post(new).await.unwrap().remove(0).id;
+    let begun = std::time::Instant::now();
+    let mut heard = Vec::new();
+    while begun.elapsed() < std::time::Duration::from_secs(5) {
+        b.posta.sync_now().await.unwrap();
+        if let Ok(p) = b.posta.get_post(&id).await
+            && heard.last() != Some(&p.status)
+        {
+            heard.push(p.status);
+        }
+        if heard.last() == Some(&PostStatus::Published) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    stop.send(()).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(heard, [PostStatus::Publishing, PostStatus::Published]);
+}
+
+async fn kept(posta: &Posta) -> Vec<String> {
+    let all = posta.sync_kept_versions().await.unwrap();
+    all.into_iter().map(|k| k.text).collect()
+}
+
+/// Whichever news travels first, the computer where the edit was typed says
+/// what became of it.
+#[tokio::test]
+async fn an_edit_that_came_too_late_is_kept_where_it_was_typed() {
+    need_node!();
+    for edit_first in [false, true] {
+        let net = Net::new().await;
+        let (a, b, p) = two(&net).await;
+        net.time(&[&a, &b], due()).await;
+        a.mock.push(providers::mock::MockBehavior::Delay(
+            std::time::Duration::from_millis(300),
+        ));
+        let sending = starts_sending(&a, &p.id, |e| e.mock.attempts() == 1).await;
+        edit(&b, &p.id, "another text").await;
+        if edit_first {
+            sync(&b).await;
+        }
+        sending.await.unwrap().unwrap();
+        if edit_first {
+            sync(&a).await;
+        } else {
+            a.posta.sync_push().await.unwrap();
+        }
+        for e in [&b, &a, &b] {
+            sync(e).await;
+        }
+        assert_eq!(text(&b, &p.id).await, "hello", "edit first: {edit_first}");
+        assert_eq!(
+            kept(&b.posta).await,
+            ["another text"],
+            "edit first: {edit_first}"
+        );
+        // It is out: nothing to put back, and the version isn't lost.
+        let seq = b.posta.sync_kept_versions().await.unwrap()[0].seq;
+        let e = b.posta.sync_restore_previous(seq).await.unwrap_err();
+        assert!(e.to_string().contains("already public"), "{e}");
+        assert_eq!(kept(&b.posta).await, ["another text"]);
+    }
+}
+
+/// More than five minutes off, the relay takes nothing. That isn't the
+/// code's fault.
+#[tokio::test]
+async fn a_wrong_clock_is_named_as_the_cause() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let code = a.posta.sync_turn_on("Work").await.unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let fast = |dir: &std::path::Path| PostaOptions {
+        clock: std::sync::Arc::new(MockClock::new(t0() + Duration::minutes(10))),
+        ..options(dir)
+    };
+    let e = Workspaces::at(home.path())
+        .join_synced_with(&code, "Home", fast)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("clock") && e.contains("10 minutes"), "{e}");
+    // The same while syncing.
+    a.clock.set(t0() - Duration::minutes(7));
+    let e = a.posta.sync_now().await.unwrap_err().to_string();
+    assert!(e.contains("clock") && e.contains("7 minutes"), "{e}");
+}
+
+/// A platform that holds videos until their time, and lets Posta change and
+/// remove them there, as YouTube does.
+#[derive(Default)]
+struct Shelf {
+    videos: std::collections::BTreeMap<String, (String, Option<DateTime<Utc>>)>,
+    made: usize,
+    /// Requests to change one.
+    asked: usize,
+    refuses: bool,
+}
+
+type SharedShelf = std::sync::Arc<std::sync::Mutex<Shelf>>;
+
+struct Videos(SharedShelf);
+
+impl Videos {
+    fn release(id: &str) -> providers::Release {
+        providers::Release {
+            id: id.into(),
+            url: format!("https://videos.example/{id}"),
+            meta: Value::Null,
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl Provider for Videos {
+    fn info(&self) -> ProviderInfo {
+        ProviderInfo {
+            id: "videos".into(),
+            name: "Videos".into(),
+            auth_kind: AuthKind::Fields,
+            max_length: 500,
+            ..Default::default()
+        }
+    }
+    async fn connect(&self, _: &Fields) -> Result<providers::Connected, ProviderError> {
+        Ok(providers::Connected {
+            account: providers::AccountDetails {
+                external_id: "v1".into(),
+                name: "Videos".into(),
+                username: None,
+                avatar_url: None,
+            },
+            secrets: [("token".to_string(), json!("t"))].into_iter().collect(),
+        })
+    }
+    fn platform_scheduling(&self) -> Option<PlatformScheduling> {
+        Some(PlatformScheduling {
+            min_lead_minutes: 15,
+            max_lead_minutes: 365 * 24 * 60,
+        })
+    }
+    async fn publish_with(
+        &self,
+        ctx: &providers::ProviderContext,
+        _: &providers::Secrets,
+        post: &providers::OutgoingPost,
+    ) -> Result<providers::PublishResult, ProviderError> {
+        let mut s = self.0.lock().unwrap();
+        s.made += 1;
+        let id = format!("v{}", s.made);
+        s.videos
+            .insert(id.clone(), (post.content.clone(), ctx.scheduled_for()));
+        Ok(providers::PublishResult::Done(Self::release(&id)))
+    }
+    fn manages_held(&self) -> bool {
+        true
+    }
+    async fn change_held(
+        &self,
+        _: &providers::ProviderContext,
+        _: &providers::Secrets,
+        held: &providers::Release,
+        _: &providers::OutgoingPost,
+        post: &providers::OutgoingPost,
+        at: Option<DateTime<Utc>>,
+    ) -> Result<providers::HeldResult, ProviderError> {
+        let mut s = self.0.lock().unwrap();
+        s.asked += 1;
+        if s.refuses {
+            return Err(ProviderError::BadBody("not today".into()));
+        }
+        s.videos.insert(held.id.clone(), (post.content.clone(), at));
+        Ok(providers::HeldResult::Done(held.clone()))
+    }
+    async fn held_state(
+        &self,
+        _: &providers::ProviderContext,
+        _: &providers::Secrets,
+        held: &providers::Release,
+    ) -> Result<providers::HeldState, ProviderError> {
+        Ok(match self.0.lock().unwrap().videos.get(&held.id) {
+            Some(_) => providers::HeldState::Public {
+                release: held.clone(),
+                at: None,
+            },
+            None => providers::HeldState::Gone,
+        })
+    }
+    async fn cancel_held(
+        &self,
+        _: &providers::ProviderContext,
+        _: &providers::Secrets,
+        held: &providers::Release,
+    ) -> Result<providers::HeldResult, ProviderError> {
+        self.0.lock().unwrap().videos.remove(&held.id);
+        Ok(providers::HeldResult::Done(held.clone()))
+    }
+}
+
+/// Two computers and a video due in an hour, which Work gave to the platform
+/// already. Home has the post, and hasn't heard.
+struct OnShelf {
+    net: Net,
+    shelf: SharedShelf,
+    a: Env,
+    b: Env,
+    post: Post,
+}
+
+impl OnShelf {
+    fn env(shelf: &SharedShelf) -> Env {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = MockClock::new(t0());
+        let mock = std::sync::Arc::new(providers::mock::MockProvider::new());
+        let mut registry = ProviderRegistry::new();
+        registry.register(mock.clone());
+        registry.register(std::sync::Arc::new(Videos(shelf.clone())));
+        let options = PostaOptions {
+            clock: std::sync::Arc::new(clock.clone()),
+            secrets: Box::new(FileSecretStore::new(dir.path().join("secrets.json"))),
+            registry,
+            config: SchedulerConfig::default(),
+        };
+        let posta = Posta::open_with(dir.path(), options).unwrap();
+        Env {
+            posta,
+            mock,
+            clock,
+            dir,
+        }
+    }
+
+    async fn new() -> Self {
+        let net = Net::new().await;
+        let shelf = SharedShelf::default();
+        let a = Self::env(&shelf);
+        let ch = a.posta.add_channel("videos", Fields::new()).await.unwrap();
+        net.turn_on(&a, "Work").await;
+        turn(&a).await;
+        let post = a.schedule(&ch.id, "hello", t0() + Duration::hours(1)).await;
+        sync(&a).await;
+        let b = net.join_as(Self::env(&shelf), "Home").await;
+        a.posta.tick().await.unwrap();
+        let s = Self {
+            net,
+            shelf,
+            a,
+            b,
+            post,
+        };
+        assert_eq!(s.there(), ["hello"]);
+        s
+    }
+
+    /// The texts the platform holds.
+    fn there(&self) -> Vec<String> {
+        let s = self.shelf.lock().unwrap();
+        s.videos.values().map(|v| v.0.clone()).collect()
+    }
+
+    /// Both computers exchange everything, whoever is first, and do what
+    /// they do every minute.
+    async fn settle(&self, home_first: bool) {
+        let mut order = [&self.a, &self.b];
+        if home_first {
+            order.reverse();
+        }
+        for _ in 0..3 {
+            for e in order {
+                sync(e).await;
+                turn(e).await;
+                e.posta.relay_sync().await.unwrap();
+                sync(e).await;
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_edit_made_without_knowing_the_platform_holds_the_post_changes_it_there() {
+    need_node!();
+    for home_first in [false, true] {
+        let s = OnShelf::new().await;
+        edit(&s.b, &s.post.id, "the better text").await;
+        s.settle(home_first).await;
+        assert_eq!(s.there(), ["the better text"], "home first: {home_first}");
+        for e in [&s.a, &s.b] {
+            assert_eq!(text(e, &s.post.id).await, "the better text");
+            assert_eq!(e.post(&s.post.id).await.send_from, SendFrom::Platform);
+            assert_eq!(kept(&e.posta).await, [""; 0], "home first: {home_first}");
+        }
+        // And once.
+        s.net.time(&[&s.a, &s.b], due()).await;
+        for e in [&s.a, &s.b] {
+            turn(e).await;
+            e.posta.tick().await.unwrap();
+            assert_eq!(status(e, &s.post.id).await, PostStatus::Published);
+        }
+        assert_eq!(s.shelf.lock().unwrap().made, 1);
+    }
+}
+
+#[tokio::test]
+async fn a_post_deleted_without_knowing_the_platform_holds_it_is_removed_there() {
+    need_node!();
+    for home_first in [false, true] {
+        let s = OnShelf::new().await;
+        s.b.posta.delete_post(&s.post.id).await.unwrap();
+        s.settle(home_first).await;
+        assert_eq!(s.there(), [""; 0], "home first: {home_first}");
+        for e in [&s.a, &s.b] {
+            assert!(e.posta.get_post(&s.post.id).await.is_err());
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_post_unscheduled_without_knowing_the_platform_holds_it_is_removed_there() {
+    need_node!();
+    for home_first in [false, true] {
+        let s = OnShelf::new().await;
+        let draft = PostPatch {
+            status: Some(PostStatus::Draft),
+            ..Default::default()
+        };
+        s.b.clock.advance(Duration::milliseconds(5));
+        s.b.posta.update_post(&s.post.id, draft).await.unwrap();
+        s.settle(home_first).await;
+        assert_eq!(s.there(), [""; 0], "home first: {home_first}");
+        for e in [&s.a, &s.b] {
+            assert_eq!(status(e, &s.post.id).await, PostStatus::Draft);
+        }
+    }
+}
+
+/// The platform says no: the edit isn't lost, and is tried again.
+#[tokio::test]
+async fn a_change_the_platform_refuses_stays_in_the_list() {
+    need_node!();
+    let s = OnShelf::new().await;
+    s.shelf.lock().unwrap().refuses = true;
+    edit(&s.b, &s.post.id, "the better text").await;
+    s.settle(false).await;
+    assert_eq!(s.there(), ["hello"]);
+    for e in [&s.a, &s.b] {
+        assert_eq!(text(e, &s.post.id).await, "hello", "what will go out");
+    }
+    assert_eq!(kept(&s.b.posta).await, ["the better text"]);
+    s.shelf.lock().unwrap().refuses = false;
+    s.net.time(&[&s.a, &s.b], t0() + Duration::minutes(6)).await;
+    s.settle(false).await;
+    assert_eq!(s.there(), ["the better text"]);
+    for e in [&s.a, &s.b] {
+        assert_eq!(kept(&e.posta).await, [""; 0]);
+    }
+}
+
+#[tokio::test]
+async fn putting_a_version_of_a_held_post_back_changes_it_there() {
+    need_node!();
+    let s = OnShelf::new().await;
+    s.shelf.lock().unwrap().refuses = true;
+    edit(&s.b, &s.post.id, "the better text").await;
+    s.settle(false).await;
+    let seq = s.b.posta.sync_kept_versions().await.unwrap()[0].seq;
+    let e = s.b.posta.sync_restore_previous(seq).await.unwrap_err();
+    assert!(e.to_string().contains("Not today"), "{e}");
+    assert_eq!(kept(&s.b.posta).await, ["the better text"], "still there");
+    s.shelf.lock().unwrap().refuses = false;
+    s.b.posta.sync_restore_previous(seq).await.unwrap();
+    assert_eq!(s.there(), ["the better text"]);
+    assert_eq!(text(&s.b, &s.post.id).await, "the better text");
+}
+
+/// A platform that can't change what it holds: what goes out is what is
+/// shown, on both computers.
+#[tokio::test]
+async fn a_held_post_that_cant_be_changed_there_shows_what_will_go_out() {
+    need_node!();
+    for home_first in [false, true] {
+        for delete in [false, true] {
+            let r = Relayed::with_post(vec![]).await;
+            r.a.posta.tick().await.unwrap();
+            assert_eq!(r.sent(), ["hello"]);
+            if delete {
+                r.b.posta.delete_post(&r.post.id).await.unwrap();
+            } else {
+                r.b.edit(&r.post.id, "the better text").await.unwrap();
+            }
+            let mut order = [&r.a, &r.b];
+            if home_first {
+                order.reverse();
+            }
+            for pc in [order, order, order].concat() {
+                pc.turn().await;
+                pc.posta.relay_sync().await.unwrap();
+                pc.turn().await;
+            }
+            let what = format!("home first: {home_first}, delete: {delete}");
+            for pc in [&r.a, &r.b] {
+                let p = pc.posta.get_post(&r.post.id).await.expect(&what);
+                assert_eq!(p.content, "hello", "{what}");
+                assert_eq!(p.send_from, SendFrom::Platform, "{what}");
+            }
+            let expected: &[&str] = if delete { &[] } else { &["the better text"] };
+            assert_eq!(kept(&r.b.posta).await, expected, "{what}");
+            assert_eq!(r.sent(), ["hello"], "{what}");
+        }
+    }
+}
+
+impl OnShelf {
+    async fn set(e: &Env, id: &str, status: PostStatus) {
+        e.clock.advance(Duration::milliseconds(5));
+        let patch = PostPatch {
+            status: Some(status),
+            ..Default::default()
+        };
+        e.posta.update_post(id, patch).await.unwrap();
+    }
+
+    /// Home changes its mind `times` times, not knowing: a draft, scheduled
+    /// again, a draft...
+    async fn undecided(&self, times: usize) {
+        for n in 0..times {
+            let status = [PostStatus::Draft, PostStatus::Scheduled][n % 2];
+            Self::set(&self.b, &self.post.id, status).await;
+        }
+    }
+
+    /// One turn of one computer.
+    async fn works(&self, e: &Env) {
+        sync(e).await;
+        e.posta.relay_sync().await.unwrap();
+        sync(e).await;
+    }
+}
+
+#[tokio::test]
+async fn changing_ones_mind_without_knowing_the_platform_holds_the_post_ends_as_meant() {
+    need_node!();
+    for home_first in [false, true] {
+        for times in 1..=4 {
+            let what = format!("home first: {home_first}, times: {times}");
+            let s = OnShelf::new().await;
+            s.undecided(times).await;
+            s.settle(home_first).await;
+            let draft = times % 2 == 1;
+            assert_eq!(s.there().len(), usize::from(!draft), "{what}");
+            for e in [&s.a, &s.b] {
+                let p = e.post(&s.post.id).await;
+                let expected = [PostStatus::Scheduled, PostStatus::Draft][usize::from(draft)];
+                assert_eq!(p.status, expected, "{what}");
+                assert_eq!(p.send_from == SendFrom::Platform, !draft, "{what}");
+            }
+            assert_eq!(s.shelf.lock().unwrap().made, 1, "{what}");
+        }
+    }
+}
+
+/// Home goes offline after saying what it did: Work does it alone.
+#[tokio::test]
+async fn work_makes_homes_change_at_the_platform_when_home_is_away() {
+    need_node!();
+    for times in [1, 3] {
+        let s = OnShelf::new().await;
+        s.undecided(times).await;
+        s.b.posta.sync_push().await.unwrap();
+        s.works(&s.a).await;
+        assert_eq!(s.there(), [""; 0], "times: {times}");
+        assert_eq!(status(&s.a, &s.post.id).await, PostStatus::Draft);
+    }
+}
+
+/// What became of the post is still heard, however often Home had changed
+/// its mind before it knew.
+#[tokio::test]
+async fn a_held_post_that_is_gone_is_said_on_both() {
+    need_node!();
+    let s = OnShelf::new().await;
+    s.undecided(4).await;
+    sync(&s.a).await;
+    sync(&s.b).await;
+    s.shelf.lock().unwrap().videos.clear();
+    s.net
+        .time(&[&s.a, &s.b], due() + Duration::minutes(1))
+        .await;
+    turn(&s.a).await;
+    s.a.posta.tick().await.unwrap();
+    let there = status(&s.a, &s.post.id).await;
+    assert_ne!(there, PostStatus::Scheduled);
+    sync(&s.a).await;
+    sync(&s.b).await;
+    assert_eq!(status(&s.b, &s.post.id).await, there);
+}
+
+/// Both have the change to make. One asks the platform, and the text it had
+/// in between isn't kept as if someone had typed it.
+#[tokio::test]
+async fn one_computer_makes_the_change_at_the_platform() {
+    need_node!();
+    for home_does_it in [false, true] {
+        let s = OnShelf::new().await;
+        edit(&s.b, &s.post.id, "the better text").await;
+        s.b.posta.sync_push().await.unwrap();
+        s.a.posta.sync_push().await.unwrap();
+        s.b.posta.sync_pull().await.unwrap();
+        s.a.posta.sync_pull().await.unwrap();
+        assert_eq!(text(&s.b, &s.post.id).await, "hello");
+        let mut order = [&s.a, &s.b];
+        if home_does_it {
+            order.reverse();
+        }
+        for e in order {
+            e.posta.relay_sync().await.unwrap();
+        }
+        assert_eq!(s.shelf.lock().unwrap().asked, 1);
+        s.settle(home_does_it).await;
+        assert_eq!(s.shelf.lock().unwrap().asked, 1);
+        for e in [&s.a, &s.b] {
+            assert_eq!(text(e, &s.post.id).await, "the better text");
+            assert_eq!(kept(&e.posta).await, [""; 0], "{home_does_it}");
+        }
+    }
+}
+
+/// Both know that the platform holds it, and change it at the same time.
+#[tokio::test]
+async fn two_knowing_edits_of_a_held_post_keep_the_earlier_one() {
+    need_node!();
+    let s = OnShelf::new().await;
+    s.settle(false).await;
+    edit(&s.a, &s.post.id, "from work").await;
+    s.b.clock.advance(Duration::seconds(1));
+    edit(&s.b, &s.post.id, "from home").await;
+    s.settle(false).await;
+    assert_eq!(s.there(), ["from home"]);
+    for e in [&s.a, &s.b] {
+        assert_eq!(text(e, &s.post.id).await, "from home");
+    }
+    assert_eq!(kept(&s.a.posta).await, ["from work"]);
+}
+
+#[tokio::test]
+async fn a_refused_change_is_tried_five_times() {
+    need_node!();
+    let s = OnShelf::new().await;
+    s.shelf.lock().unwrap().refuses = true;
+    edit(&s.b, &s.post.id, "the better text").await;
+    for n in 0..8 {
+        s.net
+            .time(&[&s.a, &s.b], t0() + Duration::minutes(6 * n + 1))
+            .await;
+        s.settle(false).await;
+    }
+    assert_eq!(s.shelf.lock().unwrap().asked, 5);
+    assert_eq!(kept(&s.b.posta).await, ["the better text"]);
+}
+
+/// Edited again before the next try: the newer text stays.
+#[tokio::test]
+async fn a_refused_change_doesnt_undo_a_later_edit() {
+    need_node!();
+    let s = OnShelf::new().await;
+    s.shelf.lock().unwrap().refuses = true;
+    edit(&s.b, &s.post.id, "the better text").await;
+    s.settle(false).await;
+    s.shelf.lock().unwrap().refuses = false;
+    for e in [&s.a, &s.b] {
+        edit(e, &s.post.id, "the newest text").await;
+        s.settle(false).await;
+    }
+    s.net.time(&[&s.a, &s.b], t0() + Duration::minutes(6)).await;
+    s.settle(false).await;
+    assert_eq!(s.there(), ["the newest text"]);
+    assert_eq!(kept(&s.b.posta).await, ["the better text"]);
+}
+
+/// The time Home gave it has passed by the time it is heard of: the platform
+/// would publish it at once, which nobody asked for.
+#[tokio::test]
+async fn a_change_whose_time_has_passed_is_not_made_at_the_platform() {
+    need_node!();
+    let s = OnShelf::new().await;
+    s.b.clock.advance(Duration::milliseconds(5));
+    let sooner = PostPatch {
+        content: Some("sooner".into()),
+        publish_at: Some(t0() + Duration::minutes(3)),
+        ..Default::default()
+    };
+    s.b.posta.update_post(&s.post.id, sooner).await.unwrap();
+    s.net.time(&[&s.a, &s.b], t0() + Duration::minutes(4)).await;
+    s.settle(false).await;
+    assert_eq!(s.shelf.lock().unwrap().asked, 0);
+    assert_eq!(kept(&s.b.posta).await, ["sooner"]);
+    let seq = s.b.posta.sync_kept_versions().await.unwrap()[0].seq;
+    let e = s.b.posta.sync_restore_previous(seq).await.unwrap_err();
+    assert!(e.to_string().contains("time has passed"), "{e}");
+    assert_eq!(s.shelf.lock().unwrap().asked, 0);
+    assert_eq!(kept(&s.b.posta).await, ["sooner"]);
+}

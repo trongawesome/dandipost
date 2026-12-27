@@ -12,6 +12,7 @@ mod records;
 mod removal;
 pub(crate) mod schema;
 mod sign_ins;
+mod wishes;
 
 pub(crate) use claims::{
     CLAIMED_ELSEWHERE, plan_claimed, plan_ended, plan_heard_of, plan_released,

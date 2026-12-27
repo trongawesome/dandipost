@@ -834,6 +834,14 @@ impl SchedulerLock {
     }
 }
 
+impl Drop for SchedulerLock {
+    fn drop(&mut self) {
+        // Closing the file isn't enough while a program that is just being
+        // started has it too.
+        let _ = self.file.unlock();
+    }
+}
+
 /// How often a running scheduler checks that its lock file is still there.
 pub const LOCK_CHECK_EVERY: Duration = Duration::from_secs(5);
 
@@ -944,6 +952,19 @@ impl Posta {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A program started while the lock is held has it too, until it runs:
+    /// letting go counts all the same.
+    #[test]
+    fn a_released_lock_can_be_taken_again_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = SchedulerLock::try_acquire(dir.path()).unwrap().unwrap();
+        let inherited = lock.file.try_clone().unwrap();
+        assert!(SchedulerLock::try_acquire(dir.path()).unwrap().is_none());
+        drop(lock);
+        assert!(SchedulerLock::try_acquire(dir.path()).unwrap().is_some());
+        drop(inherited);
+    }
     use crate::secrets::MemorySecretStore;
     use serde_json::json;
 

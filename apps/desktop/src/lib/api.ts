@@ -281,8 +281,8 @@ export const relayStatus = (): Promise<RelayStatus> => call("relay_status");
 /** The setup steps and the pre-filled Cloudflare token link. */
 export const relaySetupGuide = (): Promise<RelaySetupGuide> => call("relay_setup_guide");
 /** Checks the Cloudflare token, deploys the relay in that account and tests it. The token stays in the keychain. */
-export const relayConnect = (token: string, accountId?: string | null): Promise<RelayStatus> =>
-  call("relay_connect", { token, accountId: accountId ?? null });
+export const relayConnect = (token: string, accountId?: string | null, replace = false): Promise<RelayStatus> =>
+  call("relay_connect", { token, accountId: accountId ?? null, replace });
 /** Deploys the relay this Posta carries (same keys, same storage). */
 export const relayUpdate = (): Promise<RelayStatus> => call("relay_update");
 /** Reaches the relay, runs its self-test and brings results home. */

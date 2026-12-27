@@ -904,8 +904,11 @@ messages! {
     SyncNotAllSent { detail: Detail } = "sync_not_all_sent" => "The other computers don't have everything from this one yet, so nothing was removed. Try again in a minute. {detail}";
     SyncOthersFirst { names: String } = "sync_others_first" => "Other computers still sync this workspace. Remove them first: {names}";
     SyncOffWhileSending = "sync_off_while_sending" => "A post is being sent right now. Turn sync off again in a few minutes";
+    SyncVersionPast = "sync_version_past" => "The platform holds this post, and this version's time has passed. Copy its text and edit the post instead";
     SyncVersionNeedsChannel = "sync_version_needs_channel" => "The channel this version was for is no longer connected";
     SyncTurnOffFirst = "sync_turn_off_first" => "Your computers sync through this relay. Turn sync off first";
+    RelayInUse = "relay_in_use" => "This Cloudflare account already has a Posta relay, set up by another workspace or computer. Replacing it stops that one: what it holds is lost, and computers that sync through it stop syncing. To use one workspace on several computers, join it with a pairing code instead";
+    ClockWrong { minutes: usize } = "clock_wrong" => "This computer's clock is {minutes} minutes off, so your relay doesn't accept its requests. Set the date and time in the system settings and try again";
     RelayNewer = "relay_newer" => "Your relay comes from a newer Posta. Update Posta on this computer first";
     RelayKeyNotTaken = "relay_key_not_taken" => "Cloudflare has the relay's new key but doesn't use it yet. Try again in a minute";
     CloudflareTokenSame = "cloudflare_token_same" => "This is the token Posta has now. Create a new one with the link and paste that one";

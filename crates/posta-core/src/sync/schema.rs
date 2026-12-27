@@ -46,13 +46,15 @@ CREATE INDEX IF NOT EXISTS sync_previous_record ON sync_previous(kind, id);
 -- `claim`: the number of the claim under which the post was last sent;
 -- `settled`: the last one known to be over without the post being out, so
 -- it may be claimed again. `asked`: the attempt that is asking for one.
+-- `held_edit`: changed here while the platform held it.
 CREATE TABLE IF NOT EXISTS sync_rounds (
     post_id   TEXT PRIMARY KEY,
     round     INTEGER NOT NULL DEFAULT 0,
     told_sent INTEGER NOT NULL DEFAULT 0,
     claim     INTEGER NOT NULL DEFAULT 0,
     settled   INTEGER NOT NULL DEFAULT 0,
-    asked     TEXT
+    asked     TEXT,
+    held_edit INTEGER NOT NULL DEFAULT 0
 );
 -- Who sends or sent each post, as the relay last said (`claims.rs`).
 -- `holder`: a computer's id, or 'relay' with its plan; `version`: the stamp
@@ -83,13 +85,28 @@ CREATE TABLE IF NOT EXISTS sync_alias (
     new_id TEXT NOT NULL,
     PRIMARY KEY (kind, old_id)
 );
--- Posts deleted, and whether it was known here that they had gone out.
+-- Posts deleted, and whether it was known here that they had gone out, or
+-- that the platform held them.
 CREATE TABLE IF NOT EXISTS sync_deleted_posts (
     post_id  TEXT PRIMARY KEY,
     group_id TEXT NOT NULL,
     sent     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sync_deleted_posts_group ON sync_deleted_posts(group_id);
+-- What another computer did to a post without knowing that its platform holds
+-- it: still to be done there (`wishes.rs`). `what`: 'change' to the text in
+-- `body`, 'delete' or 'draft'; `stamp`: that of the edit; `base`: the post when
+-- the last try failed.
+CREATE TABLE IF NOT EXISTS sync_held_wishes (
+    post_id TEXT NOT NULL,
+    what    TEXT NOT NULL,
+    stamp   TEXT NOT NULL,
+    body    TEXT,
+    base    TEXT,
+    tries   INTEGER NOT NULL DEFAULT 0,
+    next_at TEXT,
+    PRIMARY KEY (post_id, what)
+);
 -- Which file each media item is (its SHA-256; empty when it is nowhere), the
 -- bucket it is known to be in, and since when nothing uses it.
 CREATE TABLE IF NOT EXISTS sync_media (
@@ -384,6 +401,21 @@ fn triggers() -> Vec<String> {
                  THEN MAX(settled, claim) ELSE settled END WHERE post_id = NEW.id;"
         ),
     ));
+    // What the platform holds goes with the news that it does.
+    let changed: Vec<String> = ["content", "media", "settings", "publish_at"]
+        .iter()
+        .map(|c| format!("OLD.{c} IS NOT NEW.{c}"))
+        .collect();
+    all.push(trigger(
+        "held_edit",
+        "UPDATE OF content, media, settings, publish_at ON posts",
+        &format!("NEW.handed_off = 1 AND ({})", changed.join(" OR ")),
+        &format!(
+            "INSERT INTO sync_rounds (post_id, held_edit) VALUES (NEW.id, 1) \
+               ON CONFLICT(post_id) DO UPDATE SET held_edit = 1; {}",
+            queue_sql(Kind::PostSending, "NEW.group_id")
+        ),
+    ));
     all.push(trigger(
         "platform_holds",
         "UPDATE OF handed_off ON posts",
@@ -397,7 +429,7 @@ fn triggers() -> Vec<String> {
         &format!(
             "DELETE FROM sync_deleted_posts WHERE post_id = OLD.id; \
              INSERT INTO sync_deleted_posts (post_id, group_id, sent) \
-               VALUES (OLD.id, OLD.group_id, OLD.status IN {SENT});"
+               VALUES (OLD.id, OLD.group_id, OLD.status IN {SENT} OR OLD.handed_off = 1);"
         ),
     ));
     all
@@ -444,6 +476,7 @@ pub(super) fn forget(tx: &Connection) -> Result<()> {
         "sync_waiting",
         "sync_alias",
         "sync_deleted_posts",
+        "sync_held_wishes",
         "sync_media",
     ] {
         tx.execute(&format!("DELETE FROM {table}"), [])?;

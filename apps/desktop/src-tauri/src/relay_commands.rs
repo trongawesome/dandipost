@@ -17,6 +17,9 @@ pub struct RelayConnectArgs {
     /// Which account, when the token can use several.
     #[serde(default)]
     pub account_id: Option<String>,
+    /// Replace a relay that another workspace or computer set up there.
+    #[serde(default)]
+    pub replace: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -45,7 +48,7 @@ pub mod ops {
     }
 
     pub async fn relay_connect(p: &Posta, a: RelayConnectArgs) -> CmdResult<RelayStatus> {
-        p.relay_connect(&a.token, a.account_id.as_deref())
+        p.relay_connect(&a.token, a.account_id.as_deref(), a.replace)
             .await
             .map_err(message)
     }
