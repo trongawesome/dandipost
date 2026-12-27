@@ -59,6 +59,15 @@ export const SYNC_KEEP_MS = 90 * 24 * 3600_000;
  * to three). */
 const SYNC_CHUNK = 40;
 
+/** The sender role is free when its computer hasn't renewed it for this
+ * long. */
+export const SENDER_MS = 3 * 60_000;
+/** Claims of automatic actions are kept this long: longer than what they are
+ * about (a feed's item, a comment) can come up again. */
+export const AUTO_KEEP_MS = 400 * 24 * 3600_000;
+/** Posts in one claim (a thread). */
+const CLAIM_POSTS = 50;
+
 /** Replaced by tests (time, network, waits). */
 export const hooks = {
   now: ()         => Date.now(),
@@ -1014,25 +1023,33 @@ export class PostaRelay {
   // keeps the latest version of each record, sealed with a key it never has.
   // Every key is under the workspace's sync id:
   //
-  //   sync:<sid>:meta           {store, seq, floor}
-  //   sync:<sid>:dev:<device>   {name, lastSeen}
+  //   sync:<sid>:meta           {store, seq, floor, sender, claim}
+  //   sync:<sid>:dev:<device>   {name, lastSeen, lastSender}
   //   sync:<sid>:rec:<kind>:<id>  {stamp, seq, deadAt}
   //   sync:<sid>:log:<seq>      {kind, id, stamp, deleted, blob, from}
   //   sync:<sid>:dead:<time>:<seq>  {rec}, a deletion, by when it came
+  //   sync:<sid>:auto:<key>     {device, at}, an automatic action's claim
   //
   // `store` names this store: another one means the relay was set up again
   // and has to be filled again. `floor` is the last change that was dropped
   // (an old deletion): a computer that stopped before it missed something.
+  //
+  // Who sends a post is settled here: whoever has its claim. A claim is a
+  // record of the kind "claim" made by the relay itself, so the computers
+  // get it with their pulls; its `claim` is {n, holder, token, plan,
+  // released}. `n` is its number: a time, so it only grows, also when the
+  // relay is set up again. A claim is never dropped: a new one is given only
+  // to who says that it knows the old one is over (its number, `settled`),
+  // or after a plan was taken back.
 
   /** One request at a time for each sync id: what a handler has read stays
    * true until it writes, whatever it waits for in between. */
           syncChains = new Map                      ();
 
           async sync(handler        , p     )               {
-    const sid = p && p.syncId;
-    if (typeof sid !== "string" || !SYNC_ID.test(sid)) return { refused: "bad sync id" };
-    if (typeof p.deviceId !== "string" || !DEVICE_ID.test(p.deviceId)) return { refused: "bad device id" };
-    return this.syncAlone(sid, () => (this       )[handler](`sync:${sid}:`, p));
+    const refused = badIds(p);
+    if (refused) return { refused };
+    return this.syncAlone(p.syncId, () => (this       )[handler](`sync:${p.syncId}:`, p));
   }
 
           async syncAlone(sid        , f                    )               {
@@ -1134,9 +1151,10 @@ export class PostaRelay {
 
   async syncPull(at        , p     )               {
     if (!Number.isSafeInteger(p.after) || p.after < 0) return { refused: "bad position" };
-    const { refused, meta } = await this.syncDevice(at, p);
+    const { refused, meta, dev } = await this.syncDevice(at, p);
     if (refused) return refused;
-    const answer = { store: meta.store, devices: await this.deviceList(at), records: []         , next: p.after, more: false, resync: false };
+    const sender = await this.sender(at, meta, p, dev);
+    const answer = { store: meta.store, sender, devices: await this.deviceList(at), records: []         , next: p.after, more: false, resync: false };
     // Something was dropped after this computer was last here (or its
     // position is from another store): it can't be told what it missed.
     if (!p.full && (p.after < meta.floor || p.after > meta.seq)) return { ...answer, resync: true };
@@ -1159,10 +1177,121 @@ export class PostaRelay {
     }
   }
 
-  /** Once a day: deletions older than 90 days go. */
+  /** The computer that sends what needs one and does the automatic work, or
+   * null. A pull with `sender` renews the role, or takes it when it is
+   * free. */
+          async sender(at        , meta     , p     , dev     )                         {
+    const has = meta.sender === p.deviceId ? dev : meta.sender && (await this.storage.get(`${at}dev:${meta.sender}`));
+    const live = has && hooks.now() - (has.lastSender || 0) <= SENDER_MS;
+    if (p.sender !== true || (live && meta.sender !== p.deviceId)) return live ? meta.sender : null;
+    dev.lastSender = hooks.now();
+    const put      = { [`${at}dev:${p.deviceId}`]: dev };
+    if (meta.sender !== p.deviceId) {
+      meta.sender = p.deviceId;
+      put[`${at}meta`] = meta;
+    }
+    await this.storage.put(put);
+    return p.deviceId;
+  }
+
+  /** What to store so that `holder` has the claims of `posts`, all or none;
+   * or who has one. `token` names the attempt: the same one asking again
+   * (its answer was lost) has it already. The caller stores it with what it
+   * is about, and with `meta`. */
+          async claimPosts(at        , meta     , posts       , by     )               {
+    const have = await this.storage.get(posts.map((q) => `${at}rec:claim:${q.id}`));
+    const claims      = {};
+    const numbers      = {};
+    const put      = {};
+    const drop           = [];
+    for (const q of posts) {
+      const key = `${at}rec:claim:${q.id}`;
+      const old = have.get(key);
+      const c = old && old.claim;
+      if (c && !c.released && c.token === by.token && c.holder === by.holder) {
+        numbers[q.id] = c.n;
+        continue;
+      }
+      if (c && !c.released && c.n > q.settled) {
+        claims[q.id] = shownClaim(c);
+        continue;
+      }
+      if (old) drop.push(...syncRows(at, old));
+      const n = Math.max(hooks.now(), (meta.claim || 0) + 1);
+      meta.claim = n;
+      numbers[q.id] = n;
+      this.putClaim(at, put, q.id, ++meta.seq, { n, holder: by.holder, token: by.token, plan: by.plan, released: false }, q.blob, by.from);
+    }
+    if (Object.keys(claims).length) return { claims };
+    if (Object.keys(put).length) put[`${at}meta`] = meta;
+    return { numbers, put, drop };
+  }
+
+          putClaim(at        , put     , id        , seq        , claim     , blob        , from               )       {
+    const row = { stamp: "", seq, deadAt: null, claim };
+    put[`${at}rec:claim:${id}`] = row;
+    put[syncRows(at, row)[0]] = { kind: "claim", id, stamp: "", deleted: false, blob, from, claim: shownClaim(claim) };
+  }
+
+  /** A computer is about to send a post. */
+  async claimTake(at        , p     )               {
+    const problem = checkClaim(p.posts) || (typeof p.token !== "string" || !p.token ? "bad token" : null);
+    if (problem) return { refused: problem };
+    const { refused, meta } = await this.syncDevice(at, p);
+    if (refused) return refused;
+    const got = await this.claimPosts(at, meta, p.posts, { holder: p.deviceId, token: p.token, plan: null, from: p.deviceId });
+    if (got.claims) return { result: "held", claims: got.claims };
+    if (Object.keys(got.put).length) await Promise.all([this.storage.put(got.put), got.drop.length ? this.storage.delete(got.drop) : null]);
+    return { result: "ok", numbers: got.numbers };
+  }
+
+  /** A computer is about to do something by itself (a feed's item, a
+   * repost, a reply): once for each key, whoever is the sender by then. */
+  async claimAuto(at        , p     )               {
+    if (typeof p.key !== "string" || !p.key || p.key.length > 200) return { refused: "bad key" };
+    const { refused } = await this.syncDevice(at, p);
+    if (refused) return refused;
+    const key = `${at}auto:${p.key}`;
+    const old = await this.storage.get(key);
+    if (old && old.device !== p.deviceId) return { result: "held" };
+    if (!old) await this.storage.put(key, { device: p.deviceId, at: hooks.now() });
+    return { result: "ok" };
+  }
+
+  /** Forgets a plan that is taken back and gives its claims back, in one
+   * change: every computer is told. */
+          async releaseClaims(sync     , planId        )                {
+    await this.syncAlone(sync.sid, async () => {
+      const at = `sync:${sync.sid}:`;
+      const meta = await this.storage.get(`${at}meta`);
+      const put      = {};
+      const drop           = [`plan:${planId}`];
+      for (const id of sync.ids) {
+        const old = await this.storage.get(`${at}rec:claim:${id}`);
+        if (!old || old.claim.plan !== planId || old.claim.released) continue;
+        const log = syncRows(at, old)[0];
+        const { blob } = await this.storage.get(log);
+        drop.push(log);
+        this.putClaim(at, put, id, ++meta.seq, { ...old.claim, released: true }, blob, null);
+      }
+      put[`${at}meta`] = meta;
+      await Promise.all([this.storage.put(put), this.storage.delete(drop)]);
+    });
+  }
+
+  /** Once a day: deletions older than 90 days go, and claims of automatic
+   * actions after 400. */
           async cleanSync()                {
     const before = String(hooks.now() - SYNC_KEEP_MS).padStart(13, "0");
     for (const sid of (await this.storage.get("syncs")) || []) {
+      const prefix = `sync:${sid}:auto:`;
+      for (let startAfter = prefix; ; ) {
+        const page = await this.storage.list({ prefix, startAfter, limit: 1000 });
+        const old = [...page].filter(([, c]     ) => c.at < hooks.now() - AUTO_KEEP_MS).map(([k]     ) => k);
+        for (let i = 0; i < old.length; i += 128) await this.storage.delete(old.slice(i, i + 128));
+        if (page.size < 1000) break;
+        startAfter = [...page.keys()].pop();
+      }
       await this.syncAlone(sid, async () => {
         const at = `sync:${sid}:`;
         const prefix = `${at}dead:`;
@@ -1290,7 +1419,21 @@ export class PostaRelay {
     };
   }
 
+  /** Holds a plan. From a synced workspace it comes with the posts it is
+   * for, and is held only together with their claims. */
   async hold(p     )               {
+    if (!p || p.syncId === undefined) return this.holdPlan(p, null);
+    const reason = badIds(p) || checkClaim(p.posts);
+    if (reason) return { result: "refused", reason };
+    const at = `sync:${p.syncId}:`;
+    return this.syncAlone(p.syncId, async () => {
+      const { refused, meta } = await this.syncDevice(at, p);
+      if (refused) return { result: "refused", reason: refused.refused };
+      return this.holdPlan(p, { at, meta });
+    });
+  }
+
+          async holdPlan(p     , sync     )               {
     const plan = p && p.plan;
     const problem = checkPlan(plan);
     if (problem) return { result: "refused", reason: problem };
@@ -1301,8 +1444,21 @@ export class PostaRelay {
       if (await this.storage.get(`gone:${id}`)) return { result: "refused", reason: "taken back" };
       const hash = await sha256hex(JSON.stringify(plan));
       const old = await this.storage.get(`plan:${id}`);
+      let got      = { put: {}, drop: [] };
+      if (sync) {
+        got = await this.claimPosts(sync.at, sync.meta, p.posts, { holder: "relay", token: id, plan: id, from: p.deviceId });
+        if (got.claims) return { result: "refused", reason: "claimed", claims: got.claims };
+      }
+      const held = got.numbers ? { result: "held", numbers: got.numbers } : { result: "held" };
       if (old) {
-        if (old.hash === hash) return { result: "held" };
+        if (old.hash === hash) {
+          // Held before this workspace was synced: only the claims are new.
+          if (Object.keys(got.put).length) {
+            const put = { ...got.put, [`plan:${id}`]: { ...old, sync: { sid: p.syncId, ids: p.posts.map((q     ) => q.id) } } };
+            await Promise.all([this.storage.put(put), got.drop.length ? this.storage.delete(got.drop) : null]);
+          }
+          return held;
+        }
         if (old.state !== "held") return { result: "refused", reason: "started" };
       }
       if (p.lease) {
@@ -1310,7 +1466,7 @@ export class PostaRelay {
         if (r) return { result: "refused", reason: r };
       }
       const now = hooks.now();
-      await this.storage.put(`plan:${id}`, {
+      const record = {
         id,
         channelId: plan.channelId,
         state: "held",
@@ -1326,9 +1482,15 @@ export class PostaRelay {
           plan,
           prog: { seg: 0, step: 0, stepState: null, vars: [], results: [], tries: 0, segStart: null },
         }),
-      });
+        ...(sync ? { sync: { sid: p.syncId, ids: p.posts.map((q     ) => q.id) } } : {}),
+      };
+      // The plan and its claims in one change.
+      await Promise.all([
+        this.storage.put({ ...got.put, [`plan:${id}`]: record }),
+        got.drop.length ? this.storage.delete(got.drop) : null,
+      ]);
       await this.setAlarm();
-      return { result: "held" };
+      return held;
     } finally {
       this.inflight.delete(id);
     }
@@ -1383,7 +1545,8 @@ export class PostaRelay {
           // Held, or between runs before anything people see was sent
           // (uploads, containers, polling): it comes back.
           await this.storage.put(`gone:${id}`, hooks.now() + GONE_TTL_MS);
-          await this.storage.delete(`plan:${id}`);
+          if (r.sync) await this.releaseClaims(r.sync, id);
+          else await this.storage.delete(`plan:${id}`);
           await this.dropMedia(r, null);
           out[id] = "returned";
         } else out[id] = "started";
@@ -2814,6 +2977,8 @@ const SYNC_PATHS      = {
   "/v1/devices/forget": "forgetDevice",
   "/v1/sync/push": "syncPush",
   "/v1/sync/pull": "syncPull",
+  "/v1/claims/take": "claimTake",
+  "/v1/claims/auto": "claimAuto",
 };
 const SYNC_ID = /^[0-9a-f]{12}$/;
 const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -2833,13 +2998,36 @@ function syncRows(at        , row     )           {
   return row.deadAt === null ? [log] : [log, `${at}dead:${String(row.deadAt).padStart(13, "0")}:${seqKey(row.seq)}`];
 }
 
+/** What is wrong with the ids of a request about a synced workspace. */
+function badIds(p     )                {
+  if (!p || typeof p.syncId !== "string" || !SYNC_ID.test(p.syncId)) return "bad sync id";
+  if (typeof p.deviceId !== "string" || !DEVICE_ID.test(p.deviceId)) return "bad device id";
+  return null;
+}
+
+/** Why posts can't be claimed, or null. */
+function checkClaim(posts     )                {
+  if (!Array.isArray(posts) || !posts.length) return "no claims";
+  if (posts.length > CLAIM_POSTS) return "too many posts";
+  for (const q of posts) {
+    if (!q || typeof q.id !== "string" || !q.id || q.id.length > 200) return "bad post id";
+    if (!Number.isSafeInteger(q.settled) || typeof q.blob !== "string" || q.blob.length > 2000) return "bad post";
+  }
+  return null;
+}
+
+/** A claim as the computers see it. */
+function shownClaim(c     )      {
+  return { n: c.n, holder: c.holder, plan: c.plan, released: c.released };
+}
+
 /** Why records can't be pushed, or null. */
 function checkRecords(records     )                {
   if (!Array.isArray(records)) return "no records";
   if (records.length > SYNC_BATCH) return "too many records";
   let chars = 0;
   for (const r of records) {
-    if (!r || typeof r.kind !== "string" || !/^[a-z_]{1,40}$/.test(r.kind)) return "bad kind";
+    if (!r || typeof r.kind !== "string" || !/^[a-z_]{1,40}$/.test(r.kind) || r.kind === "claim") return "bad kind";
     if (typeof r.id !== "string" || !r.id || r.id.length > 200) return "bad record id";
     if (typeof r.stamp !== "string" || !SYNC_STAMP.test(r.stamp)) return "bad stamp";
     if (typeof r.deleted !== "boolean" || typeof r.blob !== "string") return "bad record";

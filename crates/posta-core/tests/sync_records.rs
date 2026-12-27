@@ -923,3 +923,57 @@ fn any_mix_of_changes_ends_the_same_everywhere() {
         }
     }
 }
+
+/// What the platform holds until its time (YouTube) is neither due on the
+/// other computers nor free to send, until the platform lets it go.
+#[test]
+fn a_post_the_platform_holds_is_held_on_every_computer() {
+    let (a, b, mut r) = pair();
+    a.run("UPDATE posts SET status = 'publishing' WHERE id = 'p1'");
+    a.run("INSERT OR REPLACE INTO sync_rounds (post_id, claim) VALUES ('p1', 70)");
+    a.run(
+        "UPDATE posts SET status = 'scheduled', handed_off = 1, send_from = 'platform', \
+         release_id = 'yt1' WHERE id = 'p1'",
+    );
+    sync(&mut r, &[&a, &b]);
+    let held = "SELECT status || ' ' || handed_off || ' ' || release_id || ' ' || send_from \
+                FROM posts WHERE id = 'p1'";
+    assert_eq!(b.one(held), "scheduled 1 yt1 platform");
+    let settled = "SELECT settled FROM sync_rounds WHERE post_id = 'p1'";
+    assert_eq!(b.one(settled), "0", "it may still go out there");
+    // Home changes it: the platform's copy is removed, and it is an
+    // ordinary scheduled post again.
+    b.run("UPDATE posts SET handed_off = 0, release_id = NULL, send_from = 'this_computer' WHERE id = 'p1'");
+    sync(&mut r, &[&a, &b]);
+    assert_eq!(
+        a.one("SELECT status || ' ' || handed_off || ' ' || send_from FROM posts WHERE id = 'p1'"),
+        "scheduled 0 this_computer"
+    );
+    assert_eq!(a.one(settled), "70");
+}
+
+/// Which attempt is over is learned also from a state that loses.
+#[test]
+fn an_attempt_that_is_over_is_known_to_both_whatever_state_wins() {
+    let (a, b, mut r) = pair();
+    // Work's attempt failed for now, and will be tried again.
+    a.run("UPDATE posts SET status = 'publishing' WHERE id = 'p1'");
+    a.run("INSERT OR REPLACE INTO sync_rounds (post_id, claim) VALUES ('p1', 70)");
+    a.run("UPDATE posts SET status = 'scheduled' WHERE id = 'p1'");
+    // Home, offline, put it back to a draft and scheduled it again, twice.
+    for status in ["draft", "scheduled", "draft", "scheduled"] {
+        b.run(&format!(
+            "UPDATE posts SET status = '{status}' WHERE id = 'p1'"
+        ));
+    }
+    let settled = "SELECT settled FROM sync_rounds WHERE post_id = 'p1'";
+    assert_eq!(
+        b.one(settled),
+        "0",
+        "an edit says nothing about the attempt"
+    );
+    sync(&mut r, &[&a, &b]);
+    for c in [&a, &b] {
+        assert_eq!(c.one(settled), "70", "{}", c.name);
+    }
+}

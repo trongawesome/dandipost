@@ -251,6 +251,9 @@ pub(crate) enum Outcome {
     /// A held post's upload was still unfinished long after its time: it is
     /// stopped, and the person decides (as any late post).
     Late,
+    /// Nothing was sent: the relay gave the post's claim to someone else,
+    /// or couldn't be asked. The post is as it was before.
+    NotClaimed(String),
 }
 
 impl Outcome {
@@ -406,7 +409,9 @@ impl Posta {
             )?;
             let mut st = c.prepare(&format!(
                 "SELECT p.id, ch.name FROM posts p JOIN channels ch ON ch.id = p.channel_id \
-                 WHERE p.status = 'publishing' AND p.pending_data IS NULL AND {ABANDONED}"
+                 WHERE p.status = 'publishing' AND p.pending_data IS NULL AND {ABANDONED} \
+                 AND (p.claim_owner IS NOT NULL \
+                   OR NOT EXISTS (SELECT 1 FROM sync_state WHERE key = 'sync_id'))"
             ))?;
             let rows: Vec<(String, String)> = st
                 .query_map(params![now, me, stale], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -596,7 +601,7 @@ impl Posta {
     fn candidates(&self, now: Option<DateTime<Utc>>) -> Result<Vec<Candidate>> {
         let limit = now.map(ts).unwrap_or_else(|| "9999".into());
         self.db(|c| {
-            let mut st = c.prepare(
+            let mut st = c.prepare(&format!(
                 "SELECT p.id, ch.provider, COALESCE(p.retry_at, p.handoff_at, p.publish_at) AS due, \
                         COALESCE(p.retry_at, p.publish_at), p.late_ok \
                  FROM posts p \
@@ -606,8 +611,9 @@ impl Posta {
                    AND COALESCE(p.retry_at, p.handoff_at, p.publish_at) IS NOT NULL \
                    AND COALESCE(p.retry_at, p.handoff_at, p.publish_at) <= ?1 \
                    AND (p.parent_id IS NULL OR parent.status = 'published') \
-                 ORDER BY due",
-            )?;
+                   AND NOT {} ORDER BY due",
+                crate::sync::CLAIMED_ELSEWHERE
+            ))?;
             let rows = st.query_map(params![limit], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
@@ -711,15 +717,34 @@ impl Posta {
                 this.inner.in_flight.lock().unwrap().remove(&id);
             }));
         }
-        let due = if may_send {
-            self.candidates(Some(now))?
-        } else {
+        // Late ones wait for resolve_late.
+        let on_time = |c: &Candidate| c.late_ok || c.late_ref >= now - window;
+        let due = || -> Result<Vec<Candidate>> {
+            let mut due = self.candidates(Some(now))?;
+            due.retain(on_time);
+            Ok(due)
+        };
+        let due = if !may_send {
             Vec::new()
+        } else if !self.sync_enabled()? {
+            due()?
+        } else {
+            // In step with the other computers first, which may change what
+            // is due.
+            match self.sync_before_sending(!due()?.is_empty()).await? {
+                None => Vec::new(),
+                Some(sender) => {
+                    let mut mine = Vec::new();
+                    for c in due()? {
+                        if sender || c.late_ok || self.sync_asked_here(&c.id, c.due)? {
+                            mine.push(c);
+                        }
+                    }
+                    mine
+                }
+            }
         };
         for c in due {
-            if !c.late_ok && c.late_ref < now - window {
-                continue; // late: waits for resolve_late
-            }
             if !self.inner.in_flight.lock().unwrap().insert(c.id.clone()) {
                 continue;
             }
@@ -905,6 +930,12 @@ impl Posta {
             .publish_ctx(provider.as_ref(), id)
             .with_scheduled_for(scheduled_for);
 
+        // From here on it may go out, so only with the claim.
+        match self.sync_claim(id).await {
+            Ok(true) => {}
+            Ok(false) => return Outcome::NotClaimed("sent from elsewhere".into()),
+            Err(e) => return Outcome::NotClaimed(e.to_string()),
+        }
         let mut refreshed = false;
         loop {
             let result = self
@@ -1758,6 +1789,26 @@ impl Posta {
                     )?;
                     ("late", None)
                 }
+                Outcome::NotClaimed(why) => {
+                    // No news for the other computers: the round stays.
+                    let round = "SELECT round, settled FROM sync_rounds WHERE post_id = ?1";
+                    let before: Option<(i64, i64)> = tx
+                        .query_row(round, [id], |r| Ok((r.get(0)?, r.get(1)?)))
+                        .optional()?;
+                    tx.execute(
+                        "UPDATE posts SET status = 'scheduled', attempts = MAX(attempts - 1, 0), \
+                         updated_at = COALESCE((SELECT claimed_at FROM posts WHERE id = ?1), ?2) \
+                         WHERE id = ?1",
+                        params![id, now],
+                    )?;
+                    if let Some((round, settled)) = before {
+                        tx.execute(
+                            "UPDATE sync_rounds SET round = ?2, settled = ?3 WHERE post_id = ?1",
+                            params![id, round, settled],
+                        )?;
+                    }
+                    ("not_claimed", Some(why))
+                }
                 Outcome::Pending(data, delay) => {
                     tx.execute(
                         "UPDATE posts SET pending_data = ?2, pending_checks = 0, pending_errors = 0, \
@@ -1892,6 +1943,7 @@ fn outcome_word(o: &Outcome) -> &'static str {
         Outcome::Retry(_) => "retry",
         Outcome::NeedsReview(_) => "needs review",
         Outcome::Late => "late",
+        Outcome::NotClaimed(_) => "not claimed",
     }
 }
 
@@ -1931,7 +1983,7 @@ fn set_final(c: &Connection, id: &str, status: &str, msg: &str, now: &str) -> Re
     Ok(())
 }
 
-fn fail_rest_of_thread(c: &Connection, id: &str, msg: &str, now: &str) -> Result<()> {
+pub(crate) fn fail_rest_of_thread(c: &Connection, id: &str, msg: &str, now: &str) -> Result<()> {
     for d in descendants(c, id)? {
         c.execute(
             "UPDATE posts SET status = 'failed', error = ?2, updated_at = ?3 \

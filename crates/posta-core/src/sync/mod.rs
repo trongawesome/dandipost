@@ -1,6 +1,7 @@
 //! One workspace on several computers, synced end-to-end encrypted through
 //! the person's own relay (`docs/CONTRACT.md`, "Sync").
 
+mod claims;
 mod clock;
 mod crypto;
 mod exchange;
@@ -9,6 +10,7 @@ mod merge;
 mod records;
 pub(crate) mod schema;
 
+pub(crate) use claims::{CLAIMED_ELSEWHERE, plan_claimed, plan_ended, plan_released};
 pub(crate) use clock::register_stamp;
 pub use clock::{Stamp, StampError};
 pub use crypto::{SYNC_KEY_NAME, SyncKey};

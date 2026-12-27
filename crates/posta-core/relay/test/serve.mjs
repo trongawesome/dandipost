@@ -7,6 +7,10 @@
 // Prints "PORT <n>" when ready. Test controls (not part of the Worker):
 //   POST /__time {"ms": n}   the Worker's clock
 //   POST /__run               one cron run, answered when it is done
+//   POST /__stall {"path", "device"}  requests of that computer to the
+//                             path wait (it fell asleep while asking), until
+//                             the next /__stall. With "lost": true they are
+//                             done, and only the answer never arrives
 //   PUT /__bucket/<key>       puts an object in the bound bucket (the
 //                             desktop's S3 upload to the same R2 bucket)
 //   DELETE /__bucket/<key>    deletes it
@@ -31,6 +35,9 @@ const storage = new FakeStorage();
 const relay = new PostaRelay({ storage }, env);
 env.RELAY = { idFromName: () => "posta", get: () => relay };
 
+let stalled = {};
+let waiting = [];
+
 async function readBody(req) {
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -42,6 +49,12 @@ const server = createServer(async (req, res) => {
     const body = await readBody(req);
     if (req.url === "/__time") {
       now = JSON.parse(body.toString()).ms;
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.url === "/__stall") {
+      stalled = JSON.parse(body.toString());
+      for (const go of waiting.splice(0)) go();
       res.writeHead(204).end();
       return;
     }
@@ -70,12 +83,18 @@ const server = createServer(async (req, res) => {
       res.writeHead(204).end();
       return;
     }
+    const stall = req.url === stalled.path && JSON.parse(body.toString()).deviceId === stalled.device;
+    if (stall && !stalled.lost) await new Promise((go) => waiting.push(go));
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
     const init = { method: req.method, headers };
     if (req.method !== "GET" && req.method !== "HEAD") init.body = body;
     const resp = await worker.fetch(new Request(`http://relay.test${req.url}`, init), env);
     const out = Buffer.from(await resp.arrayBuffer());
+    if (stall && stalled.lost) {
+      req.socket.destroy();
+      return;
+    }
     const h = {};
     resp.headers.forEach((v, k) => (h[k] = v));
     res.writeHead(resp.status, h).end(out);

@@ -15,6 +15,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::claims;
 use super::merge::{self, Applied, Envelope, Outgoing, Previous, SYNC_FORMAT};
 use super::records::Kind;
 use super::schema::{self, set_state, state};
@@ -89,6 +90,9 @@ pub struct SyncStatus {
     pub last_pull_at: Option<DateTime<Utc>>,
     /// Changes made here that the relay doesn't have yet.
     pub waiting: usize,
+    /// The computer that sends what the relay can't, and does the automatic
+    /// work; none while no computer runs Posta.
+    pub sender: Option<String>,
     pub problem: Option<String>,
 }
 
@@ -105,7 +109,7 @@ enum Stopped {
 /// What every request needs.
 pub(super) struct Session {
     pub(super) sync_id: String,
-    device: String,
+    pub(super) device: String,
     pub(super) key: SyncKey,
 }
 
@@ -254,7 +258,12 @@ impl Posta {
     /// A request for this workspace. The relay's refusal is an error,
     /// except that it doesn't know this computer, which `Ok(None)` says
     /// after dealing with it: ask again.
-    async fn sync_call(&self, s: &Session, path: &str, mut body: Value) -> Result<Option<Value>> {
+    pub(super) async fn sync_call(
+        &self,
+        s: &Session,
+        path: &str,
+        mut body: Value,
+    ) -> Result<Option<Value>> {
         body["syncId"] = json!(s.sync_id);
         body["deviceId"] = json!(s.device);
         let v = self
@@ -303,6 +312,7 @@ impl Posta {
             .into());
         };
         if known.is_some() {
+            self.db(claims::forget_relays_claims)?;
             self.sync_queue_everything().await?;
         }
         self.db(|c| {
@@ -346,9 +356,17 @@ impl Posta {
 
     /// Every computer there ever was, by id: a change can come from one
     /// that has been removed since.
-    fn sync_device_names(&self) -> Result<BTreeMap<String, String>> {
+    pub(super) fn sync_device_names(&self) -> Result<BTreeMap<String, String>> {
         Ok(self
             .db(|c| state(c, "device_names"))?
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default())
+    }
+
+    /// The workspace's computers, as the relay last listed them.
+    pub(super) fn sync_devices(&self) -> Result<Vec<Device>> {
+        Ok(self
+            .db(|c| state(c, "devices"))?
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default())
     }
@@ -443,10 +461,16 @@ impl Posta {
     /// Takes the other computers' changes.
     pub async fn sync_pull(&self) -> Result<PullReport> {
         let _one = self.sync_locks().await;
-        self.sync_pull_locked().await
+        self.sync_pull_locked(false).await
     }
 
-    async fn sync_pull_locked(&self) -> Result<PullReport> {
+    /// A pull that also asks to be the sender, or to stay it.
+    pub(super) async fn sync_pull_as_sender(&self) -> Result<PullReport> {
+        let _one = self.sync_locks().await;
+        self.sync_pull_locked(true).await
+    }
+
+    async fn sync_pull_locked(&self, sender: bool) -> Result<PullReport> {
         let mut report = PullReport::default();
         let Some(s) = self.sync_session()? else {
             return Ok(report);
@@ -463,7 +487,7 @@ impl Posta {
             if self.sync_stopped()?.is_some() {
                 return Ok(report);
             }
-            let body = json!({ "after": after, "full": full });
+            let body = json!({ "after": after, "full": full, "sender": sender });
             let Some(v) = self.sync_call(&s, "/v1/sync/pull", body).await? else {
                 (after, full) = (0, false);
                 continue;
@@ -477,6 +501,10 @@ impl Posta {
             }
             let names = self.sync_device_names()?;
             for r in v["records"].as_array().into_iter().flatten() {
+                if r["kind"] == "claim" {
+                    self.db(|c| s.open_claim(c, r))?;
+                    continue;
+                }
                 let kind = Kind::parse(r["kind"].as_str().unwrap_or_default());
                 let (id, mut envelope) = s.open(r)?;
                 let known = self.sync_format();
@@ -518,9 +546,12 @@ impl Posta {
                 self.db(|c| set_state(c, "position", &after.to_string()))?;
             }
             if v["more"] != true {
+                // In step from now on: not before the last page.
+                self.sync_save_sender(&v, sender)?;
                 break;
             }
         }
+        let shown = self.db(|c| merge::applying(c, claims::show_held))?;
         self.db(|c| {
             let secrets = self.inner.secrets.as_ref();
             report.applied += merge::retry_waiting(c, secrets)?;
@@ -534,7 +565,7 @@ impl Posta {
             merge::forget_old_versions(c, self.now())?;
             set_state(c, "last_pull", &ts(self.now()))
         })?;
-        if report.applied > 0 || !report.conflicts.is_empty() {
+        if shown > 0 || report.applied > 0 || !report.conflicts.is_empty() {
             self.changed();
             self.inner.notify.notify_one();
         }
@@ -567,19 +598,19 @@ impl Posta {
 
     /// Records first, then files, then the records that waited for theirs.
     async fn sync_exchange(&self) -> Result<PullReport> {
-        let mut report = self.sync_records_alone().await?;
+        let mut report = self.sync_records_alone(false).await?;
         if self.sync_files().await? > 0 {
-            let r = self.sync_records_alone().await?;
+            let r = self.sync_records_alone(false).await?;
             report.applied += r.applied;
             report.conflicts.extend(r.conflicts);
         }
         Ok(report)
     }
 
-    async fn sync_records(&self) -> Result<PullReport> {
+    async fn sync_records(&self, sender: bool) -> Result<PullReport> {
         let mut report = PullReport::default();
         for _ in 0..ROUNDS {
-            let r = self.sync_pull_locked().await?;
+            let r = self.sync_pull_locked(sender).await?;
             report.applied += r.applied;
             report.conflicts.extend(r.conflicts);
             // Pushed over an older version, or merged into a new one: the
@@ -609,8 +640,7 @@ impl Posta {
                     if due {
                         pulled = Some(std::time::Instant::now());
                     }
-                    let out = self.sync_noting(self.sync_records_alone()).await;
-                    if let Err(e) = out {
+                    if let Err(e) = self.sync_turn().await {
                         tracing::info!("sync: {e}");
                     }
                 }
@@ -619,9 +649,15 @@ impl Posta {
         }
     }
 
-    async fn sync_records_alone(&self) -> Result<PullReport> {
+    /// One turn of the loop: records, and the sender role.
+    #[doc(hidden)]
+    pub async fn sync_turn(&self) -> Result<PullReport> {
+        self.sync_noting(self.sync_records_alone(true)).await
+    }
+
+    async fn sync_records_alone(&self, sender: bool) -> Result<PullReport> {
         let _one = self.sync_locks().await;
-        self.sync_records().await
+        self.sync_records(sender).await
     }
 
     async fn run_sync_files(&self) {
@@ -659,6 +695,7 @@ impl Posta {
             return Ok(SyncStatus::default());
         }
         let get = |key: &str| self.db(|c| Ok(state(c, key)?.filter(|s| !s.is_empty())));
+        let names = self.sync_device_names()?;
         let problem = match self.sync_stopped()? {
             Some(Stopped::Newer { .. }) => Some(Msg::SyncNeedsNewerPosta.to_string()),
             Some(Stopped::Removed) => Some(Msg::SyncRemoved.to_string()),
@@ -669,9 +706,8 @@ impl Posta {
         Ok(SyncStatus {
             enabled: true,
             device_name: get("device_name")?.unwrap_or_default(),
-            devices: get("devices")?
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_default(),
+            devices: self.sync_devices()?,
+            sender: get("sender")?.and_then(|id| names.get(&id).cloned()),
             last_pull_at: get("last_pull")?.and_then(|t| t.parse().ok()),
             waiting: self.sync_waiting()?,
             problem,

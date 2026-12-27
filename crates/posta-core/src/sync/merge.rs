@@ -378,13 +378,17 @@ fn export_content(conn: &Connection, group: &str) -> Result<Option<Value>> {
     Ok(Some(json!({ "rows": found, "deleted_sent": gone })))
 }
 
+/// What is known of a post's attempts, beside its row.
+const ROUND: &str = "handed_off = 1 AS platform_holds, COALESCE(r.round, 0) AS round, \
+     COALESCE(r.claim, 0) AS claim, COALESCE(r.settled, 0) AS settled";
+
 fn export_sending(conn: &Connection, group: &str) -> Result<Option<Value>> {
     let mut found = rows(
         conn,
         &format!(
-            "SELECT id, {}, status IN {SENT} AS sent, \
-               COALESCE((SELECT round FROM sync_rounds WHERE post_id = posts.id), 0) AS round \
-             FROM posts WHERE group_id = ?1 {THREAD_ORDER}",
+            "SELECT posts.id, {}, status IN {SENT} AS sent, {ROUND} \
+             FROM posts LEFT JOIN sync_rounds r ON r.post_id = posts.id \
+             WHERE group_id = ?1 {THREAD_ORDER}",
             schema::POST_SENDING.join(", ")
         ),
         &[group],
@@ -954,6 +958,17 @@ pub fn apply(
         from,
     };
     let out = while_applying(&tx, || apply_in(&tx, secrets, &inc, false))?;
+    tx.commit()?;
+    Ok(out)
+}
+
+/// [`while_applying`] in a transaction of its own.
+pub(super) fn applying<T>(
+    conn: &Connection,
+    f: impl FnOnce(&Connection) -> Result<T>,
+) -> Result<T> {
+    let tx = db::write_tx(conn)?;
+    let out = while_applying(&tx, || f(&tx))?;
     tx.commit()?;
     Ok(out)
 }
@@ -1665,9 +1680,9 @@ fn apply_sending(
     let here = rows(
         tx,
         &format!(
-            "SELECT id, {}, {KNOWN_SENT} AS sent, \
-               COALESCE((SELECT round FROM sync_rounds WHERE post_id = posts.id), 0) AS round \
-             FROM posts WHERE group_id = ?1",
+            "SELECT posts.id, {}, {KNOWN_SENT} AS sent, {ROUND} \
+             FROM posts LEFT JOIN sync_rounds r ON r.post_id = posts.id \
+             WHERE group_id = ?1",
             schema::POST_SENDING.join(", ")
         ),
         &[group],
@@ -1736,9 +1751,19 @@ fn apply_sending(
                 status_rank(status),
             )
         };
-        let same = schema::POST_SENDING
-            .iter()
-            .all(|c| h.get(*c).unwrap_or(&Value::Null) == t.get(*c).unwrap_or(&Value::Null));
+        let number =
+            |r: &Map<String, Value>, c: &str| r.get(c).and_then(Value::as_i64).unwrap_or(0);
+        let same = number(h, "platform_holds") == number(t, "platform_holds")
+            && schema::POST_SENDING
+                .iter()
+                .all(|c| h.get(*c).unwrap_or(&Value::Null) == t.get(*c).unwrap_or(&Value::Null));
+        // Which attempts are over is known to both from now on, whichever
+        // state is taken.
+        let settled = (number(h, "settled"), number(t, "settled"));
+        if settled.1 > settled.0 {
+            settle(tx, id, settled.1)?;
+        }
+        merged |= settled.0 > settled.1;
         let take = match rank(t).cmp(&rank(h)) {
             Ordering::Greater => true,
             Ordering::Less => false,
@@ -1789,7 +1814,26 @@ fn set_sending(tx: &Connection, id: &str, t: &Map<String, Value>) -> Result<()> 
         .map(|c| (*c, sql_of(t.get(*c))))
         .collect();
     values.push(("updated_at", Sql::Text(ts(Utc::now()))));
-    let round = t.get("round").and_then(Value::as_i64).unwrap_or(0);
+    let number = |c: &str| t.get(c).and_then(Value::as_i64).unwrap_or(0);
+    // Held by the platform, which says so here too; and what is over is no
+    // longer at the relay.
+    let status = text(t, "status");
+    if number("platform_holds") == 1 {
+        values.push(("handed_off", Sql::Integer(1)));
+        values.push(("send_from", Sql::Text("platform".into())));
+    } else {
+        tx.execute(
+            "UPDATE posts SET handed_off = 0, send_from = CASE handed_off WHEN 1 \
+               THEN 'this_computer' ELSE send_from END WHERE id = ?1 \
+             AND (handed_off = 1 OR (handed_off = 2 AND ?2 <> 'scheduled'))",
+            params![id, status],
+        )?;
+    }
+    if number("platform_holds") == 1 || status != "scheduled" {
+        values.push(("relay_state", Sql::Null));
+        values.push(("relay_plan", Sql::Null));
+    }
+    let round = number("round");
     let before: i64 = tx
         .query_row(
             "SELECT round FROM sync_rounds WHERE post_id = ?1",
@@ -1810,11 +1854,36 @@ fn set_sending(tx: &Connection, id: &str, t: &Map<String, Value>) -> Result<()> 
             params![id, round],
         )?;
     }
+    settle(tx, id, number("settled"))?;
     tx.execute(
-        "UPDATE sync_rounds SET told_sent = 0 WHERE post_id = ?1",
-        params![id],
+        "UPDATE sync_rounds SET told_sent = 0, claim = ?2 WHERE post_id = ?1",
+        params![id, number("claim")],
     )?;
     update(tx, "posts", &values, "id", id)
+}
+
+/// Claim `n` of a post is over, without the post being out.
+pub(super) fn settle(tx: &Connection, id: &str, n: i64) -> Result<()> {
+    tx.execute(
+        "INSERT INTO sync_rounds (post_id, settled) VALUES (?1, ?2) \
+         ON CONFLICT(post_id) DO UPDATE SET settled = MAX(settled, excluded.settled)",
+        params![id, n],
+    )?;
+    Ok(())
+}
+
+/// The stamp of a post's text as it is here.
+pub(super) fn content_stamp(conn: &Connection, group: &str) -> Result<Option<Stamp>> {
+    Ok(Local::read(conn, Kind::PostContent, group)?
+        .stamp()
+        .cloned())
+}
+
+/// The stamp of a post's sending state as it is here.
+pub(super) fn sending_stamp(conn: &Connection, group: &str) -> Result<Option<Stamp>> {
+    Ok(Local::read(conn, Kind::PostSending, group)?
+        .stamp()
+        .cloned())
 }
 
 // ----------------------------------------------------------------- actions

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 
-import { PostaRelay, hooks } from "../worker.js";
+import { PostaRelay, VERSION, hooks } from "../worker.js";
 import { FakeStorage, randomKey, replyOk, signedHeaders } from "./fakes.mjs";
 
 const T0 = Date.parse("2026-03-01T12:00:00Z");
@@ -36,9 +36,13 @@ function setup() {
   const computer = async (deviceId, sid = S) => {
     const c = {
       deviceId,
+      call,
       register: (name = `name of ${deviceId}`) => call("/v1/devices/register", { syncId: sid, deviceId, name }),
       push: (records) => call("/v1/sync/push", { syncId: sid, deviceId, records }),
       pull: (after = 0, more = {}) => call("/v1/sync/pull", { syncId: sid, deviceId, after, ...more }),
+      claim: (posts, token) => call("/v1/claims/take", { syncId: sid, deviceId, token, posts }),
+      auto: (key) => call("/v1/claims/auto", { syncId: sid, deviceId, key }),
+      hold: (plan, posts) => call("/v1/hold", { plan, syncId: sid, deviceId, posts }),
     };
     await c.register();
     return c;
@@ -305,9 +309,241 @@ test("an unsigned request is refused 401", async () => {
   const { call, computer, storage } = setup();
   await computer("a");
   const rows = storage.map.size;
-  for (const path of ["/v1/devices/register", "/v1/devices/forget", "/v1/sync/push", "/v1/sync/pull"]) {
+  for (const path of ["/v1/devices/register", "/v1/devices/forget", "/v1/sync/push", "/v1/sync/pull", "/v1/claims/take", "/v1/claims/auto"]) {
     const r = await call(path, { syncId: S, deviceId: "a", name: "n", records: [rec("x")], after: 0 }, { key: randomKey(), raw: true });
     assert.equal(r.status, 401, path);
   }
   assert.equal(storage.map.size, rows);
+});
+
+// ------------------------------------------------------------------ claims
+
+const MIN = 60_000;
+/** A post to claim: the number of its last claim known to be over. */
+const post = (id, settled = 0) => ({ id, settled, blob: `sealed ${id}` });
+const plan = (planId, more = {}) => ({
+  v: VERSION,
+  planId,
+  channelId: "ch1",
+  publishAt: new Date(T0 + 60 * MIN).toISOString(),
+  lateUntil: new Date(T0 + 70 * MIN).toISOString(),
+  auth: { kind: "static" },
+  secrets: { accessToken: "tok" },
+  segments: [{
+    postId: "one",
+    delayMinutes: 0,
+    steps: [{ name: "post", effect: "publish", request: { method: "POST", url: "https://p.test/post", headers: [], body: { kind: "json", value: {} } }, extract: { id: "/id" } }],
+    release: { id: "{{v.id}}", url: "https://p.test/{{v.id}}", meta: null },
+  }],
+  ...more,
+});
+const claims = (r) => r.records.filter((x) => x.kind === "claim").map((x) => x.claim);
+
+test("a second claim for a post is held", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  const first = await a.claim([post("p")], "t1");
+  assert.deepEqual(first, { result: "ok", numbers: { p: T0 } });
+  assert.deepEqual(await b.claim([post("p")], "t2"), { result: "held", claims: { p: { n: T0, holder: "a", plan: null, released: false } } });
+  // The answer was lost: the same request again is the same claim.
+  assert.deepEqual(await a.claim([post("p")], "t1"), first);
+  // The same computer, another attempt: it doesn't know how the first ended.
+  assert.equal((await a.claim([post("p")], "t3")).result, "held");
+});
+
+test("claims taken at the same moment go to one", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  const got = await Promise.all([a.claim([post("p")], "t1"), b.claim([post("p")], "t2")]);
+  assert.deepEqual(got.map((g) => g.result).sort(), ["held", "ok"]);
+});
+
+test("a claim known to be over makes room for the next", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.push([rec("x")]);
+  const { n } = { n: (await a.claim([post("p")], "t1")).numbers.p };
+  assert.equal((await b.claim([post("p", n - 1)], "t2")).result, "held");
+  const second = await b.claim([post("p", n)], "t2");
+  assert.ok(second.numbers.p > n);
+  // The first is over, the second isn't.
+  assert.equal((await a.claim([post("p", n)], "t4")).result, "held");
+});
+
+test("a relay set up again never numbers a claim lower", async () => {
+  const [one, two] = [setup(), setup()];
+  const first = await (await one.computer("a")).claim([post("p")], "t1");
+  now += MIN;
+  // What was over before says nothing about the claims after.
+  await (await two.computer("a")).claim([post("p")], "t2");
+  assert.equal((await (await two.computer("b")).claim([post("p", first.numbers.p)], "t3")).result, "held");
+});
+
+test("all posts of a thread are claimed, or none", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.claim([post("reply")], "t1");
+  assert.deepEqual(Object.keys((await b.claim([post("root"), post("reply")], "t2")).claims), ["reply"]);
+  assert.equal((await a.claim([post("root")], "t3")).result, "ok");
+});
+
+test("a claim comes with the next pull, once", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.claim([post("p")], "t1");
+  const got = await b.pull();
+  assert.deepEqual(got.records.map((r) => [r.kind, r.id, r.blob, r.claim]), [["claim", "p", "sealed p", { n: T0, holder: "a", plan: null, released: false }]]);
+  assert.deepEqual((await b.pull(got.next)).records, []);
+  // Its own claims it knows.
+  assert.deepEqual((await a.pull()).records, []);
+});
+
+test("a computer can't push a claim", async () => {
+  const { computer } = setup();
+  const a = await computer("a");
+  assert.equal((await a.push([rec("p", T0, { kind: "claim" })])).refused, "bad kind");
+});
+
+test("a hold takes the claims of its posts", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  const held = await a.hold(plan("plan-1"), [post("root"), post("reply")]);
+  assert.equal(held.result, "held");
+  assert.deepEqual(Object.keys(held.numbers), ["root", "reply"]);
+  assert.deepEqual(claims(await b.pull()).map((c) => [c.holder, c.plan]), [["relay", "plan-1"], ["relay", "plan-1"]]);
+  // Neither a computer nor another plan gets them now.
+  assert.equal((await b.claim([post("reply")], "t")).result, "held");
+  const other = await b.hold(plan("plan-2"), [post("root")]);
+  assert.deepEqual([other.result, other.reason, Object.keys(other.claims)], ["refused", "claimed", ["root"]]);
+  assert.deepEqual((await b.call("/v1/results")).states, { "plan-1": "held" });
+  // The same hold again (its answer was lost).
+  assert.deepEqual(await a.hold(plan("plan-1"), [post("root"), post("reply")]), held);
+});
+
+test("a post a computer is sending is not held", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.claim([post("root")], "t");
+  assert.equal((await b.hold(plan("plan-1"), [post("root")])).reason, "claimed");
+  assert.deepEqual((await b.call("/v1/results")).states, {});
+});
+
+test("a hold without claims is refused for a synced workspace", async () => {
+  const { computer } = setup();
+  const a = await computer("a");
+  for (const posts of [undefined, []]) {
+    assert.deepEqual([(await a.hold(plan("plan-1"), posts)).result, (await a.hold(plan("plan-1"), posts)).reason], ["refused", "no claims"]);
+  }
+});
+
+test("a removed computer gets no claim and no hold", async () => {
+  const { computer, call } = setup();
+  const a = await computer("a");
+  await call("/v1/devices/forget", { syncId: S, deviceId: "a" });
+  assert.equal((await a.claim([post("p")], "t")).refused, "unknown_device");
+  assert.equal((await a.auto("k")).refused, "unknown_device");
+  assert.equal((await a.hold(plan("plan-1"), [post("p")])).reason, "unknown_device");
+});
+
+test("taking a plan back gives its claims back", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.hold(plan("plan-1"), [post("root")]);
+  const seen = await b.pull();
+  assert.equal((await b.call("/v1/take", { planIds: ["plan-1"] })).results["plan-1"], "returned");
+  // Both are told, whoever took it back.
+  for (const c of [a, b]) assert.deepEqual(claims(await c.pull(seen.next)).map((x) => [x.plan, x.released]), [["plan-1", true]]);
+  assert.equal((await a.claim([post("root")], "t")).result, "ok");
+});
+
+test("a finished plan keeps its claims", async () => {
+  const { computer } = setup();
+  const a = await computer("a");
+  hooks.fetch = async () => new Response(JSON.stringify({ id: "9" }), { status: 200 });
+  await a.hold(plan("plan-1"), [post("root")]);
+  now = T0 + 61 * MIN;
+  await a.call("/v1/run");
+  assert.equal((await a.call("/v1/results")).states["plan-1"], "done");
+  await a.call("/v1/ack", { planIds: ["plan-1"] });
+  assert.equal((await a.call("/v1/take", { planIds: ["plan-1"] })).results["plan-1"], "unknown_post");
+  assert.equal((await a.claim([post("root")], "t")).result, "held");
+});
+
+test("an automatic claim is granted once, even after the sender changes", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  assert.equal((await a.pull(0, { sender: true })).sender, "a");
+  assert.equal((await a.auto("feed:x")).result, "ok");
+  now += 10 * MIN;
+  assert.equal((await b.pull(0, { sender: true })).sender, "b");
+  assert.equal((await b.auto("feed:x")).result, "held");
+  // Its own, when the answer was lost.
+  assert.equal((await a.auto("feed:x")).result, "ok");
+});
+
+test("claims of automatic actions go after 400 days, those of posts stay", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.auto("feed:x");
+  await a.claim([post("p")], "t");
+  now += 399 * DAY;
+  await a.call("/v1/run");
+  assert.equal((await b.auto("feed:x")).result, "held");
+  now += 2 * DAY;
+  await a.call("/v1/run");
+  assert.equal((await b.auto("feed:x")).result, "ok");
+  assert.equal((await b.claim([post("p")], "t2")).result, "held");
+});
+
+test("the sender role moves after 3 minutes without renewal", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  // Looking isn't asking.
+  assert.equal((await a.pull()).sender, null);
+  assert.equal((await a.pull(0, { sender: true })).sender, "a");
+  now += 2 * MIN;
+  assert.equal((await b.pull(0, { sender: true })).sender, "a");
+  await a.pull(0, { sender: true });
+  now += 3 * MIN;
+  assert.equal((await b.pull(0, { sender: true })).sender, "a");
+  now += 1000;
+  // A pull that doesn't ask renews nothing.
+  assert.equal((await a.pull()).sender, null);
+  assert.equal((await b.pull(0, { sender: true })).sender, "b");
+  assert.equal((await a.pull(0, { sender: true })).sender, "b");
+});
+
+test("a removed computer's role is free at once", async () => {
+  const { computer, call } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.pull(0, { sender: true });
+  await call("/v1/devices/forget", { syncId: S, deviceId: "a" });
+  assert.equal((await b.pull(0, { sender: true })).sender, "b");
+});
+
+test("a plan held before sync was turned on gets its claims when held again", async () => {
+  const { computer, call } = setup();
+  assert.equal((await call("/v1/hold", { plan: plan("plan-1") })).result, "held");
+  const a = await computer("a");
+  assert.deepEqual((await a.hold(plan("plan-1"), [post("root")])).numbers, { root: T0 });
+  assert.equal((await a.claim([post("root")], "t")).result, "held");
+  await call("/v1/take", { planIds: ["plan-1"] });
+  assert.equal((await a.claim([post("root")], "t")).result, "ok");
+});
+
+test("a take-back that stops halfway leaves the plan to take back again", async () => {
+  const { computer, storage } = setup();
+  const a = await computer("a");
+  await a.hold(plan("plan-1"), [post("root")]);
+  const put = storage.put;
+  // Thrown at once, so the deletion that goes with it is lost too, as when
+  // the relay stops there.
+  storage.put = function (k, v) {
+    if (typeof k === "object") throw new Error("stopped");
+    return put.call(this, k, v);
+  };
+  await a.call("/v1/take", { planIds: ["plan-1"] }).catch(() => {});
+  storage.put = put;
+  assert.equal((await a.call("/v1/take", { planIds: ["plan-1"] })).results["plan-1"], "returned");
+  assert.equal((await a.claim([post("root")], "t")).result, "ok");
 });

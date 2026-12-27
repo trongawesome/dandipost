@@ -43,11 +43,29 @@ CREATE INDEX IF NOT EXISTS sync_previous_record ON sync_previous(kind, id);
 -- How often a post was sent back (Retry, Reschedule, back to draft): news
 -- about an earlier round never changes a later one. `told_sent`: the post's
 -- text came from someone who knew it was out, before that news came itself.
+-- `claim`: the number of the claim under which the post was last sent;
+-- `settled`: the last one known to be over without the post being out, so
+-- it may be claimed again. `asked`: the attempt that is asking for one.
 CREATE TABLE IF NOT EXISTS sync_rounds (
     post_id   TEXT PRIMARY KEY,
     round     INTEGER NOT NULL DEFAULT 0,
-    told_sent INTEGER NOT NULL DEFAULT 0
+    told_sent INTEGER NOT NULL DEFAULT 0,
+    claim     INTEGER NOT NULL DEFAULT 0,
+    settled   INTEGER NOT NULL DEFAULT 0,
+    asked     TEXT
 );
+-- Who sends or sent each post, as the relay last said (`claims.rs`).
+-- `holder`: a computer's id, or 'relay' with its plan; `version`: the stamp
+-- of the text the plan was made from.
+CREATE TABLE IF NOT EXISTS sync_claims (
+    post_id  TEXT PRIMARY KEY,
+    n        INTEGER NOT NULL,
+    holder   TEXT NOT NULL,
+    plan     TEXT,
+    version  TEXT,
+    released INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS sync_claims_plan ON sync_claims(plan);
 -- Records that came before something they need (a post before its channel).
 CREATE TABLE IF NOT EXISTS sync_waiting (
     kind        TEXT NOT NULL,
@@ -350,13 +368,27 @@ fn triggers() -> Vec<String> {
         STATUS_RANK.replace("{row}", "OLD"),
         STATUS_RANK.replace("{row}", "NEW"),
     );
+    // The platform gave up holding it: it may be sent again too.
+    let let_go =
+        "(OLD.handed_off = 1 AND NEW.handed_off <> 1 AND NEW.status IN ('draft', 'scheduled'))";
     all.push(trigger(
         "round",
-        "UPDATE OF status ON posts",
-        &format!("{new} < {old}"),
-        "INSERT INTO sync_rounds (post_id, round) SELECT NEW.id, 0 \
-           WHERE NOT EXISTS (SELECT 1 FROM sync_rounds WHERE post_id = NEW.id); \
-         UPDATE sync_rounds SET round = round + 1 WHERE post_id = NEW.id;",
+        "UPDATE OF status, handed_off ON posts",
+        &format!("{new} < {old} OR {let_go}"),
+        &format!(
+            "INSERT INTO sync_rounds (post_id, round) SELECT NEW.id, 0 \
+               WHERE NOT EXISTS (SELECT 1 FROM sync_rounds WHERE post_id = NEW.id); \
+             UPDATE sync_rounds SET round = round + 1, \
+               settled = CASE WHEN {let_go} OR (NEW.handed_off <> 1 \
+                   AND OLD.status IN ('publishing', 'failed', 'needs_review')) \
+                 THEN MAX(settled, claim) ELSE settled END WHERE post_id = NEW.id;"
+        ),
+    ));
+    all.push(trigger(
+        "platform_holds",
+        "UPDATE OF handed_off ON posts",
+        "(OLD.handed_off = 1) <> (NEW.handed_off = 1)",
+        &queue_sql(Kind::PostSending, "NEW.group_id"),
     ));
     all.push(trigger(
         "deleted_post",
