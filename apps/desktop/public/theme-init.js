@@ -17,5 +17,7 @@
   } catch (e) {}
   var vars = (paint && paint[dark ? "dark" : "light"]) || {};
   for (var k in vars) if (/^--[a-z-]+$/.test(k) && typeof vars[k] === "string") document.documentElement.style.setProperty(k, vars[k]);
-  document.documentElement.style.backgroundColor = vars["--color-window"] || (dark ? "#0c0c0c" : "#f2f2f2");
+  // In the Mac app the window is see-through (src/lib/glass.ts): no ground of the page's own.
+  if ("__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent)) document.documentElement.setAttribute("data-glass", "");
+  else document.documentElement.style.backgroundColor = vars["--color-window"] || (dark ? "#0c0c0c" : "#f2f2f2");
 })();

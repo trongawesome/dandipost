@@ -266,6 +266,7 @@ export function WindowColourButton() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="dialog"
+        data-glass-button=""
         aria-expanded={open}
         aria-label={t("titleBar.windowColour")}
         title={t("titleBar.windowColour")}

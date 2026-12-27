@@ -29,6 +29,10 @@ sys-locale = "0.3"
 chrono = { version = "0.4", features = ["serde"] }
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 
+# The Liquid Glass behind the page (src/glass.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
 [dev-dependencies]
 tempfile = "3"
 # A fake of the mock-oauth platform, and a "browser" that follows the redirect.

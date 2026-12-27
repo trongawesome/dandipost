@@ -259,6 +259,22 @@
     font-variation-settings: "ROND" 25;
     font-feature-settings: "liga" 1, "calt" 1, "ss01" 1, "ss03" 1;
   }
+  /*
+   * The Mac app's glass (src/lib/glass.ts). The window is see-through over the
+   * system's material, under a wash of the window colour. With Liquid Glass
+   * (`data-glass-panes`, macOS 26 on) the window paints that wash itself,
+   * below the panes, so the page paints nothing.
+   */
+  :root[data-glass] {
+    --glass-wash: color-mix(in srgb, var(--color-window) 75%, transparent);
+    background: none;
+  }
+  :root[data-glass] body {
+    background: var(--glass-wash);
+  }
+  :root[data-glass-panes] body {
+    background: none;
+  }
   ::selection {
     background: var(--color-selection);
   }
@@ -376,6 +392,31 @@
 
 @media (prefers-reduced-motion: reduce) {
   .anim-fade, .anim-pop, .anim-land, .anim-reveal, .anim-swap, .toast-check path { animation: none; }
+}
+
+/* ---------------------------------------------------------------- glass buttons */
+/*
+ * `data-glass-button` marks a button that stands on Liquid Glass where the
+ * system has it; "accent" is the prominent one. The tinted pane is only there
+ * while the window is in front (macOS greys it otherwise), so behind another
+ * window the accent button shows its own fill instead. The title bar's are
+ * round; the rail's keeps the rail's shape.
+ */
+:root[data-glass-panes] button[data-glass-button] {
+  border-radius: 999px;
+}
+:root[data-glass-panes] [data-glass-button="accent"] {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+:root[data-glass-panes] [data-glass-button="accent"][data-glass-pane] {
+  background: transparent;
+}
+:root[data-glass-panes] [data-glass-button="accent"]:hover {
+  background: var(--color-accent-hover);
+}
+:root[data-glass-panes] [data-glass-button="accent"][data-glass-pane]:hover {
+  background: rgb(255 255 255 / 0.14);
 }
 
 /* ---------------------------------------------------------------- window colour dial */

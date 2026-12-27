@@ -4,6 +4,7 @@ import App from "./App";
 import { routeExternalLinks, saveInterfaceLanguage, timeZone } from "./lib/api";
 import { applyTheme, followSystemTheme } from "./lib/theme";
 import { applyTextSize, textSizeKeys } from "./lib/textSize";
+import { startGlass } from "./lib/glass";
 import { setZone } from "./lib/zone";
 import { loadLanguage, shareLanguageWith } from "./i18n";
 import "./index.css";
@@ -13,6 +14,7 @@ applyTheme();
 followSystemTheme();
 applyTextSize();
 textSizeKeys();
+startGlass();
 
 // The time zone Posta plans in, before the first times are shown (the
 // computer's if it can't be read).

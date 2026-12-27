@@ -19,6 +19,15 @@ so light and dark both follow from that file.
   (`src/lib/tint.ts`, `components/WindowColour.tsx`). It sets `window`,
   `window-bg`, the accent family, and the sheet: the window shows through it as through Dia's content layer (white at 80%, dark at 60%), mixed to a solid colour so fields and cards on it match. Pick it in
   Settings → Appearance or from the swatch at the right of the title bar.
+- **Glass** (macOS only): the window is see-through over the system's `sidebar`
+  material, under a wash of the window colour at 75% (`--glass-wash`), so the
+  title bar, the rail and the gap round the sheet are frosted. From macOS 26,
+  New post (tinted with the accent), the window colour swatch and Settings
+  stand on real Liquid Glass: mark a button with `data-glass-button` and
+  `src/lib/glass.ts` tells the window (`src-tauri/src/glass.rs`) where to put a
+  pane. Panes follow a frame late, so only for buttons that stand still, never
+  in anything that scrolls. The wash is flat: the window colour's gradient
+  shows only on Windows and Linux, whose windows stay solid.
 - **Sheet**: the page on white, radius 12, hairline edge, inset 5px (`frame`) from the
   window. Panes inside it are split by 1px `line` borders; every pane header
   is 48px (title 14px medium, actions on the right as 28px icon buttons).
