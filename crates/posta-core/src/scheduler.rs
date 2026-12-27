@@ -64,7 +64,7 @@ use crate::providers::{
 };
 use crate::types::{LateAction, MediaRef, Post, PostStatus, SchedulerStatus, SendFrom};
 
-const HEARTBEAT_KEY: &str = "scheduler_heartbeat";
+pub(crate) const HEARTBEAT_KEY: &str = "scheduler_heartbeat";
 
 /// Migration "claim_owner": who claimed a post that is being sent or
 /// checked, and when that claim was last confirmed. A claim another live

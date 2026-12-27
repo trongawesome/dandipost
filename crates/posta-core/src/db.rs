@@ -55,6 +55,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     Migration::new("reply_relay", crate::relay::replies::REPLY_RELAY_MIGRATION),
     Migration::new("assistant", crate::assistant::ASSISTANT_MIGRATION),
     Migration::new("held_posts", crate::scheduler::HELD_POSTS_MIGRATION),
+    Migration::new("sync", crate::sync::schema::SYNC_MIGRATION),
 ];
 
 /// The first schema (0.1).
@@ -318,7 +319,8 @@ pub fn open(path: &Path) -> Result<Connection> {
             conn.pragma_update(None, "journal_mode", "WAL")?;
             conn.pragma_update(None, "synchronous", "FULL")?;
             conn.pragma_update(None, "foreign_keys", "ON")?;
-            migrate(&conn)
+            migrate(&conn)?;
+            crate::sync::schema::refresh_triggers(&conn)
         })();
         match setup {
             Err(Error::Db(e)) if is_busy(&e) && std::time::Instant::now() < deadline => {
@@ -464,7 +466,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         return Err(Error::NewerData);
     }
     conn.execute_batch("BEGIN IMMEDIATE")?;
-    match migrate_locked(conn) {
+    match crate::sync::schema::without_triggers(conn, || migrate_locked(conn)) {
         Ok(()) => {
             conn.execute_batch("COMMIT")?;
             Ok(())
@@ -1255,6 +1257,7 @@ mod tests {
                 "reply_relay",
                 "assistant",
                 "held_posts",
+                "sync",
             ]
         );
         let unique: std::collections::HashSet<_> = names.iter().collect();
