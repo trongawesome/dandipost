@@ -155,6 +155,7 @@ function RelayRunning({ status, onStatus }: { status: RelayStatus; onStatus: (s:
   const [confirmRemove, setConfirmRemove] = useState(false);
   // "Forget this relay" is offered only once removing it the normal way failed.
   const [removeFailed, setRemoveFailed] = useState(false);
+  const { sync } = useStore();
   const [confirmForget, setConfirmForget] = useState(false);
 
   const run = async (what: "check" | "update" | "remove") => {
@@ -272,6 +273,7 @@ function RelayRunning({ status, onStatus }: { status: RelayStatus; onStatus: (s:
             {confirmForget && (
               <p className="text-[12px] text-ink" role="status">
                 {t("relay.forgetExplains")}
+                {sync.shared && ` ${t("relay.syncUses")}`}
               </p>
             )}
           </div>

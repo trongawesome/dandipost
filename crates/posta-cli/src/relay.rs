@@ -107,7 +107,7 @@ fn status_lines(s: &RelayStatus) -> String {
     l.join("\n")
 }
 
-fn token(from_stdin: bool) -> Result<String> {
+pub fn token(from_stdin: bool) -> Result<String> {
     let t = if from_stdin {
         let mut s = String::new();
         std::io::stdin().read_to_string(&mut s)?;

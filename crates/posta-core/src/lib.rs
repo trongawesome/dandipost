@@ -303,6 +303,26 @@ impl Posta {
         Ok(posta)
     }
 
+    /// Lets go of the database's files, for a workspace that is about to be
+    /// deleted while its [`Posta`] is still around: Windows doesn't delete
+    /// open files. Every call that needs data fails from now on, until
+    /// [`Posta::reopen_database`].
+    pub fn close_database(&self) -> Result<()> {
+        let empty = Connection::open_in_memory()?;
+        *self.inner.conn.lock().unwrap_or_else(|e| e.into_inner()) = empty;
+        Ok(())
+    }
+
+    /// Opens the database again after [`Posta::close_database`]: the
+    /// workspace stays after all.
+    pub fn reopen_database(&self) -> Result<()> {
+        let dir = self.data_dir();
+        let conn = db::open(&dir.join("posta.db"))?;
+        sync::register_stamp(&conn, self.inner.clock.clone(), &self.inner.media_dir)?;
+        *self.inner.conn.lock().unwrap_or_else(|e| e.into_inner()) = conn;
+        Ok(())
+    }
+
     pub(crate) fn now(&self) -> DateTime<Utc> {
         self.inner.clock.now()
     }

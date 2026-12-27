@@ -904,6 +904,7 @@ messages! {
     SyncNotAllSent { detail: Detail } = "sync_not_all_sent" => "The other computers don't have everything from this one yet, so nothing was removed. Try again in a minute. {detail}";
     SyncOthersFirst { names: String } = "sync_others_first" => "Other computers still sync this workspace. Remove them first: {names}";
     SyncOffWhileSending = "sync_off_while_sending" => "A post is being sent right now. Turn sync off again in a few minutes";
+    SyncVersionNeedsChannel = "sync_version_needs_channel" => "The channel this version was for is no longer connected";
     SyncTurnOffFirst = "sync_turn_off_first" => "Your computers sync through this relay. Turn sync off first";
     RelayNewer = "relay_newer" => "Your relay comes from a newer Posta. Update Posta on this computer first";
     RelayKeyNotTaken = "relay_key_not_taken" => "Cloudflare has the relay's new key but doesn't use it yet. Try again in a minute";

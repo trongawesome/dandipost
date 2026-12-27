@@ -3810,6 +3810,8 @@ name = "posta-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
+ "base64 0.22.1",
  "chrono",
  "clap",
  "form_urlencoded",
@@ -3891,9 +3893,12 @@ name = "posta-mcp"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
+ "base64 0.22.1",
  "chrono",
  "posta-core",
  "posta-text",
+ "reqwest",
  "rmcp",
  "schemars 1.2.3",
  "serde",

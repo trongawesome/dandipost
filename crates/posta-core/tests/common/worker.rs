@@ -35,7 +35,8 @@ pub fn node_ok() -> bool {
 }
 
 pub fn start(auth: &str, data: &str) -> Worker {
-    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("relay/test/serve.mjs");
+    let script =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../posta-core/relay/test/serve.mjs");
     let mut child = Command::new("node")
         .arg(script)
         .env("POSTA_RELAY_AUTH_KEY", auth)

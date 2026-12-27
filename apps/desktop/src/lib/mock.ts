@@ -2908,3 +2908,6 @@ function cleanGroupName(name: string): string {
   if (n.length > 100) throw new PostaError("invalid", "The group name can be at most 100 characters");
   return n;
 }
+
+/** For the sync preview: posts another computer changed or sends. */
+export const samplePosts = (): Post[] => posts;

@@ -22,8 +22,9 @@ pub use crypto::{SYNC_KEY_NAME, SyncKey};
 pub(crate) use exchange::State;
 pub use exchange::{ConflictNote, Device, PullReport, SyncStatus};
 pub use merge::{
-    Applied, Envelope, Outgoing, Previous, SYNC_FORMAT, apply, export, forget_old_versions,
-    mark_pushed, outgoing, previous_versions, restore_previous, retry_waiting,
+    Applied, Envelope, KeptVersion, Outgoing, Previous, SYNC_FORMAT, apply, discard_previous,
+    export, forget_old_versions, kept_versions, mark_pushed, outgoing, previous_versions,
+    restore_previous, retry_waiting,
 };
 pub(crate) use pairing::synced_as;
 pub use pairing::{PairingCode, default_device_name};

@@ -425,7 +425,7 @@ impl Posta {
     }
 
     /// The workspace's computers, as the relay last listed them.
-    pub(super) fn sync_devices(&self) -> Result<Vec<Device>> {
+    pub(crate) fn sync_devices(&self) -> Result<Vec<Device>> {
         Ok(self
             .db(|c| state(c, "devices"))?
             .and_then(|s| serde_json::from_str(&s).ok())
@@ -794,6 +794,18 @@ impl Posta {
     /// last replaced first. Kept 30 days.
     pub async fn sync_previous_versions(&self, kind: Kind, id: &str) -> Result<Vec<Previous>> {
         self.db(|c| merge::previous_versions(c, kind, id))
+    }
+
+    /// Every version another computer's change replaced, the last first.
+    pub async fn sync_kept_versions(&self) -> Result<Vec<merge::KeptVersion>> {
+        self.db(merge::kept_versions)
+    }
+
+    /// Deletes a replaced version: the one that counts is right.
+    pub async fn sync_discard_previous(&self, seq: i64) -> Result<()> {
+        self.db(|c| merge::discard_previous(c, seq))?;
+        self.changed();
+        Ok(())
     }
 
     /// Puts a replaced version back, as a new edit.

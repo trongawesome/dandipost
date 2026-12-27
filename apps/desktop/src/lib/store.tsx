@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import * as api from "./api";
 import { errorText } from "../i18n";
 import type { Channel, Customer, ProviderInfo, SchedulerStatus } from "./types";
+import { NO_SYNC, postSync, type PostSync } from "./syncApi";
 
 interface Store {
   channels: Channel[] | null;
@@ -28,6 +29,8 @@ interface Store {
   setGroupFilter: (id: string | null) => void;
   /** Whether a channel is in the group filter (always, with no filter). */
   inGroup: (c: Channel) => boolean;
+  /** What other computers did to posts, when the workspace is synced. */
+  sync: PostSync;
 }
 
 /** Posts that were just scheduled, and when they go out. */
@@ -85,6 +88,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (groupFilter && customers && !customers.some((g) => g.id === groupFilter)) setGroupFilter(null);
   }, [customers, groupFilter, setGroupFilter]);
 
+  // Every change, including one from another computer, may be about posts on screen.
+  const [sync, setSync] = useState(NO_SYNC);
+  useEffect(() => {
+    let live = true;
+    void postSync().then((s) => live && setSync(s));
+    return () => {
+      live = false;
+    };
+  }, [postsVersion]);
+
   const reloadStatus = useCallback(async () => {
     try {
       setStatus(await api.schedulerStatus());
@@ -131,6 +144,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     groupFilter,
     setGroupFilter,
     inGroup: (c) => !groupFilter || c.customerId === groupFilter,
+    sync,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -153,8 +167,8 @@ export type Route =
   | { name: "channel-setup"; provider: string; reconnect?: string; options?: string[] }
   | { name: "settings"; tab: SettingsTab };
 
-export type SettingsTab = "general" | "recurring" | "library" | "media-hosting" | "relay" | "ai" | "automation" | "links" | "assistants" | "appearance" | "notifications" | "workspaces" | "about";
-const SETTINGS_TABS: SettingsTab[] = ["general", "recurring", "library", "media-hosting", "relay", "ai", "automation", "links", "assistants", "appearance", "notifications", "workspaces", "about"];
+export type SettingsTab = "general" | "recurring" | "library" | "media-hosting" | "relay" | "sync" | "ai" | "automation" | "links" | "assistants" | "appearance" | "notifications" | "workspaces" | "about";
+const SETTINGS_TABS: SettingsTab[] = ["general", "recurring", "library", "media-hosting", "relay", "sync", "ai", "automation", "links", "assistants", "appearance", "notifications", "workspaces", "about"];
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);

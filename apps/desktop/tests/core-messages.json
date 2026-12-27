@@ -392,6 +392,7 @@
   "sync_too_large": "Changes too large to sync, kept only on this computer: {count}.",
   "sync_turn_off_first": "Your computers sync through this relay. Turn sync off first",
   "sync_unreadable": "Your relay sent a change that can't be opened with this workspace's sync key, so syncing stopped before it.",
+  "sync_version_needs_channel": "The channel this version was for is no longer connected",
   "sync_while_sending": "A post is being sent right now. Turn sync on again in a few minutes",
   "thread_earlier_failed": "Not sent: an earlier post in this thread failed",
   "thread_earlier_needs_review": "Not sent: an earlier post in this thread needs review",

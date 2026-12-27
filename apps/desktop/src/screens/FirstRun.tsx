@@ -6,6 +6,7 @@ import type { ProviderInfo } from "../lib/types";
 import { providerOf, type AiProvider, type AiSettingsInput, type FoundTool, type LocalServer } from "../lib/aiTypes";
 import { Button, ErrorNote, Spinner, useToast } from "../components/ui";
 import { PlatformList } from "./Channels";
+import { JoinForm } from "../components/SyncJoin";
 import { AiPrivacyNote, FoundOnComputer, aiPrivacyText, suggestionOf, useScan } from "./AiSettings";
 import { errorText, t } from "../i18n";
 import { formatList } from "../i18n/format";
@@ -24,6 +25,26 @@ function FirstRunNote({ providers }: { providers: ProviderInfo[] }) {
   );
 }
 
+/** For a second computer: the workspace comes from the first one. */
+function JoinHere() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-6 border-t border-line pt-5">
+      {open ? (
+        <>
+          <h2 className="mb-4 font-medium">{t("sync.join.title")}</h2>
+          <JoinForm openAtOnce />
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-1 text-muted">{t("firstRun.join")}</p>
+          <Button onClick={() => setOpen(true)}>{t("firstRun.joinButton")}</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function FirstRun() {
   const { providers } = useStore();
   return (
@@ -36,6 +57,7 @@ export function FirstRun() {
         </p>
         <div className="mt-8">{providers ? <PlatformList providers={providers} /> : <Spinner />}</div>
         <FirstRunNote providers={listed(providers ?? [])} />
+        <JoinHere />
       </div>
     </div>
   );

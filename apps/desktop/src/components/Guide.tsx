@@ -133,9 +133,12 @@ export function GuideSteps({
   redirectNote,
   redirectMissing,
   options,
+  checks,
 }: {
   guide: Guide;
   values: GuideValues;
+  /** What the screen itself sees about a step's check, shown under it. */
+  checks?: (check: GuideCheck) => { done: boolean; note: ReactNode } | null;
   /** Sign-in choices turned on: steps marked with another choice are left out. */
   options?: string[];
   activeIndex?: number | null;
@@ -144,10 +147,10 @@ export function GuideSteps({
   redirectMissing?: ReactNode;
 }) {
   const steps = visibleSteps(guide, options);
-  const bucket = useBucketCheck(steps.some((s) => s.check));
+  const bucket = useBucketCheck(steps.some((s) => s.check?.startsWith("bucket")));
   const item = (s: GuideStep, active: boolean) => ({
     text: <GuideText text={s.title} values={values} />,
-    done: !!s.check && s.check !== "bucket_domain_copy" && checkPassed(s.check, bucket),
+    done: !!s.check && (s.check.startsWith("bucket") ? s.check !== "bucket_domain_copy" && checkPassed(s.check, bucket) : !!checks?.(s.check)?.done),
     extra: (
       <>
         {mentions(s.title + s.body, "redirect_uri") && <CopyBox value={values.redirect_uri ?? null} note={redirectNote} label={t("channels.setup.copyRedirect")} missing={redirectMissing} />}
@@ -157,13 +160,14 @@ export function GuideSteps({
           </p>
         )}
         {s.copy && <CopyBox value={s.copy} label={t("common.copy")} />}
-        {s.check && <StepCheck check={s.check} bucket={bucket} />}
+        {s.check?.startsWith("bucket") && <StepCheck check={s.check} bucket={bucket} />}
         {s.link && (
           <a href={s.link} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-ink underline underline-offset-2">
-            {s.link.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+            {s.link.replace(/^https?:\/\//, "").replace(/\/?(\?.*)?$/, "")}
             <LinkSquare02Icon size={11} aria-hidden />
           </a>
         )}
+        {s.check && checks?.(s.check)?.note}
       </>
     ),
     active,

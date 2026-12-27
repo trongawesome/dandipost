@@ -81,6 +81,24 @@ pub struct Previous {
     pub body: Value,
 }
 
+/// A version that was replaced, for the list of all of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptVersion {
+    pub seq: i64,
+    pub kind: Kind,
+    /// The record's id; a post's is its group id.
+    pub id: String,
+    /// When this version was made.
+    pub changed_at: DateTime<Utc>,
+    /// When it was replaced here.
+    pub kept_at: DateTime<Utc>,
+    /// The other computer.
+    pub device_name: String,
+    /// Its text or name, to recognise it by.
+    pub text: String,
+}
+
 // ------------------------------------------------------------------ tables
 
 /// Kinds whose record is one row of a table.
@@ -2022,11 +2040,96 @@ pub fn previous_versions(conn: &Connection, kind: Kind, id: &str) -> Result<Vec<
         .collect()
 }
 
+/// What a person recognises a version by: a post's text, else its name, its
+/// words, or both.
+fn words(conn: &Connection, kind: Kind, id: &str, body: &Value) -> Result<String> {
+    let of = |v: &Value, key: &str| {
+        let s = v[key].as_str().unwrap_or_default();
+        match key {
+            "content" => {
+                let plain = posta_text::is_plain_text(s);
+                let as_it_reads = posta_text::StripOptions {
+                    plain,
+                    ..Default::default()
+                };
+                posta_text::strip_html_validation(posta_text::Editor::Normal, s, as_it_reads)
+                    .trim()
+                    .to_string()
+            }
+            _ => s.trim().to_string(),
+        }
+    };
+    let parts = match kind {
+        Kind::PostContent => {
+            let first = &body["rows"][0];
+            [of(first, "content"), String::new()]
+        }
+        Kind::Series => {
+            let post = of(body, "template");
+            let post: Value = serde_json::from_str(&post).unwrap_or_default();
+            [of(&post, "content"), String::new()]
+        }
+        Kind::ChannelOrg => {
+            let now = row(conn, "SELECT name FROM channels WHERE id = ?1", &[id])?;
+            let now = now.map(|r| text(&r, "name").to_string());
+            let own = of(body, "custom_name");
+            let name = Some(own).filter(|n| !n.is_empty()).or(now);
+            [name.unwrap_or_default(), String::new()]
+        }
+        Kind::Media => [of(body, "name"), of(body, "alt")],
+        Kind::Feed => [of(body, "title"), of(body, "url")],
+        Kind::Webhook => [of(body, "name"), of(body, "url")],
+        Kind::PlugRule => [of(body, "text"), String::new()],
+        Kind::ReplyRule => [String::new(), of(body, "reply")],
+        Kind::Setting => [id.to_string(), String::new()],
+        _ => [of(body, "name"), of(body, "content")],
+    };
+    let parts: Vec<String> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+    Ok(parts.join(": "))
+}
+
+/// Every replaced version that is kept, the last replaced first.
+pub fn kept_versions(conn: &Connection) -> Result<Vec<KeptVersion>> {
+    let found = rows(
+        conn,
+        "SELECT seq, kind, id, stamp, device_name, body, kept_at FROM sync_previous \
+         ORDER BY seq DESC",
+        &[],
+    )?;
+    let mut out = Vec::new();
+    for r in &found {
+        // A kind of a newer Posta stays, unseen.
+        let Some(kind) = Kind::parse(text(r, "kind")) else {
+            continue;
+        };
+        let ms = text(r, "stamp").parse::<Stamp>().map_or(0, |s| s.ms);
+        let body: Value = serde_json::from_str(text(r, "body"))?;
+        out.push(KeptVersion {
+            seq: r["seq"].as_i64().unwrap_or_default(),
+            kind,
+            id: text(r, "id").into(),
+            changed_at: DateTime::from_timestamp_millis(ms).unwrap_or_default(),
+            kept_at: text(r, "kept_at").parse().unwrap_or_default(),
+            device_name: text(r, "device_name").into(),
+            text: words(conn, kind, text(r, "id"), &body)?,
+        });
+    }
+    Ok(out)
+}
+
+/// Deletes a replaced version for good.
+pub fn discard_previous(conn: &Connection, seq: i64) -> Result<()> {
+    match conn.execute("DELETE FROM sync_previous WHERE seq = ?1", params![seq])? {
+        0 => Err(Error::NotFound("this version".into())),
+        _ => Ok(()),
+    }
+}
+
 /// Puts a replaced version back, as a new edit made here. The version it
 /// replaces takes its place, so this can be undone the same way.
 pub fn restore_previous(conn: &Connection, seq: i64) -> Result<()> {
     let tx = db::write_tx(conn)?;
-    let gone = || Error::NotFound("this version is no longer kept".into());
+    let gone = || Error::NotFound("this version".into());
     let found = row(
         &tx,
         "SELECT kind, id, stamp, device_name, body FROM sync_previous WHERE seq = CAST(?1 AS INTEGER)",
@@ -2060,9 +2163,7 @@ pub fn restore_previous(conn: &Connection, seq: i64) -> Result<()> {
         from: text(&found, "device_name"),
     };
     if write(&tx, &secrets, &inc, Some(&body))? == Wrote::Waiting {
-        return Err(Error::Invalid(
-            "the channel this version was for is no longer connected".into(),
-        ));
+        return Err(crate::messages::Msg::SyncVersionNeedsChannel.into());
     }
     if let (Some(now), Some(at)) = (&now, local.stamp()) {
         keep_previous(&tx, kind, id, at, inc.from, now)?;

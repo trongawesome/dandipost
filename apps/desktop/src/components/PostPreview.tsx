@@ -14,6 +14,8 @@ import { Cover, groupTime } from "./Cover";
 import { UploadStatus, uploadLabel } from "./Upload";
 import { Avatar, Button, StatusDot, statusLabel, TestAreaTag } from "./ui";
 import type { CoverGroup } from "../lib/coverGroups";
+import { ChangedElsewhere, SendingFrom } from "./SyncNotices";
+import { senderOf } from "../lib/sync";
 import type { ComposerRequest } from "../screens/Calendar";
 import { coreMessage, errorText, t } from "../i18n";
 import { formatDate, relativeTime } from "../i18n/format";
@@ -29,7 +31,7 @@ export function PostPreview({
   onCompose: (r: ComposerRequest) => void;
   onMove: (g: CoverGroup) => void;
 }) {
-  const { postsChanged } = useStore();
+  const { postsChanged, sync } = useStore();
   const cantMove = useCantMove();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +45,7 @@ export function PostPreview({
   const at = zoned(group.at);
   const dated = !!p.publishAt;
   // Due while Posta wasn't running: send now, or keep as a draft (the late notice's choice).
-  const late = all.filter(isOverdue);
+  const late = all.filter((x) => isOverdue(x) && !senderOf([x], sync.sendingFrom));
   const allPosted = all.every((x) => x.status === "published");
   const moveReason = all.map(cantMove).find(Boolean) ?? null;
   // Move is offered (with its reason when refused) only where Edit and Move are the actions.
@@ -107,6 +109,9 @@ export function PostPreview({
             {toPlainText(p.content) || t("postList.emptyPost")}
           </p>
           {replies > 0 && <p className="-mt-3 text-[12px] text-muted">{t("preview.replies", { count: replies })}</p>}
+
+          <ChangedElsewhere key={`${group.key}-kept`} post={p} sync={sync} />
+          <SendingFrom posts={all} sync={sync} className="-mt-1" />
 
           <div className="flex flex-wrap items-center gap-2">
             {late.length > 0 ? (

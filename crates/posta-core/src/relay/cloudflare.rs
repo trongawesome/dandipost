@@ -992,6 +992,18 @@ impl Posta {
         let reply_channels = reply_channels.max(0) as u64;
         let checks =
             reply_channels * (24 * 60 / crate::comment_replies::CHECK_EVERY_MINUTES) as u64;
+        // Computers that sync: each asks for changes once a minute while it
+        // is on, and sends its own up to six times a minute (counted: an hour
+        // of steady editing a day). The others also exchange as this one does.
+        const DAY: u64 = 24 * 60;
+        let computers = match self.sync_enabled()? {
+            true => self.sync_devices()?.len().max(1) as u64,
+            false => 0,
+        };
+        let others = computers.saturating_sub(1);
+        let sync_requests = computers * (DAY + 6 * 60) + others * 2 * DAY;
+        // The nonce of each call, and when the computer was last seen.
+        let sync_rows = computers * 2 * (DAY + 6 * 60) + others * 2 * DAY;
         Ok(RelayStatus {
             set_up: ep.is_some(),
             url: ep.map(|e| e.url),
@@ -1019,13 +1031,15 @@ impl Posta {
             // ranges). Polling a platform runs inside the cron runs: it
             // costs subrequests of a run (40 of the 50 allowed), not
             // requests of the day.
-            daily_requests_estimate: 24 * 60 * 3 + MEDIA_FETCHES_PER_FILE * files.max(0) as u64,
+            daily_requests_estimate: 3 * DAY
+                + MEDIA_FETCHES_PER_FILE * files.max(0) as u64
+                + sync_requests,
             free_requests_per_day: FREE_REQUESTS_PER_DAY,
             reply_channels,
             reply_checks_per_day: checks,
             // A record a cron run, the nonce of each of this computer's
             // calls (two a minute), and the comment checks.
-            daily_rows_written_estimate: 24 * 60 * 3 + ROWS_PER_REPLY_CHECK * checks,
+            daily_rows_written_estimate: 3 * DAY + ROWS_PER_REPLY_CHECK * checks + sync_rows,
             free_rows_written_per_day: FREE_ROWS_WRITTEN_PER_DAY,
         })
     }

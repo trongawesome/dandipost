@@ -206,6 +206,72 @@ async fn offline_edits_on_both_keep_the_later_and_save_the_earlier() {
     assert_eq!(text(&b, &p.id).await, "from work");
 }
 
+/// Nothing is replaced without being listed, whatever it is.
+#[tokio::test]
+async fn every_replaced_version_is_listed_and_can_be_let_go() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    let ch = a.channel("Shop").await;
+    let p = draft(&a, &ch.id, "hello").await;
+    let template = |id: Option<String>, content: &str| TemplateInput {
+        id,
+        name: "Market".into(),
+        content: content.into(),
+    };
+    let t = a.posta.save_template(template(None, "Friday")).await;
+    let t = t.unwrap();
+    sync(&a).await;
+    let b = net.join("Home").await;
+    assert!(a.posta.sync_kept_versions().await.unwrap().is_empty());
+
+    for (e, word, slot) in [(&a, "work", 540), (&b, "home", 600)] {
+        edit(e, &p.id, &format!("from {word}")).await;
+        let input = template(
+            Some(t.id.clone()),
+            &format!("<p>At <strong>{word}</strong></p>"),
+        );
+        e.posta.save_template(input).await.unwrap();
+        let slots = Some(vec![slot]);
+        e.posta.set_time_slots(&ch.id, slots).await.unwrap();
+        b.clock.set(a.clock.now() + Duration::seconds(1));
+    }
+    for e in [&a, &b, &a] {
+        sync(e).await;
+    }
+    let kept = a.posta.sync_kept_versions().await.unwrap();
+    let mut seen: Vec<(Kind, &str, &str)> = kept
+        .iter()
+        .map(|k| (k.kind, k.id.as_str(), k.text.as_str()))
+        .collect();
+    seen.sort();
+    assert_eq!(
+        seen,
+        [
+            (Kind::ChannelOrg, ch.id.as_str(), "Shop"),
+            (Kind::Template, t.id.as_str(), "Market: At work"),
+            (Kind::PostContent, p.group_id.as_str(), "from work"),
+        ]
+    );
+    assert!(kept.iter().all(|k| k.device_name == "Home"));
+    assert!(kept.windows(2).all(|w| w[0].seq > w[1].seq), "last first");
+
+    let changes = a.posta.change_seq();
+    a.posta.sync_discard_previous(kept[0].seq).await.unwrap();
+    assert!(a.posta.change_seq() > changes, "the screens look again");
+    let left = a.posta.sync_kept_versions().await.unwrap();
+    assert_eq!(left.len(), 2);
+    assert!(left.iter().all(|k| k.seq != kept[0].seq));
+    let again = a.posta.sync_discard_previous(kept[0].seq).await;
+    assert!(again.unwrap_err().to_string().contains("this version"));
+    // What counts stays as it is, on both.
+    sync(&a).await;
+    sync(&b).await;
+    for e in [&a, &b] {
+        assert_eq!(text(e, &p.id).await, "from home");
+    }
+}
+
 #[tokio::test]
 async fn a_long_list_comes_whole() {
     need_node!();
@@ -3583,6 +3649,45 @@ async fn a_removal_that_was_interrupted_can_be_done_again() {
     }
     let desk = joined(&net, &new, "Desk").await;
     assert_eq!(desk.text(&p.id).await, "one");
+}
+
+/// The shown workspace stays open in the app until the app starts again.
+#[tokio::test]
+async fn an_open_workspace_lets_go_of_its_database_and_takes_it_back() {
+    let e = env();
+    let ch = e.channel("Shop").await;
+    let p = draft(&e, &ch.id, "hello").await;
+    let other = e.posta.clone();
+    e.posta.close_database().unwrap();
+    for f in ["posta.db-wal", "posta.db-shm"] {
+        assert!(!e.dir.path().join(f).exists(), "{f} is still in use");
+    }
+    assert!(other.get_post(&p.id).await.is_err());
+    e.posta.reopen_database().unwrap();
+    assert_eq!(other.get_post(&p.id).await.unwrap().content, "hello");
+    edit(&e, &p.id, "goes on").await;
+}
+
+/// Each computer that syncs asks the relay once a minute.
+#[tokio::test]
+async fn the_relays_use_counts_every_computer() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    let use_of = |s: posta_core::relay::RelayStatus| {
+        (s.daily_requests_estimate, s.daily_rows_written_estimate)
+    };
+    sync(&a).await;
+    let alone = use_of(a.posta.relay_status().await.unwrap());
+    let _b = net.join("Home").await;
+    sync(&a).await;
+    let two = use_of(a.posta.relay_status().await.unwrap());
+    let day = 24 * 60;
+    assert!(alone.0 >= 3 * day + day, "{alone:?}");
+    // Its pulls, its sends, and what every running Posta asks.
+    assert!(two.0 >= alone.0 + 3 * day, "{two:?}");
+    assert!(two.1 >= alone.1 + 3 * day, "{two:?}");
+    assert!(two.0 < 20_000, "still a small part: {two:?}");
 }
 
 #[tokio::test]
