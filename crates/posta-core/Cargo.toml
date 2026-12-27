@@ -6,6 +6,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# Sync: records are sealed on this computer before the relay gets them.
+aes-gcm = "0.10"
 async-trait = "0.1"
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }

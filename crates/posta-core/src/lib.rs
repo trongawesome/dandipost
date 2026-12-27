@@ -40,6 +40,7 @@ pub mod scheduler;
 pub mod scheduler_state;
 pub mod secrets;
 pub mod series;
+pub mod sync;
 pub mod terminal_command;
 pub mod text;
 pub mod types;
@@ -265,6 +266,7 @@ impl Posta {
         std::fs::create_dir_all(&media_dir)?;
         clean_temp_dir(&d.join(TEMP_DIR));
         let conn = db::open(&d.join("posta.db"))?;
+        sync::register_stamp(&conn, opts.clock.clone())?;
         let posta = Self {
             inner: Arc::new(Inner {
                 conn: Mutex::new(conn),

@@ -431,7 +431,8 @@ pub fn register_functions(conn: &Connection) -> Result<()> {
     conn.create_scalar_function("posta_lower", 1, flags, |ctx| {
         Ok(ctx.get::<Option<String>>(0)?.map(|s| s.to_lowercase()))
     })?;
-    Ok(())
+    // `Posta::open_with` registers it again with its own clock.
+    crate::sync::register_stamp(conn, std::sync::Arc::new(crate::clock::SystemClock))
 }
 
 /// Brings the schema up to date.
