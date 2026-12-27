@@ -162,6 +162,15 @@ pub(super) fn show_held(tx: &Connection) -> Result<usize> {
     Ok(back + held)
 }
 
+/// Whether this computer knows what `plan` is about.
+pub(crate) fn plan_heard_of(c: &Connection, plan: &str) -> Result<bool> {
+    Ok(c.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sync_claims WHERE plan = ?1)",
+        [plan],
+        |r| r.get(0),
+    )?)
+}
+
 /// The relay was set up again: what it held is gone. The computers' claims
 /// stay, because they are about posts that may be out.
 pub(super) fn forget_relays_claims(c: &Connection) -> Result<()> {
@@ -341,7 +350,7 @@ impl Posta {
     }
 
     /// As [`Self::sync_ready`], from what the relay said lately.
-    fn sync_sender_known(&self) -> Result<Option<bool>> {
+    pub(crate) fn sync_sender_known(&self) -> Result<Option<bool>> {
         if !self.sync_allows_sending()? {
             return Ok(None);
         }
@@ -358,10 +367,76 @@ impl Posta {
         Ok(fresh.then(|| sender.is_some() && sender == me))
     }
 
+    /// [`Self::sync_ready`] without asking the relay.
+    pub(crate) fn sync_sender_known_or_alone(&self) -> Result<Option<bool>> {
+        if !self.sync_enabled()? {
+            return Ok(Some(true));
+        }
+        self.sync_sender_known()
+    }
+
+    /// Whether this computer does the workspace's automatic work now. Not
+    /// while the relay can't be asked: another computer may be doing it.
+    pub(crate) async fn background_allowed(&self) -> Result<bool> {
+        Ok(self.sync_ready().await? == Some(true))
+    }
+
+    /// Asks to do one automatic action, right before it is done: `key` says
+    /// what. `false`: a computer did it already, or the relay answers this
+    /// channel's comments (`channel`). An error: the relay didn't say, so it
+    /// waits.
+    pub(crate) async fn sync_claim_auto(&self, key: &str, channel: Option<&str>) -> Result<bool> {
+        let Some(s) = self.sync_session()? else {
+            return Ok(true);
+        };
+        let mut body = json!({ "key": s.key.blind(&format!("auto/{key}")) });
+        if let Some(channel) = channel {
+            body["channelId"] = json!(channel);
+        }
+        match self.sync_call(&s, "/v1/claims/auto", body).await? {
+            Some(v) => Ok(v["result"] == "ok"),
+            None => Err(Msg::SyncUnreadable.into()),
+        }
+    }
+
+    /// The name of a piece of news about a post, the same on every computer
+    /// that hears it, and another one after a new attempt. `None` without
+    /// sync.
+    pub(crate) fn sync_event_key(&self, id: &str, event: WebhookEvent) -> Result<Option<String>> {
+        if !self.sync_enabled()? {
+            return Ok(None);
+        }
+        let (round, n): (i64, i64) = self.db(|c| {
+            Ok(c.query_row(
+                "SELECT COALESCE((SELECT round FROM sync_rounds WHERE post_id = ?1), 0), \
+                        COALESCE((SELECT n FROM sync_claims WHERE post_id = ?1), 0)",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?)
+        })?;
+        Ok(Some(format!("event/{id}/{}/{round}/{n}", event.as_str())))
+    }
+
+    /// Who is asking the relay for results; nothing without sync.
+    pub(crate) fn sync_identity(&self) -> Result<Value> {
+        Ok(match self.sync_session()? {
+            Some(s) => json!({ "syncId": s.sync_id, "deviceId": s.device }),
+            None => json!({}),
+        })
+    }
+
     /// The relay's answer to a pull that asked for the role.
     pub(super) fn sync_save_sender(&self, answer: &Value, asked: bool) -> Result<()> {
         self.db(|c| {
-            set_state(c, "sender", answer["sender"].as_str().unwrap_or_default())?;
+            let now = answer["sender"].as_str().unwrap_or_default();
+            let before = state(c, "sender")?.unwrap_or_default();
+            if state(c, "device_id")?.as_deref() == Some(now) && !["", now].contains(&&*before) {
+                // It answers comments from now on. Which ones the computer
+                // before it saw isn't known here: the ones that are there
+                // now count as seen.
+                c.execute("UPDATE reply_channels SET primed_at = NULL", [])?;
+            }
+            set_state(c, "sender", now)?;
             if asked {
                 set_state(c, "sender_asked", &ts(self.now()))?;
             }

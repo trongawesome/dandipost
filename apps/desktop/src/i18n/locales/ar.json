@@ -398,6 +398,7 @@
     "other": "كانت المنصة لا تزال تعالجه بعد التحقق من حالته {count} مرة"
   },
   "coreMsg.stopped_while_sending": "توقف Posta أثناء إرساله",
+  "coreMsg.sync_done_elsewhere": "Another computer of this workspace did this.",
   "coreMsg.sync_files_wait": "Some pictures or videos couldn't be synced yet: {detail}",
   "coreMsg.sync_needs_newer_posta": "Update Posta on this computer to keep syncing.",
   "coreMsg.sync_refused": "your relay did not take the changes ({detail})",

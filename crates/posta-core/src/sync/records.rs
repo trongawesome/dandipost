@@ -81,6 +81,7 @@ pub const SYNCED_SETTINGS: &[&str] = &[
     crate::email::EMAIL_SETTINGS_KEY,
     crate::links::shortener::SETTINGS_KEY,
     crate::relay::sync::AUTO_SETTING,
+    crate::relay::replies::AT_RELAY_SETTING,
 ];
 
 /// Settings of this computer. Any name on neither list is local too.

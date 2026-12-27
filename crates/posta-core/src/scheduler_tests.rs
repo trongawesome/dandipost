@@ -209,3 +209,24 @@ async fn stopped_upload_is_nobodys_until_the_edit_is_saved() {
         PostStatus::Draft
     );
 }
+
+/// A due post another computer sends (or that waits for the relay) doesn't
+/// make the loop ask again at once.
+#[tokio::test]
+async fn a_due_post_that_waits_for_others_is_looked_at_slowly() {
+    let (_dir, p, id) = claimed_post().await;
+    p.db(|c| {
+        Ok(c.execute(
+            "UPDATE posts SET status = 'scheduled', claim_owner = NULL, publish_at = ?2 \
+             WHERE id = ?1",
+            params![id, ts(Utc::now() - chrono::Duration::minutes(1))],
+        )?)
+    })
+    .unwrap();
+    assert_eq!(p.next_wait().unwrap(), Duration::from_millis(50));
+    let key = crate::sync::SyncKey::generate();
+    p.sync_attach("0123456789ab", &key, "Work", true)
+        .await
+        .unwrap();
+    assert_eq!(p.next_wait().unwrap(), WAITS_FOR_OTHERS);
+}

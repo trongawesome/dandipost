@@ -878,6 +878,7 @@ messages! {
     RelayForgottenReply = "relay_forgotten_reply" => "your relay was forgotten before it reported this reply";
     // ------------------------------------------------------------ sync between computers (sync/)
     SyncNeedsNewerPosta = "sync_needs_newer_posta" => "Update Posta on this computer to keep syncing.";
+    SyncDoneElsewhere = "sync_done_elsewhere" => "Another computer of this workspace did this.";
     SyncRemoved = "sync_removed" => "This computer was removed from sync.";
     SyncUnreadable = "sync_unreadable" => "Your relay sent a change that can't be opened with this workspace's sync key, so syncing stopped before it.";
     SyncFilesWait { detail: Detail } = "sync_files_wait" => "Some pictures or videos couldn't be synced yet: {detail}";

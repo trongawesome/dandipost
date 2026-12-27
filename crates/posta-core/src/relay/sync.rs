@@ -19,7 +19,7 @@
 //! plan never cross. Lock order: a channel's refresh locks, then the relay
 //! lock.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::Engine as _;
 use chrono::{DateTime, Duration, Utc};
@@ -1285,7 +1285,7 @@ impl Posta {
         }
         {
             let _relay = self.relay_locks().await;
-            match self.relay_call("/v1/results", &json!({})).await {
+            match self.relay_call("/v1/results", &self.sync_identity()?).await {
                 Ok(v) => self.relay_apply_results(&v, &mut report).await?,
                 Err(e) => report.problem = Some(e.to_string()),
             }
@@ -1480,6 +1480,7 @@ impl Posta {
                  token_fp = NULL, message = NULL, updated_at = ?1",
                 params![now],
             )?;
+            super::replies::save_channels_at_relay(&tx, &Default::default())?;
             out.reply_channels = channels;
             tx.commit()?;
             Ok(out)
@@ -1495,12 +1496,45 @@ impl Posta {
     /// Brings results home and nothing else (before the relay is removed).
     pub(crate) async fn relay_sync_results_only(&self) {
         let _relay = self.relay_locks().await;
-        if let Ok(v) = self.relay_call("/v1/results", &json!({})).await {
+        let Ok(who) = self.sync_identity() else {
+            return;
+        };
+        if let Ok(v) = self.relay_call("/v1/results", &who).await {
             let mut report = SyncReport::default();
             if let Err(e) = self.relay_apply_results(&v, &mut report).await {
                 tracing::warn!("relay results: {e}");
             }
         }
+    }
+
+    /// Finished plans this computer can't tell yet which posts they are for,
+    /// because another one handed them over: they stay unread at the relay
+    /// until it can.
+    async fn relay_plans_unheard(&self, v: &Value) -> Result<HashSet<String>> {
+        if !self.sync_enabled()? {
+            return Ok(HashSet::new());
+        }
+        let plans = v["plans"].as_array().into_iter().flatten();
+        let mut unheard: HashSet<String> = plans
+            .filter_map(|p| p["planId"].as_str().map(String::from))
+            .collect();
+        self.db(|c| {
+            for id in unheard.clone() {
+                if crate::sync::plan_heard_of(c, &id)? {
+                    unheard.remove(&id);
+                }
+            }
+            Ok(())
+        })?;
+        if !unheard.is_empty() {
+            match self.sync_pull().await {
+                // What it hasn't heard of now is about nothing here.
+                Ok(_) if self.sync_allows_sending()? => unheard.clear(),
+                Ok(_) => {}
+                Err(e) => tracing::info!("relay: results wait for the next sync: {e}"),
+            }
+        }
+        Ok(unheard)
     }
 
     /// Applies what `/v1/results` returned; the caller holds the relay lock.
@@ -1509,10 +1543,14 @@ impl Posta {
         let now = ts(now_t);
         let mut acked: Vec<String> = Vec::new();
         let mut events: Vec<(String, WebhookEvent)> = Vec::new();
+        let unheard = self.relay_plans_unheard(v).await?;
         for plan in v["plans"].as_array().into_iter().flatten() {
             let Some(plan_id) = plan["planId"].as_str() else {
                 continue;
             };
+            if unheard.contains(plan_id) {
+                continue;
+            }
             let names: HashMap<String, String> = self.db(|c| {
                 let mut st = c.prepare(
                     "SELECT p.id, ch.name FROM posts p JOIN channels ch ON ch.id = p.channel_id \
@@ -1771,15 +1809,16 @@ impl Posta {
         }
         // Comment replies the relay answered come home.
         let replies = self.relay_apply_reply_results(v).await?;
-        if !acked.is_empty() || !leases.is_empty() || !replies.is_empty() {
+        let read_to = v["doneNext"].as_i64().filter(|_| unheard.is_empty());
+        if !acked.is_empty() || !leases.is_empty() || !replies.is_empty() || read_to.is_some() {
             // Saved first, acknowledged after: a lost ack means the same
             // results again, which change nothing the second time.
-            let _ = self
-                .relay_call(
-                    "/v1/ack",
-                    &json!({ "planIds": acked, "leases": leases, "replies": replies }),
-                )
-                .await;
+            let mut body = self.sync_identity()?;
+            body["planIds"] = json!(acked);
+            body["leases"] = json!(leases);
+            body["replies"] = json!(replies);
+            body["doneNext"] = json!(read_to);
+            let _ = self.relay_call("/v1/ack", &body).await;
         }
         self.changed();
         self.inner.notify.notify_one();

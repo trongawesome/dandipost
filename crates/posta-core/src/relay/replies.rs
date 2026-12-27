@@ -26,7 +26,9 @@
 //! Lock order as in `sync.rs`: the relay lock around every hold, update
 //! and take.
 
-use rusqlite::{OptionalExtension, params};
+use std::collections::BTreeSet;
+
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -43,6 +45,10 @@ pub const MIN_RELAY_VERSION: u32 = 5;
 /// Seen comments handed over: older ones are never answered anyway
 /// (72 hours, and a day to spare).
 const SEEN_HANDED_HOURS: i64 = MAX_COMMENT_AGE_HOURS + 24;
+
+/// The channels whose comments the relay should answer, as a list of ids:
+/// the same for every computer of the workspace.
+pub(crate) const AT_RELAY_SETTING: &str = "comment_replies_at_relay";
 
 /// Who answers each channel's comments (addition 0.24), and which replies
 /// the relay reported (`via`).
@@ -241,13 +247,20 @@ impl Posta {
                  ON CONFLICT(channel_id) DO UPDATE SET wanted = ?2, message = NULL, updated_at = ?3",
                 params![channel_id, on, now],
             )?;
+            let mut list = channels_at_relay(&tx)?;
+            if on {
+                list.insert(channel_id.to_string());
+            } else {
+                list.remove(channel_id);
+            }
+            save_channels_at_relay(&tx, &list)?;
             tx.commit()?;
             Ok(())
         })?;
         self.changed();
         {
             let _relay = self.relay_locks().await;
-            if let Err(e) = self.relay_replies_settle(channel_id).await {
+            if let Err(e) = self.relay_replies_settle(channel_id, true).await {
                 tracing::info!("relay replies of {channel_id}: {e}");
             }
         }
@@ -265,6 +278,9 @@ impl Posta {
     /// Hands over, updates or takes back every channel as wanted (part of
     /// a sync).
     pub(crate) async fn relay_sync_replies(&self) -> Result<()> {
+        self.relay_replies_follow_setting()?;
+        // Of several computers, the sender does it.
+        let mine = self.sync_sender_known_or_alone()? == Some(true);
         let channels: Vec<String> = self.db(|c| {
             let mut st = c.prepare(
                 "SELECT channel_id FROM reply_relay WHERE wanted = 1 OR answerer <> 'desktop'",
@@ -276,7 +292,86 @@ impl Posta {
         })?;
         for ch in channels {
             let _relay = self.relay_locks().await;
-            if let Err(e) = self.relay_replies_settle(&ch).await {
+            if let Err(e) = self.relay_replies_settle(&ch, mine).await {
+                tracing::info!("relay replies of {ch}: {e}");
+            }
+        }
+        Ok(())
+    }
+
+    /// Another computer may have turned "Also answer while this computer is
+    /// off" on or off.
+    fn relay_replies_follow_setting(&self) -> Result<()> {
+        if !self.sync_enabled()? {
+            return Ok(());
+        }
+        let now = ts(self.now());
+        self.db(|c| {
+            let tx = write_tx(c)?;
+            let list = channels_at_relay(&tx)?;
+            if crate::db::get_setting(&tx, AT_RELAY_SETTING)?.is_none() && !list.is_empty() {
+                save_channels_at_relay(&tx, &list)?;
+            }
+            let list = serde_json::to_string(&list)?;
+            tx.execute(
+                "INSERT INTO reply_relay (channel_id, wanted, updated_at) \
+                 SELECT id, 1, ?2 FROM channels WHERE id IN (SELECT value FROM json_each(?1)) \
+                 ON CONFLICT(channel_id) DO UPDATE SET wanted = 1, updated_at = ?2 \
+                 WHERE wanted = 0",
+                params![list, now],
+            )?;
+            tx.execute(
+                "UPDATE reply_relay SET wanted = 0, updated_at = ?2 WHERE wanted = 1 \
+                 AND channel_id NOT IN (SELECT value FROM json_each(?1))",
+                params![list, now],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    /// Which channels' comments the relay answers, as it says: another
+    /// computer may have handed one over, or taken one back.
+    async fn relay_replies_follow_relay(&self, v: &Value) -> Result<()> {
+        let Some(listed) = v["replies"].as_array() else {
+            return Ok(());
+        };
+        if !self.sync_enabled()? {
+            return Ok(());
+        }
+        let now = ts(self.now());
+        let back: Vec<String> = self.db(|c| {
+            let tx = write_tx(c)?;
+            let mut there = Vec::new();
+            for r in listed {
+                let (Some(ch), Some(generation)) = (r["channelId"].as_str(), r["gen"].as_i64())
+                else {
+                    continue;
+                };
+                there.push(ch);
+                tx.execute(
+                    "INSERT INTO reply_relay (channel_id, wanted, answerer, gen, updated_at) \
+                     SELECT id, 1, 'relay', ?2, ?3 FROM channels WHERE id = ?1 \
+                     ON CONFLICT(channel_id) DO UPDATE SET answerer = 'relay', gen = ?2, \
+                       rules_hash = NULL, token_fp = NULL, updated_at = ?3 \
+                     WHERE answerer = 'desktop' OR (answerer = 'relay' AND gen <> ?2)",
+                    params![ch, generation, now],
+                )?;
+            }
+            let mut st = tx.prepare(
+                "SELECT channel_id FROM reply_relay WHERE answerer = 'relay' \
+                 AND channel_id NOT IN (SELECT value FROM json_each(?1))",
+            )?;
+            let there = serde_json::to_string(&there)?;
+            let back = st
+                .query_map([there], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()?;
+            drop(st);
+            tx.commit()?;
+            Ok(back)
+        })?;
+        for ch in back {
+            if let Err(e) = self.relay_replies_take(&ch).await {
                 tracing::info!("relay replies of {ch}: {e}");
             }
         }
@@ -284,8 +379,13 @@ impl Posta {
     }
 
     /// One step for a channel toward what is wanted; the caller holds the
-    /// relay lock. `Err` when the relay could not be reached or refused.
-    async fn relay_replies_settle(&self, channel_id: &str) -> std::result::Result<(), String> {
+    /// relay lock. `mine`: this computer deals with the channel; otherwise it
+    /// only finishes what it began. `Err` when the relay could not be reached or refused.
+    async fn relay_replies_settle(
+        &self,
+        channel_id: &str,
+        mine: bool,
+    ) -> std::result::Result<(), String> {
         let Some(r) = self
             .db(|c| Ok(row(c, channel_id)?))
             .map_err(|e| e.to_string())?
@@ -314,6 +414,9 @@ impl Posta {
         {
             self.reply_relay_note(channel_id, Some(&why))
                 .map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+        if !mine && r.answerer != "handing" {
             return Ok(());
         }
         match (r.answerer.as_str(), keep) {
@@ -401,6 +504,9 @@ impl Posta {
                 return Err(m);
             }
         };
+        // Another computer answered until now: the relay counts the comments
+        // that are there as seen.
+        let answered = matches!(self.sync_sender_known_or_alone(), Ok(Some(true)));
         let now_t = self.now();
         let now = ts(now_t);
         let seen_from = ts(now_t - chrono::Duration::hours(SEEN_HANDED_HOURS));
@@ -478,7 +584,7 @@ impl Posta {
                     .collect::<rusqlite::Result<_>>()?
                 };
                 tx.commit()?;
-                Ok(Some((r.generation, seen, primed, claims, jobs)))
+                Ok(Some((r.generation, seen, primed && answered, claims, jobs)))
             })
             .map_err(|e| e.to_string())?;
         let Some((generation, seen, primed, claims, jobs)) = payload else {
@@ -714,12 +820,29 @@ impl Posta {
             Some("none") => {
                 // Never held there (a hold still on its way is refused).
                 let now = ts(self.now());
+                // Or another computer has taken it back since. What was
+                // answered comes with that one's changes; which comments the
+                // relay saw doesn't, so the ones there now count as seen.
+                let elsewhere =
+                    r.answerer == "relay" && self.sync_enabled().map_err(|e| e.to_string())?;
                 self.db(|c| {
                     c.execute(
                         "UPDATE reply_relay SET answerer = 'desktop', updated_at = ?3 \
                          WHERE channel_id = ?1 AND gen = ?2",
                         params![channel_id, r.generation, now],
                     )?;
+                    if elsewhere {
+                        c.execute(
+                            "UPDATE reply_channels SET primed_at = NULL, next_check_at = NULL, \
+                             updated_at = ?2 WHERE channel_id = ?1",
+                            params![channel_id, now],
+                        )?;
+                        c.execute(
+                            "UPDATE reply_jobs SET state = 'cancelled', message = ?3, \
+                             updated_at = ?2 WHERE channel_id = ?1 AND state = 'waiting'",
+                            params![channel_id, now, Msg::SyncDoneElsewhere.to_string()],
+                        )?;
+                    }
                     c.execute(
                         "UPDATE reply_jobs SET via = NULL, message = NULL, updated_at = ?2 \
                          WHERE channel_id = ?1 AND state = 'waiting' AND message = ?3",
@@ -782,6 +905,7 @@ impl Posta {
         // Nothing is wanted at a relay that is going away.
         self.db(|c| {
             c.execute("UPDATE reply_relay SET wanted = 0", [])?;
+            save_channels_at_relay(c, &BTreeSet::new())?;
             Ok(())
         })?;
         Ok(())
@@ -819,6 +943,7 @@ impl Posta {
     /// Applies the `replies` of `/v1/results`; the caller holds the relay
     /// lock. Returns the acknowledgements to send.
     pub(crate) async fn relay_apply_reply_results(&self, v: &Value) -> Result<Vec<Value>> {
+        self.relay_replies_follow_relay(v).await?;
         let mut acks = Vec::new();
         for r in v["replies"].as_array().into_iter().flatten() {
             let (Some(ch), Some(generation)) = (r["channelId"].as_str(), r["gen"].as_i64()) else {
@@ -913,6 +1038,20 @@ impl Posta {
         }
         Ok(acks)
     }
+}
+
+/// The channels whose comments the relay should answer.
+fn channels_at_relay(c: &Connection) -> Result<BTreeSet<String>> {
+    if let Some(s) = crate::db::get_setting(c, AT_RELAY_SETTING)? {
+        return Ok(serde_json::from_str(&s).unwrap_or_default());
+    }
+    let mut st = c.prepare("SELECT channel_id FROM reply_relay WHERE wanted = 1")?;
+    let ids = st.query_map([], |r| r.get(0))?;
+    Ok(ids.collect::<rusqlite::Result<_>>()?)
+}
+
+pub(crate) fn save_channels_at_relay(c: &Connection, ids: &BTreeSet<String>) -> Result<()> {
+    crate::db::set_setting(c, AT_RELAY_SETTING, &serde_json::to_string(ids)?)
 }
 
 /// The channel's state as the desktop records it, from the relay's report.

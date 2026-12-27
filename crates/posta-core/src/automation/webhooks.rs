@@ -333,7 +333,17 @@ impl Posta {
         };
         let this = self.clone();
         let post_id = post_id.to_string();
+        // Named now: a later attempt is other news.
+        let key = self.sync_event_key(&post_id, event).unwrap_or_default();
         let task = rt.spawn(async move {
+            if let Some(key) = key {
+                match this.sync_claim_auto(&key, None).await {
+                    Ok(true) => {}
+                    Ok(false) => return, // another computer tells it
+                    // Told twice is better than not at all.
+                    Err(e) => tracing::info!("webhooks: sent without asking the relay: {e}"),
+                }
+            }
             if let Err(e) = this.send_event(&post_id, event).await {
                 tracing::warn!("webhooks: {e}");
             }

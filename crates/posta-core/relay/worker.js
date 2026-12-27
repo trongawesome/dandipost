@@ -987,7 +987,7 @@ export class PostaRelay {
         out = await this.take(payload);
         break;
       case "/v1/results":
-        out = await this.results();
+        out = await this.results(payload);
         break;
       case "/v1/ack":
         out = await this.ack(payload);
@@ -1024,11 +1024,12 @@ export class PostaRelay {
   // Every key is under the workspace's sync id:
   //
   //   sync:<sid>:meta           {store, seq, floor, sender, claim}
-  //   sync:<sid>:dev:<device>   {name, lastSeen, lastSender}
+  //   sync:<sid>:dev:<device>   {name, lastSeen, lastSender, read}
   //   sync:<sid>:rec:<kind>:<id>  {stamp, seq, deadAt}
   //   sync:<sid>:log:<seq>      {kind, id, stamp, deleted, blob, from}
   //   sync:<sid>:dead:<time>:<seq>  {rec}, a deletion, by when it came
   //   sync:<sid>:auto:<key>     {device, at}, an automatic action's claim
+  //   sync:<sid>:done:<seq>     {id, state, sealed, at, by}, how a plan ended
   //
   // `store` names this store: another one means the relay was set up again
   // and has to be filled again. `floor` is the last change that was dropped
@@ -1041,6 +1042,10 @@ export class PostaRelay {
   // relay is set up again. A claim is never dropped: a new one is given only
   // to who says that it knows the old one is over (its number, `settled`),
   // or after a plan was taken back.
+  //
+  // How a plan ended is read by every computer: the first one that has it
+  // moves it from the plans (looked at every minute) to `done`, where it
+  // stays until each computer's position (`read`) is past it, or 90 days.
 
   /** One request at a time for each sync id: what a handler has read stays
    * true until it writes, whatever it waits for in between. */
@@ -1092,7 +1097,9 @@ export class PostaRelay {
         await this.storage.put({ syncs: known.includes(sid) ? known : [...known, sid], [`${at}meta`]: meta });
       });
     }
-    await this.storage.put(`${at}dev:${p.deviceId}`, { name: p.name, lastSeen: hooks.now() });
+    const key = `${at}dev:${p.deviceId}`;
+    const old = (await this.storage.get(key)) || { read: meta.seq };
+    await this.storage.put(key, { ...old, name: p.name, lastSeen: hooks.now() });
     return { store: meta.store, devices: await this.deviceList(at) };
   }
 
@@ -1164,7 +1171,8 @@ export class PostaRelay {
       // A few at a time: records can be large.
       const page = await this.storage.list({ prefix, startAfter: `${prefix}${seqKey(answer.next)}`, limit: 20 });
       for (const [k, r] of page) {
-        const mine = r.from === p.deviceId && !p.full;
+        // Its own claims too: the answer that gave them may have been lost.
+        const mine = r.from === p.deviceId && !p.full && r.kind !== "claim";
         if (!mine) {
           chars += r.blob.length;
           const full = answer.records.length === SYNC_BATCH || (answer.records.length > 0 && chars > SYNC_BATCH_CHARS);
@@ -1251,6 +1259,11 @@ export class PostaRelay {
     if (typeof p.key !== "string" || !p.key || p.key.length > 200) return { refused: "bad key" };
     const { refused } = await this.syncDevice(at, p);
     if (refused) return refused;
+    // A comment on a channel whose comments the relay answers by now.
+    if (p.channelId !== undefined) {
+      const w = await this.storage.get(`watch:${p.channelId}`);
+      if (w && !w.taken) return { result: "held" };
+    }
     const key = `${at}auto:${p.key}`;
     const old = await this.storage.get(key);
     if (old && old.device !== p.deviceId) return { result: "held" };
@@ -1279,8 +1292,44 @@ export class PostaRelay {
     });
   }
 
-  /** Once a day: deletions older than 90 days go, and claims of automatic
-   * actions after 400. */
+  /** A computer has saved how some plans ended (`ids` among the plans, and
+   * `next`, its position among those already moved). */
+          async readResults(p     , moved       )                {
+    const at = `sync:${p.syncId}:`;
+    const { refused, meta, dev } = await this.syncDevice(at, p);
+    if (refused) return;
+    const put      = {};
+    const drop           = [];
+    for (const r of moved) {
+      put[`${at}done:${seqKey(++meta.seq)}`] = { id: r.id, state: r.state, sealed: r.sealed, at: hooks.now(), by: p.deviceId };
+      drop.push(`plan:${r.id}`);
+    }
+    if (moved.length) put[`${at}meta`] = meta;
+    if (Number.isSafeInteger(p.doneNext) && p.doneNext > (dev.read || 0)) {
+      dev.read = Math.min(p.doneNext, meta.seq);
+      put[`${at}dev:${p.deviceId}`] = dev;
+    }
+    if (!Object.keys(put).length) return;
+    await Promise.all([this.storage.put(put), drop.length ? this.storage.delete(drop) : null]);
+    await this.dropRead(at);
+  }
+
+  /** Forgets how plans ended once every computer has read it, or after 90
+   * days. What only its reader is left for counts as read. */
+          async dropRead(at        )                {
+    const devices = [...(await this.storage.list({ prefix: `${at}dev:` }))].map(([k, d]     ) => [k.slice(`${at}dev:`.length), d.read || 0]);
+    const prefix = `${at}done:`;
+    const drop           = [];
+    for (const [k, d] of await this.storage.list({ prefix, limit: 1000 })) {
+      const seq = Number(k.slice(prefix.length));
+      const waits = devices.some(([id, read]) => id !== d.by && read < seq);
+      if (!waits || d.at < hooks.now() - SYNC_KEEP_MS) drop.push(k);
+    }
+    for (let i = 0; i < drop.length; i += 128) await this.storage.delete(drop.slice(i, i + 128));
+  }
+
+  /** Once a day: deletions and unread results older than 90 days go, and
+   * claims of automatic actions after 400. */
           async cleanSync()                {
     const before = String(hooks.now() - SYNC_KEEP_MS).padStart(13, "0");
     for (const sid of (await this.storage.get("syncs")) || []) {
@@ -1294,6 +1343,7 @@ export class PostaRelay {
       }
       await this.syncAlone(sid, async () => {
         const at = `sync:${sid}:`;
+        await this.dropRead(at);
         const prefix = `${at}dead:`;
         for (;;) {
           const old = await this.storage.list({ prefix, end: `${prefix}${before}`, limit: SYNC_CHUNK });
@@ -1558,7 +1608,10 @@ export class PostaRelay {
     return { results: out };
   }
 
-  async results()               {
+  /** How plans ended. A computer of a synced workspace says who it is, and
+   * gets those other computers have read already too; `doneNext` is its
+   * position after them, null when it is where it was. */
+  async results(p      )               {
     const plans        = [];
     const states      = {};
     for (const r of await this.plans()) {
@@ -1567,23 +1620,43 @@ export class PostaRelay {
       const { prog } = await this.open(r.sealed);
       plans.push({ planId: r.id, state: r.state, segments: prog.results });
     }
+    let doneNext                = null;
+    if (p && p.syncId !== undefined && !badIds(p)) {
+      const at = `sync:${p.syncId}:`;
+      const dev = await this.storage.get(`${at}dev:${p.deviceId}`);
+      if (dev) {
+        const prefix = `${at}done:`;
+        for (const [k, d] of await this.storage.list({ prefix, startAfter: `${prefix}${seqKey(dev.read || 0)}`, limit: 100 })) {
+          doneNext = Number(k.slice(prefix.length));
+          if (d.by === p.deviceId) continue;
+          const { prog } = await this.open(d.sealed);
+          plans.push({ planId: d.id, state: d.state, segments: prog.results });
+        }
+      }
+    }
     const leases        = [];
     const m = await this.storage.list({ prefix: "lease:" });
     for (const [k, l] of m) {
       if (l.refreshed && !l.taken) leases.push({ channelId: k.slice(6), gen: l.gen, tokens: await this.open(l.sealed) });
     }
-    return { plans, states, leases, replies: await this.watchResults() };
+    return { plans, states, leases, replies: await this.watchResults(), doneNext };
   }
 
   async ack(p     )               {
     let n = 0;
-    for (const id of (p && p.planIds) || []) {
-      const r = await this.storage.get(`plan:${id}`);
-      if (r && FINISHED.includes(r.state)) {
-        await this.storage.delete(`plan:${id}`);
+    const synced = p && p.syncId !== undefined && !badIds(p);
+    const read = async ()                => {
+      const moved        = [];
+      for (const id of (p && p.planIds) || []) {
+        const r = await this.storage.get(`plan:${id}`);
+        if (!r || !FINISHED.includes(r.state)) continue;
         n++;
+        if (synced) moved.push(r);
+        else await this.storage.delete(`plan:${id}`);
       }
-    }
+      if (synced) for (let i = 0; i <= moved.length; i += 50) await this.readResults(p, moved.slice(i, i + 50));
+    };
+    await (synced ? this.syncAlone(p.syncId, read) : read());
     for (const l of (p && p.leases) || []) {
       const key = `lease:${l.channelId}`;
       const cur = await this.storage.get(key);

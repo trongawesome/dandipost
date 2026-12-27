@@ -732,6 +732,24 @@ impl Posta {
         plans: &[Plan],
         after: impl FnOnce(&Connection, &str) -> Result<bool>,
     ) -> Result<Option<(String, Vec<String>)>> {
+        self.insert_named(None, new, status, publish_at, plans, after)
+    }
+
+    /// As [`Self::insert_planned`]; with a `name`, the ids follow from it, so
+    /// they are the same wherever these posts are made.
+    pub(crate) fn insert_named(
+        &self,
+        name: Option<&str>,
+        new: &NewPost,
+        status: PostStatus,
+        publish_at: Option<DateTime<Utc>>,
+        plans: &[Plan],
+        after: impl FnOnce(&Connection, &str) -> Result<bool>,
+    ) -> Result<Option<(String, Vec<String>)>> {
+        let post_id = |channel: &str, index: usize| match name {
+            Some(n) => named_id(&format!("{n}/{channel}/{index}")),
+            None => Uuid::new_v4().to_string(),
+        };
         let now = self.now();
         let root_media = self.media_refs(&new.media)?;
         let thread_media = new
@@ -740,12 +758,12 @@ impl Posta {
             .map(|t| self.media_refs(&t.media))
             .collect::<Result<Vec<_>>>()?;
 
-        let group_id = Uuid::new_v4().to_string();
+        let group_id = name.map_or_else(|| Uuid::new_v4().to_string(), named_id);
         let mut ids = Vec::new();
         let kept = self.db(|c| {
             let tx = crate::db::write_tx(c)?;
             for plan in plans {
-                let root_id = Uuid::new_v4().to_string();
+                let root_id = post_id(&plan.channel_id, 0);
                 insert_post(
                     &tx,
                     &PostInsert {
@@ -769,7 +787,7 @@ impl Posta {
                 let mut prev = root_id;
                 let mut at = publish_at;
                 for (i, (t, m)) in new.thread.iter().zip(&thread_media).enumerate() {
-                    let id = Uuid::new_v4().to_string();
+                    let id = post_id(&plan.channel_id, i + 1);
                     let delay = t.delay_minutes.unwrap_or(0);
                     at = at.map(|a| a + chrono::Duration::minutes(delay as i64));
                     insert_post(
@@ -1579,6 +1597,24 @@ pub fn check_settings(
         }
     }
     Ok(())
+}
+
+/// An id that follows from `name`.
+pub(crate) fn named_id(name: &str) -> String {
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(name.as_bytes());
+    let bytes: [u8; 16] = std::array::from_fn(|i| hash[i]);
+    uuid::Builder::from_random_bytes(bytes)
+        .into_uuid()
+        .to_string()
+}
+
+pub(crate) fn group_exists(c: &Connection, id: &str) -> Result<bool> {
+    Ok(c.query_row(
+        "SELECT EXISTS (SELECT 1 FROM posts WHERE group_id = ?1)",
+        params![id],
+        |r| r.get(0),
+    )?)
 }
 
 fn insert_post(c: &Connection, p: &PostInsert) -> Result<()> {

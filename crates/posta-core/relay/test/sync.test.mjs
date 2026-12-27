@@ -41,7 +41,10 @@ function setup() {
       push: (records) => call("/v1/sync/push", { syncId: sid, deviceId, records }),
       pull: (after = 0, more = {}) => call("/v1/sync/pull", { syncId: sid, deviceId, after, ...more }),
       claim: (posts, token) => call("/v1/claims/take", { syncId: sid, deviceId, token, posts }),
-      auto: (key) => call("/v1/claims/auto", { syncId: sid, deviceId, key }),
+      auto: (key, more = {}) => call("/v1/claims/auto", { syncId: sid, deviceId, key, ...more }),
+      results: () => call("/v1/results", { syncId: sid, deviceId }),
+      ack: (more) => call("/v1/ack", { syncId: sid, deviceId, ...more }),
+      forget: (other) => call("/v1/devices/forget", { syncId: sid, deviceId: other }),
       hold: (plan, posts) => call("/v1/hold", { plan, syncId: sid, deviceId, posts }),
     };
     await c.register();
@@ -394,8 +397,10 @@ test("a claim comes with the next pull, once", async () => {
   const got = await b.pull();
   assert.deepEqual(got.records.map((r) => [r.kind, r.id, r.blob, r.claim]), [["claim", "p", "sealed p", { n: T0, holder: "a", plan: null, released: false }]]);
   assert.deepEqual((await b.pull(got.next)).records, []);
-  // Its own claims it knows.
-  assert.deepEqual((await a.pull()).records, []);
+  // Its own too: the answer that gave it may have been lost.
+  const own = await a.pull();
+  assert.deepEqual(claims(own), claims(got));
+  assert.deepEqual((await a.pull(own.next)).records, []);
 });
 
 test("a computer can't push a claim", async () => {
@@ -546,4 +551,100 @@ test("a take-back that stops halfway leaves the plan to take back again", async 
   storage.put = put;
   assert.equal((await a.call("/v1/take", { planIds: ["plan-1"] })).results["plan-1"], "returned");
   assert.equal((await a.claim([post("root")], "t")).result, "ok");
+});
+
+/** `a` holds plans due in an hour; they are sent. */
+async function sent(a, ...names) {
+  hooks.fetch = async () => new Response(JSON.stringify({ id: "9" }), { status: 200 });
+  for (const n of names) await a.hold(plan(n, { publishAt: new Date(now + 60 * MIN).toISOString(), lateUntil: new Date(now + 70 * MIN).toISOString() }), [post(`post of ${n}`)]);
+  now += 61 * MIN;
+  await a.call("/v1/run");
+}
+const planIds = (r) => r.plans.map((x) => x.planId);
+/** What a computer does each minute: reads the results and says so. */
+async function reads(c) {
+  const r = await c.results();
+  await c.ack({ planIds: planIds(r), doneNext: r.doneNext });
+  return planIds(r);
+}
+
+test("results stay until every device has read them", async () => {
+  const { computer, storage } = setup();
+  const [a, b, c] = [await computer("a"), await computer("b"), await computer("c")];
+  await sent(a, "plan-1", "plan-2");
+  assert.deepEqual(await reads(a), ["plan-1", "plan-2"]);
+  assert.deepEqual(await reads(a), [], "each reads them once");
+  const r = await b.results();
+  assert.deepEqual(planIds(r), ["plan-1", "plan-2"]);
+  assert.deepEqual(r.plans[0].segments.map((s) => [s.postId, s.state]), [["one", "published"]]);
+  assert.deepEqual(planIds(await b.results()), ["plan-1", "plan-2"], "until it says so");
+  await reads(b);
+  assert.deepEqual(await reads(b), []);
+  // A finished plan is no longer looked at every minute.
+  assert.equal((await storage.list({ prefix: "plan:" })).size, 0);
+  assert.deepEqual(await reads(c), ["plan-1", "plan-2"]);
+  assert.equal([...storage.map.keys()].filter((k) => k.includes(":done:")).length, 0, "nobody needs them now");
+});
+
+test("results two computers read at the same moment are applied by both and kept for the third", async () => {
+  const { computer } = setup();
+  const [a, b, c] = [await computer("a"), await computer("b"), await computer("c")];
+  await sent(a, "plan-1");
+  const [x, y] = [await a.results(), await b.results()];
+  await a.ack({ planIds: planIds(x), doneNext: x.doneNext });
+  await b.ack({ planIds: planIds(y), doneNext: y.doneNext });
+  assert.deepEqual(await reads(c), ["plan-1"]);
+});
+
+test("a computer that is removed, or away for 90 days, keeps no results", async () => {
+  const { computer, storage } = setup();
+  const [a, b, c] = [await computer("a"), await computer("b"), await computer("c")];
+  const kept = () => [...storage.map.keys()].filter((k) => k.includes(":done:")).length;
+  await sent(a, "plan-1");
+  await reads(a);
+  await reads(b);
+  assert.equal(kept(), 1);
+  await a.forget("c");
+  await a.call("/v1/run");
+  now += DAY;
+  await a.call("/v1/run");
+  assert.equal(kept(), 0);
+  await sent(a, "plan-2");
+  await reads(a);
+  now += 91 * DAY;
+  await a.call("/v1/run");
+  assert.equal(kept(), 0);
+});
+
+test("a new computer isn't given the results from before it came", async () => {
+  const { computer } = setup();
+  const [a] = [await computer("a"), await computer("b")];
+  await sent(a, "plan-1");
+  await reads(a);
+  const c = await computer("c");
+  assert.deepEqual(await reads(c), []);
+  // Registering again (a new name) loses nothing.
+  await sent(a, "plan-2");
+  await reads(a);
+  await c.register("Laptop");
+  assert.deepEqual(await reads(c), ["plan-2"]);
+});
+
+test("with one computer results go when it has read them", async () => {
+  const { computer, storage } = setup();
+  const a = await computer("a");
+  await sent(a, "plan-1");
+  assert.deepEqual(await reads(a), ["plan-1"]);
+  assert.equal([...storage.map.keys()].filter((k) => k.includes(":done:") || k.startsWith("plan:")).length, 0);
+});
+
+test("a comment on a channel the relay answers isn't given to a computer", async () => {
+  const { computer, storage } = setup();
+  const a = await computer("a");
+  assert.equal((await a.auto("reply 1", { channelId: "ch1" })).result, "ok");
+  await storage.put("watch:ch1", { gen: 1, taken: false });
+  assert.equal((await a.auto("reply 2", { channelId: "ch1" })).result, "held");
+  assert.equal((await a.auto("reply 2", { channelId: "ch2" })).result, "ok");
+  await storage.put("watch:ch1", { gen: 1, taken: true });
+  assert.equal((await a.auto("reply 3", { channelId: "ch1" })).result, "ok");
 });

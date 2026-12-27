@@ -525,6 +525,10 @@ impl Posta {
         if s.stopped_at.is_some() {
             return Ok(0);
         }
+        // One computer makes the next ones.
+        if s.last_at <= now && !self.background_allowed().await? {
+            return Ok(0);
+        }
         if s.last_at > now {
             // Normally `last_at` is the first time after now. Further ahead
             // means the clock was ahead when it was set (a wrong clock, put
@@ -595,7 +599,20 @@ impl Posta {
                 params![s.id, ts(expected), ts(at), ts(self.now())],
             )? == 1)
         };
-        if self.db(|c| has_occurrence(c, &s.id, at))? {
+        // Synced, the posts are named after the series and the time. A
+        // computer that takes over and doesn't know this one was made makes
+        // the same post again, not another.
+        let name = self
+            .sync_enabled()?
+            .then(|| format!("series/{}/{}", s.id, ts(at)));
+        let taken = self.db(|c| {
+            Ok(has_occurrence(c, &s.id, at)?
+                || match &name {
+                    Some(n) => crate::group_exists(c, &crate::named_id(n))?,
+                    None => false,
+                })
+        })?;
+        if taken {
             return Ok(self.db(|c| cas(c))?.then_some(0));
         }
         let mut new = s.template.clone();
@@ -651,7 +668,8 @@ impl Posta {
                     )
                 }
             };
-        let done = self.insert_planned(&new, status, Some(at), &plans, |tx, group| {
+        let name = name.as_deref();
+        let done = self.insert_named(name, &new, status, Some(at), &plans, |tx, group| {
             if !cas(tx)? {
                 return Ok(false);
             }

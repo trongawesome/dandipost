@@ -129,6 +129,9 @@ pub struct SchedulerConfig {
 }
 
 /// Bounds of a provider's `pending_check_after`.
+/// How long the loop waits, at least, with posts due that aren't sent from
+/// here now.
+const WAITS_FOR_OTHERS: Duration = Duration::from_secs(5);
 const MIN_CHECK_AFTER: Duration = Duration::from_secs(1);
 const MAX_CHECK_AFTER: Duration = Duration::from_secs(5 * 60);
 
@@ -591,7 +594,14 @@ impl Posta {
         let until = (next.with_timezone(&Utc) - self.now())
             .to_std()
             .unwrap_or(Duration::ZERO);
-        Ok(until.clamp(Duration::from_millis(50), poll))
+        // Due and still there: another computer sends it, or the relay
+        // can't be asked. It isn't asked twenty times a second.
+        let least = if until.is_zero() && self.sync_enabled()? {
+            WAITS_FOR_OTHERS
+        } else {
+            Duration::from_millis(50)
+        };
+        Ok(until.clamp(least.min(poll), poll))
     }
 
     // -------------------------------------------------------------- internals

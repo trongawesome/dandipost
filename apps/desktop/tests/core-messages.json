@@ -361,6 +361,7 @@
   "stats_post_gone": "{platform} can't find this post any more. It may have been deleted or hidden. {platform} said: {answer}",
   "still_processing": "the platform was still processing it after {count} status checks",
   "stopped_while_sending": "Posta stopped while sending it",
+  "sync_done_elsewhere": "Another computer of this workspace did this.",
   "sync_files_wait": "Some pictures or videos couldn't be synced yet: {detail}",
   "sync_needs_newer_posta": "Update Posta on this computer to keep syncing.",
   "sync_refused": "your relay did not take the changes ({detail})",

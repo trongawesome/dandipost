@@ -358,6 +358,7 @@
     "other": "platform {count} durum kontrolünden sonra hâlâ işliyordu"
   },
   "coreMsg.stopped_while_sending": "Posta bunu gönderirken durdu",
+  "coreMsg.sync_done_elsewhere": "Another computer of this workspace did this.",
   "coreMsg.sync_files_wait": "Some pictures or videos couldn't be synced yet: {detail}",
   "coreMsg.sync_needs_newer_posta": "Update Posta on this computer to keep syncing.",
   "coreMsg.sync_refused": "your relay did not take the changes ({detail})",

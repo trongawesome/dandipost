@@ -14,7 +14,7 @@ use common::{Env, env, t0};
 use posta_core::clock::Clock;
 use posta_core::sync::{Kind, SyncKey};
 use posta_core::*;
-use serde_json::json;
+use serde_json::{Value, json};
 
 macro_rules! need_node {
     () => {
@@ -75,7 +75,10 @@ impl Net {
 
     /// A computer that joins, with nothing of its own.
     async fn join(&self, name: &str) -> Env {
-        let e = env();
+        self.join_as(env(), name).await
+    }
+
+    async fn join_as(&self, e: Env, name: &str) -> Env {
         self.reach(&e).await;
         e.posta
             .sync_attach(SYNC_ID, &self.key, name, false)
@@ -852,6 +855,8 @@ async fn a_post_goes_out_once_with_two_computers_running() {
     let net = Net::new().await;
     let (a, b, p) = two(&net).await;
     net.time(&[&a, &b], due()).await;
+    // After an hour without a word the role is anyone's: Work takes it.
+    turn(&a).await;
     for _ in 0..3 {
         let (x, y) = tokio::join!(a.posta.tick(), b.posta.tick());
         x.unwrap();
@@ -1234,10 +1239,9 @@ async fn a_handed_over_post_is_not_sent_by_the_sender() {
     // Work hears first, and tells Home.
     r.a.posta.relay_sync().await.unwrap();
     r.a.turn().await;
-    // Home asks about the plan before it hears the news. That the relay no
-    // longer has it doesn't mean it was lost.
+    // Home asks the relay before it hears the news from Work.
     r.b.posta.relay_sync().await.unwrap();
-    assert_eq!(r.b.at(&r.post.id).await, held());
+    assert_eq!(r.b.at(&r.post.id).await, (None, PostStatus::Published));
     r.b.turn().await;
     for pc in [&r.a, &r.b] {
         assert_eq!(pc.at(&r.post.id).await, (None, PostStatus::Published));
@@ -1502,4 +1506,821 @@ async fn a_send_that_began_after_all_is_not_taken_over() {
     for e in [&a, &b] {
         assert_eq!(status(e, &p.id).await, PostStatus::Failed);
     }
+}
+
+// ----------------------------------------------- results on every computer
+
+#[tokio::test]
+async fn a_relay_result_reaches_both_computers() {
+    need_node!();
+    let r = Relayed::new().await;
+    r.time(due()).await;
+    r.relay_runs().await;
+    // Work reads it and is switched off before it tells anyone.
+    r.a.posta.relay_sync().await.unwrap();
+    assert_eq!(r.a.at(&r.post.id).await.1, PostStatus::Published);
+    r.b.posta.relay_sync().await.unwrap();
+    assert_eq!(r.b.at(&r.post.id).await, (None, PostStatus::Published));
+    let p = r.b.posta.get_post(&r.post.id).await.unwrap();
+    assert!(p.release_url.is_some());
+    // Both have it: the relay keeps nothing about it.
+    let left = stored(&r.net.w).await;
+    assert!(
+        !left.contains(":done:") && !left.contains("\"plan:"),
+        "{left}"
+    );
+}
+
+#[tokio::test]
+async fn a_result_heard_before_the_hand_over_is_understood() {
+    need_node!();
+    let r = Relayed::unheard().await;
+    r.time(due()).await;
+    r.relay_runs().await;
+    // Home doesn't know what this plan is about, and can't ask now.
+    let device = r.b.posta.sync_status().await.unwrap();
+    let device = device.devices.iter().find(|d| d.this_computer).unwrap();
+    let lost = json!({ "path": "/v1/sync/pull", "device": device.id, "lost": true });
+    control(&r.net.w, "/__stall", lost).await;
+    r.b.posta.relay_sync().await.unwrap();
+    assert_eq!(r.b.at(&r.post.id).await, (None, PostStatus::Scheduled));
+    wake(&r.net).await;
+    // It is still there to read.
+    r.b.posta.relay_sync().await.unwrap();
+    assert_eq!(r.b.at(&r.post.id).await, (None, PostStatus::Published));
+}
+
+#[tokio::test]
+async fn a_hold_whose_answer_was_lost_is_known_from_the_next_pull() {
+    need_node!();
+    let r = Relayed::with_post(a_reply()).await;
+    let device = r.a.posta.sync_status().await.unwrap();
+    let device = device.devices.iter().find(|d| d.this_computer).unwrap();
+    let lost = json!({ "path": "/v1/hold", "device": device.id, "lost": true });
+    control(&r.net.w, "/__stall", lost).await;
+    r.a.posta.relay_sync().await.unwrap();
+    wake(&r.net).await;
+    // Nothing runs for a day: too late for the relay to send it.
+    r.time(due() + Duration::days(1)).await;
+    r.relay_runs().await;
+    r.a.posta.relay_sync().await.unwrap();
+    assert!(r.sent().is_empty());
+    assert_eq!(r.a.at(&r.post.id).await, (None, PostStatus::Scheduled));
+    // The person sends it late, from here: the relay's claim is over.
+    r.a.turn().await;
+    let late = r.a.posta.resolve_late(&r.post.id, LateAction::Send);
+    late.await.unwrap();
+    r.a.posta.tick().await.unwrap();
+    assert_eq!(r.sent(), ["hello"]);
+}
+
+#[tokio::test]
+async fn a_post_edited_on_b_while_a_sends_it_is_not_resent() {
+    need_node!();
+    let net = Net::new().await;
+    let (a, b, p) = two(&net).await;
+    net.time(&[&a, &b], due()).await;
+    a.mock.push(providers::mock::MockBehavior::Delay(
+        std::time::Duration::from_millis(300),
+    ));
+    let sending = starts_sending(&a, &p.id, |e| e.mock.attempts() == 1).await;
+    // Home, meanwhile, changes it and asks for it now.
+    edit(&b, &p.id, "another text").await;
+    b.posta.tick().await.unwrap();
+    sync(&b).await;
+    sending.await.unwrap().unwrap();
+    for e in [&a, &b, &a, &b] {
+        sync(e).await;
+        e.posta.tick().await.unwrap();
+    }
+    net.time(&[&a, &b], due() + Duration::minutes(5)).await;
+    turn(&b).await;
+    b.posta.tick().await.unwrap();
+    assert_eq!(sent(&[&a, &b]), 1);
+    for e in [&a, &b] {
+        assert_eq!(status(e, &p.id).await, PostStatus::Published);
+    }
+}
+
+// --------------------------------------------------------- automatic work
+
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+/// A server with a feed at `/feed`, counting what is posted to `/hook`.
+async fn site(items: &[&str]) -> MockServer {
+    let server = MockServer::start().await;
+    serve(&server, items).await;
+    server
+}
+
+async fn serve(server: &MockServer, items: &[&str]) {
+    let items: String = items
+        .iter()
+        .map(|i| {
+            format!(
+                "<item><title>{i}</title><link>https://blog.example/{i}</link><guid>{i}</guid></item>"
+            )
+        })
+        .collect();
+    let feed = format!(
+        r#"<?xml version="1.0"?><rss version="2.0"><channel><title>Blog</title>{items}</channel></rss>"#
+    );
+    server.reset().await;
+    Mock::given(method("GET"))
+        .and(path("/feed"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(feed, "application/rss+xml"))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/hook"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(server)
+        .await;
+}
+
+async fn hooked(server: &MockServer) -> usize {
+    let all = server.received_requests().await.unwrap();
+    all.iter().filter(|r| r.url.path() == "/hook").count()
+}
+
+async fn add_feed(posta: &Posta, server: &MockServer, channel: &str) -> Feed {
+    let input = FeedInput {
+        url: format!("{}/feed", server.uri()),
+        channel_ids: vec![channel.into()],
+        template: Some("{title}".into()),
+        mode: FeedMode::Draft,
+        ..Default::default()
+    };
+    posta.save_feed(input).await.unwrap()
+}
+
+async fn add_hook(posta: &Posta, server: &MockServer) {
+    let input = WebhookInput {
+        name: "Receiver".into(),
+        url: format!("{}/hook", server.uri()),
+        events: vec![WebhookEvent::PostPublished, WebhookEvent::PostFailed],
+        ..Default::default()
+    };
+    posta.save_webhook(input).await.unwrap();
+}
+
+async fn titled(e: &Env, text: &str) -> usize {
+    let all = e.posta.list_posts(None, None, None).await.unwrap();
+    all.iter().filter(|p| p.content == text).count()
+}
+
+#[tokio::test]
+async fn only_the_sender_reads_feeds_and_fires_webhooks() {
+    need_node!();
+    let net = Net::new().await;
+    let server = site(&["old"]).await;
+    let (a, b, p) = two(&net).await;
+    add_feed(&a.posta, &server, &p.channel_id).await;
+    add_hook(&a.posta, &server).await;
+    sync(&a).await;
+    sync(&b).await;
+    turn(&a).await;
+    serve(&server, &["new", "old"]).await;
+    net.time(&[&a, &b], due()).await;
+    for e in [&a, &b] {
+        turn(e).await;
+    }
+    assert!(b.posta.poll_feeds().await.unwrap().is_empty());
+    assert_eq!(titled(&b, "new").await, 0);
+    a.posta.poll_feeds().await.unwrap();
+    assert_eq!(titled(&a, "new").await, 1);
+    // One post goes out: one call, though both hear of it.
+    a.posta.tick().await.unwrap();
+    for e in [&a, &b, &a, &b] {
+        sync(e).await;
+        e.posta.tick().await.unwrap();
+        e.posta.poll_feeds().await.unwrap();
+        e.posta.flush_webhooks().await;
+    }
+    assert_eq!(hooked(&server).await, 1);
+    for e in [&a, &b] {
+        assert_eq!(titled(e, "new").await, 1);
+        assert_eq!(titled(e, "old").await, 0);
+    }
+}
+
+#[tokio::test]
+async fn a_result_both_read_fires_one_webhook() {
+    need_node!();
+    let server = site(&[]).await;
+    let r = Relayed::new().await;
+    add_hook(&r.a.posta, &server).await;
+    r.a.turn().await;
+    r.b.turn().await;
+    r.time(due()).await;
+    r.relay_runs().await;
+    for pc in [&r.a, &r.b] {
+        pc.posta.relay_sync().await.unwrap();
+        pc.posta.flush_webhooks().await;
+    }
+    // One for the post, one for its reply.
+    assert_eq!(hooked(&server).await, 2);
+}
+
+#[tokio::test]
+async fn a_second_failure_fires_the_webhook_again() {
+    need_node!();
+    let net = Net::new().await;
+    let server = site(&[]).await;
+    let (a, b, p) = two(&net).await;
+    add_hook(&a.posta, &server).await;
+    sync(&a).await;
+    sync(&b).await;
+    net.time(&[&a, &b], due()).await;
+    // Tried again at home, where it fails too.
+    for (n, e) in [&a, &b].into_iter().enumerate() {
+        turn(e).await;
+        if n > 0 {
+            e.clock.advance(Duration::milliseconds(5));
+            let again = PostPatch {
+                publish_at: Some(e.clock.now()),
+                status: Some(PostStatus::Scheduled),
+                ..Default::default()
+            };
+            e.posta.update_post(&p.id, again).await.unwrap();
+        }
+        e.mock
+            .fail_next(providers::ProviderError::BadBody("no".into()));
+        e.posta.tick().await.unwrap();
+        e.posta.flush_webhooks().await;
+        assert_eq!(status(e, &p.id).await, PostStatus::Failed);
+        assert_eq!(hooked(&server).await, n + 1);
+        sync(e).await;
+    }
+}
+
+#[tokio::test]
+async fn a_new_feed_read_first_on_another_computer_posts_nothing_old() {
+    need_node!();
+    let net = Net::new().await;
+    let server = site(&["one", "two"]).await;
+    let (a, b, p) = two(&net).await;
+    let feed = add_feed(&a.posta, &server, &p.channel_id).await;
+    sync(&a).await;
+    sync(&b).await;
+    // As if only the feed had arrived, not what it remembers.
+    posta_core::db::open(&b.dir.path().join("posta.db"))
+        .unwrap()
+        .execute("DELETE FROM feed_items", [])
+        .unwrap();
+    net.time(&[&a, &b], due()).await;
+    turn(&b).await;
+    let check = b.posta.check_feed(&feed.id).await.unwrap();
+    assert_eq!(check.posts.len(), 0);
+}
+
+fn slots(posts: &[Post], series: &str) -> Vec<DateTime<Utc>> {
+    let mut v: Vec<_> = posts
+        .iter()
+        .filter(|p| p.series_id.as_deref() == Some(series))
+        .map(|p| p.publish_at.unwrap())
+        .collect();
+    v.sort();
+    v
+}
+
+#[tokio::test]
+async fn a_recurring_post_gets_one_next_occurrence() {
+    need_node!();
+    let net = Net::new().await;
+    let a = env();
+    let ch = a.channel("Shop").await;
+    let first = t0() + Duration::hours(1);
+    let new = NewPost {
+        channel_ids: vec![ch.id.clone()],
+        content: "daily tip".into(),
+        publish_at: Some(first),
+        mode: PostMode::Schedule,
+        ..Default::default()
+    };
+    let made = a
+        .posta
+        .create_series(new, Repeat::Days { every: 1 }, vec![])
+        .await
+        .unwrap();
+    let id = made.series.id;
+    net.turn_on(&a, "Work").await;
+    sync(&a).await;
+    turn(&a).await;
+    let b = net.join("Home").await;
+
+    // Only the sender makes the next one.
+    net.time(&[&a, &b], due()).await;
+    turn(&a).await;
+    turn(&b).await;
+    b.posta.tick().await.unwrap();
+    let on = async |e: &Env| slots(&e.posta.list_posts(None, None, None).await.unwrap(), &id);
+    assert_eq!(on(&b).await, [first]);
+    // Work makes it, and is switched off before it says so. Home makes it
+    // too, and it is the same one.
+    a.posta.tick().await.unwrap();
+    let next = first + Duration::days(1);
+    assert_eq!(on(&a).await, [first, next]);
+    net.time(&[&a, &b], due() + Duration::minutes(4)).await;
+    turn(&b).await;
+    b.posta.tick().await.unwrap();
+    assert_eq!(on(&b).await, [first, next]);
+    // The next day Home sends it and is switched off before it says so:
+    // Work, back, doesn't send its own.
+    net.time(&[&a, &b], next).await;
+    turn(&b).await;
+    b.posta.tick().await.unwrap();
+    let before = a.mock.attempts();
+    assert!(b.mock.attempts() > 0);
+    net.time(&[&a, &b], next + Duration::minutes(4)).await;
+    turn(&a).await;
+    a.posta.tick().await.unwrap();
+    assert_eq!(a.mock.attempts(), before);
+    for e in [&a, &b, &a] {
+        sync(e).await;
+    }
+    for e in [&a, &b] {
+        assert_eq!(on(e).await, [first, next, next + Duration::days(1)]);
+    }
+}
+
+/// A platform where posts get likes and comments, shared by the computers.
+#[derive(Default)]
+struct Crowd {
+    likes: u64,
+    comments: Vec<String>,
+    reposts: usize,
+    replies: Vec<String>,
+}
+
+struct Social(std::sync::Arc<std::sync::Mutex<Crowd>>);
+
+#[async_trait::async_trait]
+impl Provider for Social {
+    fn info(&self) -> ProviderInfo {
+        ProviderInfo {
+            id: "social".into(),
+            name: "Social".into(),
+            auth_kind: AuthKind::Fields,
+            max_length: 500,
+            ..Default::default()
+        }
+    }
+    async fn connect(&self, f: &Fields) -> Result<providers::Connected, ProviderError> {
+        let id = f.get("id").and_then(Value::as_str).unwrap_or("s1");
+        Ok(providers::Connected {
+            account: providers::AccountDetails {
+                external_id: id.into(),
+                name: "Crowd".into(),
+                username: Some("crowd".into()),
+                avatar_url: None,
+            },
+            secrets: [("token".to_string(), json!("t"))].into_iter().collect(),
+        })
+    }
+    async fn publish_with(
+        &self,
+        _: &providers::ProviderContext,
+        _: &providers::Secrets,
+        _: &providers::OutgoingPost,
+    ) -> Result<providers::PublishResult, ProviderError> {
+        Ok(providers::PublishResult::Done(providers::Release {
+            id: "r1".into(),
+            url: "https://social.example/r1".into(),
+            meta: Value::Null,
+        }))
+    }
+    fn analytics(&self) -> Option<AnalyticsSupport> {
+        Some(AnalyticsSupport {
+            posts: true,
+            ..Default::default()
+        })
+    }
+    async fn post_analytics(
+        &self,
+        _: &providers::ProviderContext,
+        _: &providers::Secrets,
+        _: &providers::Release,
+    ) -> Result<Vec<AnalyticsMetric>, AnalyticsError> {
+        let likes = self.0.lock().unwrap().likes;
+        Ok(vec![AnalyticsMetric {
+            label: "Likes".into(),
+            data: vec![AnalyticsPoint {
+                date: "2026-06-01".into(),
+                value: likes as f64,
+            }],
+            aggregation: Default::default(),
+            percent: false,
+            breakdowns: vec![],
+            total: Some(likes as f64),
+            previous: None,
+        }])
+    }
+    fn plugs(&self) -> PlugCaps {
+        PlugCaps {
+            like_repost: true,
+            others_repost: true,
+            ..Default::default()
+        }
+    }
+    async fn repost(
+        &self,
+        _: &providers::ProviderContext,
+        _: &providers::Secrets,
+        _: &providers::Release,
+    ) -> Result<(), ProviderError> {
+        self.0.lock().unwrap().reposts += 1;
+        Ok(())
+    }
+    fn comment_replies(&self) -> Option<CommentReplyCaps> {
+        Some(CommentReplyCaps {
+            permission: "comments".into(),
+            option: "comments".into(),
+        })
+    }
+    async fn recent_comments(
+        &self,
+        _: &providers::ProviderContext,
+        _: &providers::Secrets,
+        _: &CommentWindow,
+    ) -> Result<Vec<RemoteMedia>, CommentError> {
+        let comments = self.0.lock().unwrap().comments.clone();
+        let at = Some(t0() + Duration::hours(7));
+        Ok(vec![RemoteMedia {
+            id: "m1".into(),
+            url: "https://social.example/m1".into(),
+            created_at: Some(t0()),
+            comments: comments
+                .into_iter()
+                .map(|id| RemoteComment {
+                    id,
+                    text: "price?".into(),
+                    author: Some("ann".into()),
+                    author_id: Some("7".into()),
+                    created_at: at,
+                    parent_id: None,
+                    own: false,
+                })
+                .collect(),
+        }])
+    }
+    async fn reply_to_comment(
+        &self,
+        _: &providers::ProviderContext,
+        _: &providers::Secrets,
+        id: &str,
+        _: &str,
+    ) -> Result<String, CommentError> {
+        self.0.lock().unwrap().replies.push(id.into());
+        Ok(format!("re-{id}"))
+    }
+}
+
+type Shared = std::sync::Arc<std::sync::Mutex<Crowd>>;
+
+fn social_env(crowd: &Shared) -> Env {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = MockClock::new(t0());
+    let mock = std::sync::Arc::new(providers::mock::MockProvider::new());
+    let mut registry = ProviderRegistry::new();
+    registry.register(mock.clone());
+    registry.register(std::sync::Arc::new(Social(crowd.clone())));
+    let options = PostaOptions {
+        clock: std::sync::Arc::new(clock.clone()),
+        secrets: Box::new(FileSecretStore::new(dir.path().join("secrets.json"))),
+        registry,
+        config: SchedulerConfig::default(),
+    };
+    let posta = Posta::open_with(dir.path(), options).unwrap();
+    Env {
+        posta,
+        mock,
+        clock,
+        dir,
+    }
+}
+
+/// Work with a published post, a like rule and a comment rule; Home joined.
+async fn busy(net: &Net, crowd: &Shared) -> (Env, Env, Channel) {
+    let a = social_env(crowd);
+    let ch = a.posta.add_channel("social", Fields::new()).await.unwrap();
+    let rule = PlugRuleInput {
+        channel_id: ch.id.clone(),
+        plug: PlugKind::Repost,
+        likes: 10,
+        text: None,
+        enabled: None,
+    };
+    a.posta.save_plug_rule(rule).await.unwrap();
+    let rule = ReplyRuleInput {
+        id: None,
+        channel_id: ch.id.clone(),
+        keywords: vec!["price".into()],
+        reply: "It is 5.".into(),
+        enabled: None,
+    };
+    a.posta.save_reply_rule(rule).await.unwrap();
+    let new = NewPost {
+        channel_ids: vec![ch.id.clone()],
+        content: "look".into(),
+        mode: PostMode::Now,
+        ..Default::default()
+    };
+    a.posta.create_post(new).await.unwrap();
+    a.posta.tick().await.unwrap();
+    net.turn_on(&a, "Work").await;
+    sync(&a).await;
+    turn(&a).await;
+    let b = net.join_as(social_env(crowd), "Home").await;
+    (a, b, ch)
+}
+
+async fn automatic(e: &Env) {
+    e.posta.poll_feeds().await.unwrap();
+    e.posta.run_plugs_once().await.unwrap();
+    e.posta.run_replies_once().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_new_sender_does_not_repeat_what_the_old_one_did() {
+    need_node!();
+    let net = Net::new().await;
+    let crowd = Shared::default();
+    let (a, b, ch) = busy(&net, &crowd).await;
+    let server = site(&["old"]).await;
+    add_feed(&a.posta, &server, &ch.id).await;
+    // Work and Home have both answered before, so both know the channel.
+    let at = |m: i64| t0() + Duration::hours(7) + Duration::minutes(m);
+    net.time(&[&a, &b], at(0)).await;
+    turn(&a).await;
+    automatic(&a).await;
+    sync(&a).await;
+    sync(&b).await;
+    turn(&b).await;
+
+    serve(&server, &["new", "old"]).await;
+    crowd.lock().unwrap().likes = 50;
+    crowd.lock().unwrap().comments = vec!["c1".into()];
+    net.time(&[&a, &b], at(6 * 60)).await;
+    turn(&a).await;
+    // Home isn't the sender: it does none of it.
+    automatic(&b).await;
+    assert_eq!(crowd.lock().unwrap().replies.len(), 0);
+    automatic(&a).await;
+    let done = || {
+        let c = crowd.lock().unwrap();
+        (c.reposts, c.replies.clone())
+    };
+    assert_eq!(done(), (1, vec!["c1".to_string()]));
+    assert_eq!(titled(&a, "new").await, 1);
+
+    // Work is switched off before it says so. Home takes over.
+    for m in [4, 16, 60] {
+        net.time(&[&b], at(6 * 60 + m)).await;
+        turn(&b).await;
+        automatic(&b).await;
+    }
+    assert_eq!(done(), (1, vec!["c1".to_string()]));
+    assert_eq!(titled(&b, "new").await, 0);
+    // A comment made since is answered, by Home.
+    crowd.lock().unwrap().comments.push("c2".into());
+    net.time(&[&a, &b], at(6 * 60 + 80)).await;
+    turn(&b).await;
+    automatic(&b).await;
+    assert_eq!(done().1, ["c1", "c2"]);
+
+    // Work is back: everything it did shows at home, once.
+    for e in [&a, &b, &a] {
+        sync(e).await;
+        automatic(e).await;
+    }
+    assert_eq!(done(), (1, vec!["c1".into(), "c2".into()]));
+    for e in [&a, &b] {
+        assert_eq!(titled(e, "new").await, 1);
+        let q = ReplyQuery {
+            channel_id: Some(ch.id.clone()),
+            ..Default::default()
+        };
+        let acts = e.posta.reply_activity(&q).unwrap();
+        assert!(acts.iter().all(|r| r.state == ReplyState::Done), "{acts:?}");
+        assert_eq!(acts.len(), 2);
+    }
+
+    // Work is there, but Home does it.
+    let last = at(6 * 60 + 100);
+    crowd.lock().unwrap().comments.push("c3".into());
+    net.time(&[&a, &b], last).await;
+    turn(&b).await;
+    turn(&a).await;
+    automatic(&a).await;
+    assert_eq!(done().1, ["c1", "c2"]);
+    automatic(&b).await;
+    assert_eq!(done().1, ["c1", "c2", "c3"]);
+    // Work takes over: what is there by then counts as seen.
+    crowd.lock().unwrap().comments.push("c4".into());
+    for m in [4, 20] {
+        net.time(&[&a], last + Duration::minutes(m)).await;
+        turn(&a).await;
+        automatic(&a).await;
+    }
+    assert_eq!(done().1, ["c1", "c2", "c3"]);
+    // Work's clock stands still while it sleeps: awake, it takes itself for
+    // the sender, but Home has answered.
+    crowd.lock().unwrap().comments.push("c5".into());
+    for m in [40, 60] {
+        net.time(&[&b], last + Duration::minutes(m)).await;
+        turn(&b).await;
+        automatic(&b).await;
+        crowd.lock().unwrap().comments.push(format!("late{m}"));
+    }
+    net.time(&[&b], last + Duration::minutes(80)).await;
+    turn(&b).await;
+    automatic(&b).await;
+    let answered = done().1;
+    assert!(answered.contains(&"late40".to_string()), "{answered:?}");
+    a.clock.set(last + Duration::minutes(20));
+    look_at_comments_now(&a);
+    automatic(&a).await;
+    assert_eq!(done().1, answered);
+}
+
+/// The next look at the comments is due.
+fn look_at_comments_now(e: &Env) {
+    posta_core::db::open(&e.dir.path().join("posta.db"))
+        .unwrap()
+        .execute("UPDATE reply_channels SET next_check_at = NULL", [])
+        .unwrap();
+}
+
+#[tokio::test]
+async fn another_accounts_repost_is_made_once() {
+    need_node!();
+    let net = Net::new().await;
+    let crowd = Shared::default();
+    let (a, b, ch) = busy(&net, &crowd).await;
+    let mut second = Fields::new();
+    second.insert("id".into(), json!("s2"));
+    let other = a.posta.add_channel("social", second).await.unwrap();
+    let plugs =
+        json!({ "plugs": [{ "plug": "repost", "channelIds": [other.id], "delayMinutes": 60 }] });
+    let settings = ChannelOverride {
+        content: None,
+        settings: Some(plugs),
+    };
+    let new = NewPost {
+        channel_ids: vec![ch.id.clone()],
+        content: "look again".into(),
+        per_channel: [(ch.id.clone(), settings)].into(),
+        mode: PostMode::Now,
+        ..Default::default()
+    };
+    a.posta.create_post(new).await.unwrap();
+    a.posta.tick().await.unwrap();
+    a.posta.run_plugs_once().await.unwrap();
+    sync(&a).await;
+    // A sign-in made after sync was turned on comes over with Task 10.
+    let secrets = |e: &Env| FileSecretStore::new(e.dir.path().join("secrets.json"));
+    let s = secrets(&a).get(&other.id).unwrap().unwrap();
+    b.posta.sync_now().await.unwrap();
+    secrets(&b).set(&other.id, &s).unwrap();
+    // Work reposts it and is switched off before it says so.
+    net.time(&[&a, &b], t0() + Duration::minutes(61)).await;
+    turn(&a).await;
+    a.posta.run_plugs_once().await.unwrap();
+    assert_eq!(crowd.lock().unwrap().reposts, 1);
+    net.time(&[&a, &b], t0() + Duration::minutes(65)).await;
+    turn(&b).await;
+    for _ in 0..2 {
+        b.posta.run_plugs_once().await.unwrap();
+    }
+    assert_eq!(crowd.lock().unwrap().reposts, 1);
+}
+
+#[tokio::test]
+async fn nothing_automatic_happens_offline() {
+    need_node!();
+    let net = Net::new().await;
+    let crowd = Shared::default();
+    let (a, _b, ch) = busy(&net, &crowd).await;
+    let server = site(&["old"]).await;
+    add_feed(&a.posta, &server, &ch.id).await;
+    net.time(&[&a], t0() + Duration::hours(7)).await;
+    automatic(&a).await;
+    serve(&server, &["new", "old"]).await;
+    crowd.lock().unwrap().likes = 50;
+    crowd.lock().unwrap().comments = vec!["c1".into()];
+    net.time(&[&a], t0() + Duration::hours(14)).await;
+    a.posta
+        .relay_attach("http://127.0.0.1:9", &b64(&[3u8; 32]), &b64(&[4u8; 32]))
+        .await
+        .unwrap();
+    automatic(&a).await;
+    assert_eq!(crowd.lock().unwrap().reposts, 0);
+    assert!(crowd.lock().unwrap().replies.is_empty());
+    assert_eq!(titled(&a, "new").await, 0);
+    // Online again: all of it, nothing forgotten.
+    net.reach(&a).await;
+    automatic(&a).await;
+    assert_eq!(crowd.lock().unwrap().reposts, 1);
+    assert_eq!(crowd.lock().unwrap().replies, ["c1"]);
+    assert_eq!(titled(&a, "new").await, 1);
+}
+
+#[tokio::test]
+async fn a_channel_to_reconnect_is_told_on_one_computer() {
+    need_node!();
+    let net = Net::new().await;
+    let (a, b, p) = two(&net).await;
+    turn(&b).await;
+    // The first call remembers how things are.
+    for e in [&a, &b] {
+        assert!(e.posta.collect_notice_events().await.unwrap().is_empty());
+        // The platform says so to both, when each sends something.
+        e.mock
+            .fail_next(providers::ProviderError::Disconnected("no".into()));
+        let now = NewPost {
+            channel_ids: vec![p.channel_id.clone()],
+            content: "now".into(),
+            mode: PostMode::Now,
+            ..Default::default()
+        };
+        e.posta.create_post(now).await.unwrap();
+        e.posta.tick().await.unwrap();
+    }
+    let told = async |e: &Env| {
+        let all = e.posta.collect_notice_events().await.unwrap();
+        let of = |k| all.iter().filter(|n| n.kind == k).count();
+        (of(NoticeKind::Reconnect), of(NoticeKind::Failed))
+    };
+    // What a computer did itself, it tells itself. The rest waits until it
+    // is known who tells it.
+    net.time(&[&a, &b], t0() + Duration::minutes(2)).await;
+    assert_eq!(told(&a).await, (0, 1));
+    turn(&a).await;
+    turn(&b).await;
+    assert_eq!((told(&a).await, told(&b).await), ((1, 0), (0, 1)));
+    // Home becomes the sender: that news is old.
+    net.time(&[&b], t0() + Duration::minutes(6)).await;
+    assert_eq!(told(&b).await, (0, 0), "not known who tells");
+    turn(&b).await;
+    assert_eq!(told(&b).await, (0, 0));
+}
+
+#[tokio::test]
+async fn a_late_post_is_told_on_one_computer() {
+    need_node!();
+    let net = Net::new().await;
+    let (a, b, _p) = two(&net).await;
+    for e in [&a, &b] {
+        assert!(e.posta.collect_notice_events().await.unwrap().is_empty());
+    }
+    // Both were off when it was due.
+    net.time(&[&a, &b], due() + Duration::hours(1)).await;
+    let told = async |e: &Env| {
+        let all = e.posta.collect_notice_events().await.unwrap();
+        let of = |n: &&NoticeEvent| n.kind == NoticeKind::Attention;
+        all.iter().filter(of).count()
+    };
+    assert_eq!((told(&a).await, told(&b).await), (0, 0), "not yet");
+    turn(&a).await;
+    turn(&b).await;
+    assert_eq!((told(&a).await, told(&b).await), (1, 0));
+}
+
+#[tokio::test]
+async fn an_action_the_relay_didnt_answer_about_waits() {
+    need_node!();
+    let net = Net::new().await;
+    let crowd = Shared::default();
+    let (a, _b, ch) = busy(&net, &crowd).await;
+    let server = site(&["old"]).await;
+    add_feed(&a.posta, &server, &ch.id).await;
+    let at = t0() + Duration::hours(7);
+    net.time(&[&a], at).await;
+    turn(&a).await;
+    automatic(&a).await;
+    serve(&server, &["new", "old"]).await;
+    crowd.lock().unwrap().likes = 50;
+    crowd.lock().unwrap().comments = vec!["c1".into()];
+    net.time(&[&a], at + Duration::hours(7)).await;
+    turn(&a).await;
+    // It is the sender, and every request for a claim fails on the way.
+    let lost = json!({ "path": "/v1/claims/auto", "device": device(&a).await, "lost": true });
+    control(&net.w, "/__stall", lost).await;
+    automatic(&a).await;
+    {
+        let c = crowd.lock().unwrap();
+        assert_eq!((c.reposts, c.replies.len()), (0, 0));
+    }
+    assert_eq!(titled(&a, "new").await, 0);
+    wake(&net).await;
+    net.time(&[&a], at + Duration::hours(7) + Duration::minutes(1))
+        .await;
+    automatic(&a).await;
+    {
+        let c = crowd.lock().unwrap();
+        assert_eq!((c.reposts, c.replies.len()), (1, 1));
+    }
+    assert_eq!(titled(&a, "new").await, 1);
 }
