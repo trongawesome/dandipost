@@ -266,7 +266,7 @@
    * below the panes, so the page paints nothing.
    */
   :root[data-glass] {
-    --glass-wash: color-mix(in srgb, var(--color-window) 75%, transparent);
+    --glass-wash: color-mix(in srgb, var(--color-window) 35%, transparent);
     background: none;
   }
   :root[data-glass] body {
@@ -417,6 +417,25 @@
 }
 :root[data-glass-panes] [data-glass-button="accent"][data-glass-pane]:hover {
   background: rgb(255 255 255 / 0.14);
+}
+
+:root[data-glass-panes] [data-glass-button="accent"][data-glass-pane] {
+  box-shadow: none;
+}
+/* The sheet's white, on a layer of its own so that it can open at a glass button without cutting the button too. */
+:root[data-glass-panes] [data-glass-sheet] {
+  position: relative;
+  isolation: isolate;
+  background: none;
+}
+:root[data-glass-panes] [data-glass-sheet]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--color-surface);
+  clip-path: var(--glass-openings, none);
 }
 
 /* ---------------------------------------------------------------- window colour dial */

@@ -277,7 +277,7 @@ export function Calendar({ channelFilter, onCompose }: { channelFilter: string |
               { value: "list", label: t("calendar.viewList") },
             ]}
           />
-          <Button variant="primary" onClick={() => onCompose({})} className="shrink-0" aria-label={t("calendar.newPost")}>
+          <Button variant="primary" data-glass-button="accent" onClick={() => onCompose({})} className="shrink-0" aria-label={t("calendar.newPost")}>
             <Add01Icon size={20} aria-hidden />
             <span className="hidden @2xl:inline">{t("calendar.newPost")}</span>
           </Button>

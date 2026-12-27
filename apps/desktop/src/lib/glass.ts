@@ -6,7 +6,7 @@
 // the wash and the buttons look as they do elsewhere (index.css).
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { hasPane, paneOf, parseColor, type Button, type Layout, type Pane } from "./glassLayout";
+import { hasPane, openingsPath, paneOf, parseColor, type Button, type Layout, type Pane } from "./glassLayout";
 import { onTextSizeChange, textSizePref } from "./textSize";
 
 /** Starts it in the Mac app, for as long as the page is there. Elsewhere it does nothing. */
@@ -29,6 +29,8 @@ export function startGlass() {
     const page = { width: innerWidth, height: innerHeight, inFront: document.hasFocus() };
     const zoom = textSizePref();
     const panes: Pane[] = [];
+    const sheet = document.querySelector<HTMLElement>("[data-glass-sheet]");
+    const onSheet: Button[] = [];
     for (const el of document.querySelectorAll<HTMLElement>("[data-glass-button]")) {
       const button: Button = {
         box: el.getBoundingClientRect(),
@@ -39,7 +41,15 @@ export function startGlass() {
       const has = hasPane(button, page);
       // What takes the button's own fill away, in index.css.
       if (has !== el.hasAttribute("data-glass-pane")) el.toggleAttribute("data-glass-pane", has);
-      if (has) panes.push(paneOf(button, zoom, button.accent ? colorOf("var(--color-accent)") : null));
+      if (!has) continue;
+      panes.push(paneOf(button, zoom, button.accent ? colorOf("var(--color-accent)") : null));
+      if (sheet?.contains(el)) onSheet.push(button);
+    }
+    // The solid sheet opens where a button on it stands on glass (index.css).
+    const openings = sheet && onSheet.length ? openingsPath(sheet.getBoundingClientRect(), onSheet) : "";
+    if (sheet && sheet.style.getPropertyValue("--glass-openings") !== openings) {
+      if (openings) sheet.style.setProperty("--glass-openings", openings);
+      else sheet.style.removeProperty("--glass-openings");
     }
     return { ground: colorOf("var(--glass-wash)"), panes };
   }

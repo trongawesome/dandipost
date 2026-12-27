@@ -39,6 +39,23 @@ export function hasPane({ box, accent, filled }: Button, page: Page): boolean {
   return onScreen && !filled && (page.inFront || !accent);
 }
 
+/**
+ * The sheet's outline with an opening at each button that stands on glass,
+ * as a CSS `path()` in the sheet's own pixels. The panes are below the page,
+ * so the solid sheet would cover one.
+ */
+export function openingsPath(sheet: Button["box"], buttons: Pick<Button, "box" | "radius">[]): string {
+  const n = (v: number) => Math.round(v * 100) / 100;
+  const holes = buttons.map(({ box, radius }) => {
+    const r = Math.min(radius, box.width / 2, box.height / 2);
+    const arc = (dx: number, dy: number) => `a${n(r)} ${n(r)} 0 0 1 ${n(dx)} ${n(dy)}`;
+    const w = n(box.width - 2 * r);
+    const h = n(box.height - 2 * r);
+    return `M${n(box.x - sheet.x + r)} ${n(box.y - sheet.y)}h${w}${arc(r, r)}v${h}${arc(-r, r)}h${-w}${arc(-r, -r)}v${-h}${arc(r, -r)}Z`;
+  });
+  return `path(evenodd, "M0 0H${n(sheet.width)}V${n(sheet.height)}H0Z${holes.join("")}")`;
+}
+
 /** The pane behind a button. `zoom` is the text size: the page's pixels are that many of the window's points. */
 export function paneOf({ box, radius, accent }: Button, zoom: number, tint: Rgba | null): Pane {
   return {
