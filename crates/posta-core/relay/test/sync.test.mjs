@@ -1,0 +1,307 @@
+// Sync at the relay (docs/CONTRACT.md, "Sync"): the change store and the
+// computers. The relay never sees what a record says; the blobs here are
+// plain words so the tests can be read.
+import assert from "node:assert/strict";
+import test, { beforeEach } from "node:test";
+
+import { PostaRelay, hooks } from "../worker.js";
+import { FakeStorage, randomKey, replyOk, signedHeaders } from "./fakes.mjs";
+
+const T0 = Date.parse("2026-03-01T12:00:00Z");
+const DAY = 24 * 3600_000;
+const S = "0123456789ab";
+let now = T0;
+let nonceN = 0;
+
+beforeEach(() => {
+  now = T0;
+  hooks.now = () => now;
+  hooks.sleep = async () => {};
+});
+
+function setup() {
+  const storage = new FakeStorage();
+  const env = { POSTA_RELAY_AUTH_KEY: randomKey(), POSTA_RELAY_DATA_KEY: randomKey() };
+  const relay = new PostaRelay({ storage }, env);
+  const call = async (path, payload, opts = {}) => {
+    const body = JSON.stringify(payload ?? {});
+    const nonce = `nonce-${String(++nonceN).padStart(12, "0")}`;
+    const headers = await signedHeaders(opts.key ?? env.POSTA_RELAY_AUTH_KEY, "POST", path, body, Math.floor(now / 1000), nonce);
+    const resp = await relay.fetch(new Request(`https://relay.test${path}`, { method: "POST", headers, body }));
+    const text = await resp.text();
+    if (resp.status === 200) assert.ok(await replyOk(env.POSTA_RELAY_AUTH_KEY, nonce, text, resp.headers.get("x-posta-reply")));
+    return opts.raw ? resp : JSON.parse(text);
+  };
+  /** A computer: its calls, for sync id `sid`. */
+  const computer = async (deviceId, sid = S) => {
+    const c = {
+      deviceId,
+      register: (name = `name of ${deviceId}`) => call("/v1/devices/register", { syncId: sid, deviceId, name }),
+      push: (records) => call("/v1/sync/push", { syncId: sid, deviceId, records }),
+      pull: (after = 0, more = {}) => call("/v1/sync/pull", { syncId: sid, deviceId, after, ...more }),
+    };
+    await c.register();
+    return c;
+  };
+  return { storage, env, relay, call, computer };
+}
+
+/** A stamp as the core writes it. */
+const stamp = (ms, device = "a", n = 0) => `${String(ms).padStart(13, "0")}-${String(n).padStart(6, "0")}-${device}`;
+const rec = (id, ms = T0, more = {}) => ({ kind: "tag", id, stamp: stamp(ms), deleted: false, blob: `blob ${id} ${ms}`, ...more });
+const ids = (r) => r.records.map((x) => x.id);
+
+// ---------------------------------------------------------------- the store
+
+test("push then pull returns the records in seq order", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  const p = await a.push([rec("z"), rec("y"), rec("x")]);
+  assert.deepEqual(p.accepted.map((x) => [x.kind, x.id, x.seq]), [["tag", "z", 1], ["tag", "y", 2], ["tag", "x", 3]]);
+  assert.deepEqual(p.stale, []);
+  const got = await b.pull();
+  assert.deepEqual(got.records[0], { kind: "tag", id: "z", stamp: stamp(T0), deleted: false, blob: `blob z ${T0}`, from: "a", seq: 1 });
+  assert.deepEqual([ids(got), got.next, got.more, got.resync], [["z", "y", "x"], 3, false, false]);
+  // Nothing new: the position stays.
+  const again = await b.pull(got.next);
+  assert.deepEqual([again.records, again.next], [[], 3]);
+});
+
+test("a changed record comes once, at its new place", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.push([rec("x"), rec("y")]);
+  await a.push([rec("x", T0 + 1)]);
+  const all = await b.pull();
+  assert.deepEqual(all.records.map((r) => [r.id, r.blob, r.seq]), [["y", `blob y ${T0}`, 2], ["x", `blob x ${T0 + 1}`, 3]]);
+  assert.deepEqual(ids(await b.pull(2)), ["x"]);
+});
+
+test("the same kind of id in two kinds is two records", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.push([rec("x"), rec("x", T0, { kind: "set" })]);
+  assert.equal((await b.pull()).records.length, 2);
+});
+
+test("an older stamp is refused as stale", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.push([rec("x", T0 + 5)]);
+  const p = await b.push([rec("x", T0), rec("new", T0)]);
+  assert.deepEqual(p.stale, [{ kind: "tag", id: "x", stamp: stamp(T0 + 5) }]);
+  assert.deepEqual(p.accepted.map((x) => x.id), ["new"]);
+  assert.equal((await b.pull()).records[0].blob, `blob x ${T0 + 5}`);
+});
+
+test("a push whose answer was lost is accepted again and changes nothing", async () => {
+  const { computer, storage } = setup();
+  const a = await computer("a");
+  const kept = () => [...storage.map].filter(([k]) => !k.startsWith("nonce:"));
+  const first = await a.push([rec("x")]);
+  const before = kept();
+  assert.deepEqual(await a.push([rec("x")]), first);
+  assert.deepEqual(kept(), before);
+});
+
+test("a computer isn't sent its own changes, except for a full download", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.push([rec("mine")]);
+  await b.push([rec("theirs")]);
+  const got = await a.pull();
+  assert.deepEqual([ids(got), got.next], [["theirs"], 2]);
+  assert.deepEqual(ids(await a.pull(0, { full: true })), ["mine", "theirs"]);
+  // Only its own: the position still moves past them.
+  await a.push([rec("more")]);
+  assert.equal((await a.pull(2)).next, 3);
+});
+
+test("pull pages at 200", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  const all = Array.from({ length: 450 }, (_, i) => `r${String(i).padStart(3, "0")}`);
+  for (let i = 0; i < 450; i += 200) await a.push(all.slice(i, i + 200).map((x) => rec(x)));
+  const seen = [];
+  let after = 0;
+  const sizes = [];
+  for (let more = true; more; ) {
+    const got = await b.pull(after);
+    sizes.push(got.records.length);
+    seen.push(...ids(got));
+    ({ next: after, more } = got);
+  }
+  assert.deepEqual(sizes, [200, 200, 50]);
+  assert.deepEqual(seen, all);
+});
+
+test("a page of large records stops near 1 MB, with at least one record", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  for (let i = 0; i < 4; i++) await a.push([rec(`big${i}`, T0, { blob: "x".repeat(700_000) })]);
+  const first = await b.pull();
+  assert.ok(first.records.length >= 1 && first.records.length <= 2, `${first.records.length} records`);
+  assert.equal(first.more, true);
+  const seen = ids(first);
+  for (let got = first; got.more; ) {
+    got = await b.pull(got.next);
+    seen.push(...ids(got));
+  }
+  assert.deepEqual(seen, ["big0", "big1", "big2", "big3"]);
+});
+
+test("two pushes at once lose nothing", async () => {
+  const { computer } = setup();
+  const [a, b, c] = [await computer("a"), await computer("b"), await computer("c")];
+  const many = (who, n) => Array.from({ length: n }, (_, i) => rec(`${who}${i}`));
+  await Promise.all([a.push([...many("a", 90), rec("same", T0 + 1)]), b.push([...many("b", 90), rec("same", T0 + 2)]), a.push(many("d", 30))]);
+  const first = await c.pull();
+  const all = [...first.records, ...(await c.pull(first.next)).records];
+  assert.equal(all.length, 211);
+  assert.equal(new Set(all.map((r) => r.seq)).size, 211);
+  assert.equal(new Set(all.map((r) => r.id)).size, 211);
+  assert.equal(all.find((r) => r.id === "same").blob, `blob same ${T0 + 2}`);
+});
+
+test("two sync ids never see each other's records", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b", "ffffffffffff")];
+  await a.push([rec("x")]);
+  await b.push([rec("y")]);
+  assert.deepEqual(ids(await a.pull(0, { full: true })), ["x"]);
+  assert.deepEqual(ids(await b.pull(0, { full: true })), ["y"]);
+});
+
+test("what isn't a record, or is too much, is refused whole", async () => {
+  const { computer, call, storage } = setup();
+  const a = await computer("a");
+  const bad = [
+    [rec("ok"), rec("x", T0, { stamp: "yesterday" })],
+    [rec("ok"), rec("", T0)],
+    [rec("ok"), rec("x", T0, { kind: "Not a kind" })],
+    [rec("ok"), rec("x", T0, { blob: null })],
+    [rec("ok"), { ...rec("x"), id: "x".repeat(300) }],
+    Array.from({ length: 201 }, (_, i) => rec(`r${i}`)),
+    [rec("x", T0, { blob: "x".repeat(1_100_000) })],
+    "no list",
+  ];
+  for (const records of bad) assert.ok((await a.push(records)).refused, JSON.stringify(records).slice(0, 80));
+  for (const syncId of ["", "../plan", "0123456789AB", 7]) {
+    assert.ok((await call("/v1/devices/register", { syncId, deviceId: "a", name: "n" })).refused, String(syncId));
+  }
+  assert.equal([...storage.map.keys()].filter((k) => k.includes(":log:")).length, 0);
+});
+
+// ---------------------------------------------------------------- deletions
+
+test("a tombstone older than 90 days asks for a resync", async () => {
+  const { computer, call } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.push([rec("x"), rec("y")]);
+  await a.push([rec("x", T0 + 1, { deleted: true, blob: "" })]);
+  await a.push([rec("z")]);
+  now = T0 + 89 * DAY;
+  await call("/v1/run");
+  assert.deepEqual((await b.pull(2)).records.map((r) => [r.id, r.deleted]), [["x", true], ["z", false]]);
+  now = T0 + 91 * DAY;
+  await call("/v1/run");
+  // Last here before the deletion: it can't be told any more.
+  const got = await b.pull(2);
+  assert.deepEqual([got.resync, got.records], [true, []]);
+  // The full download has what is left, page after page without asking again.
+  const full = await b.pull(0, { full: true });
+  assert.deepEqual([full.resync, ids(full)], [false, ["y", "z"]]);
+  assert.equal((await b.pull(2, { full: true })).resync, false);
+  // Here since the deletion: nothing missed.
+  assert.equal((await b.pull(3)).resync, false);
+});
+
+test("a deleted record that came back is not dropped with its tombstone", async () => {
+  const { computer, call } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.push([rec("x")]);
+  await a.push([rec("x", T0 + 1, { deleted: true, blob: "" })]);
+  await a.push([rec("x", T0 + 2)]);
+  now = T0 + 200 * DAY;
+  await call("/v1/run");
+  assert.deepEqual(ids(await b.pull()), ["x"]);
+});
+
+test("many old tombstones go in one day's cleaning", async () => {
+  const { computer, call, storage } = setup();
+  const a = await computer("a");
+  for (let i = 0; i < 2; i++) await a.push(Array.from({ length: 150 }, (_, n) => rec(`r${i}-${n}`, T0, { deleted: true, blob: "" })));
+  now = T0 + 91 * DAY;
+  await call("/v1/run");
+  assert.deepEqual([...storage.map.keys()].filter((k) => /:(log|rec|dead):/.test(k)), []);
+});
+
+test("workspaces that start at the same moment are all cleaned", async () => {
+  const { computer, call, storage } = setup();
+  const sids = ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"];
+  const all = await Promise.all(sids.map((sid) => computer("a", sid)));
+  for (const c of all) await c.push([rec("x", T0, { deleted: true, blob: "" })]);
+  now = T0 + 91 * DAY;
+  await call("/v1/run");
+  assert.deepEqual([...storage.map.keys()].filter((k) => /:(log|rec|dead):/.test(k)), []);
+});
+
+test("cleaning that fails never stops the relay's runs", async () => {
+  const { computer, call, storage } = setup();
+  await computer("a");
+  await storage.put("syncs", [S, "eeeeeeeeeeee"]);
+  await storage.put("sync:eeeeeeeeeeee:dead:0000000000001:0000000000000001", { rec: "x" });
+  await call("/v1/run");
+  assert.equal((await call("/v1/ping")).lastRun, new Date(T0).toISOString());
+});
+
+// ---------------------------------------------------------------- computers
+
+test("register lists devices with lastSeen", async () => {
+  const { computer } = setup();
+  const a = await computer("a");
+  now = T0 + 60_000;
+  const b = await computer("b");
+  now = T0 + 120_000;
+  await a.pull();
+  const { devices } = await b.register("Home iMac");
+  assert.deepEqual(devices, [
+    { deviceId: "a", name: "name of a", lastSeen: new Date(T0 + 120_000).toISOString() },
+    { deviceId: "b", name: "Home iMac", lastSeen: new Date(T0 + 120_000).toISOString() },
+  ]);
+});
+
+test("a forgotten computer is told so and can't push or pull", async () => {
+  const { computer, call } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.push([rec("x")]);
+  const { devices } = await call("/v1/devices/forget", { syncId: S, deviceId: "b" });
+  assert.deepEqual(devices.map((d) => d.deviceId), ["a"]);
+  assert.equal((await b.pull()).refused, "unknown_device");
+  assert.equal((await b.push([rec("y")])).refused, "unknown_device");
+  // Forgetting twice is no error.
+  assert.equal((await call("/v1/devices/forget", { syncId: S, deviceId: "b" })).devices.length, 1);
+});
+
+test("a relay set up again is another store", async () => {
+  const one = setup();
+  const a = await one.computer("a");
+  const { store } = await a.pull();
+  assert.equal((await a.register()).store, store);
+  const two = setup();
+  const later = await two.call("/v1/sync/pull", { syncId: S, deviceId: "a", after: 40 });
+  assert.equal(later.refused, "unknown_device");
+  assert.equal(later.store, null);
+  assert.notEqual((await (await two.computer("a")).pull()).store, store);
+});
+
+test("an unsigned request is refused 401", async () => {
+  const { call, computer, storage } = setup();
+  await computer("a");
+  const rows = storage.map.size;
+  for (const path of ["/v1/devices/register", "/v1/devices/forget", "/v1/sync/push", "/v1/sync/pull"]) {
+    const r = await call(path, { syncId: S, deviceId: "a", name: "n", records: [rec("x")], after: 0 }, { key: randomKey(), raw: true });
+    assert.equal(r.status, 401, path);
+  }
+  assert.equal(storage.map.size, rows);
+});

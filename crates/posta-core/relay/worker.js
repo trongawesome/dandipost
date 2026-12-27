@@ -8,7 +8,7 @@
 //
 // Licence: AGPL-3.0-only, as the rest of Posta.
 
-export const VERSION = 8;
+export const VERSION = 9;
 
 /** Subrequests one run may send (the free plan allows 50 per invocation). */
 export const RUN_BUDGET = 40;
@@ -47,6 +47,17 @@ const MEDIA_PREFIX = "posta/relay/";
  * apart (seconds). */
 const MAX_POLL_RUNS = 30;
 const MIN_RUN_WAIT_SECONDS = 60;
+
+/** Sync (version 9): records in one push or one page of a pull, and the
+ * characters of sealed records in either (a page has at least one record). */
+export const SYNC_BATCH = 200;
+export const SYNC_BATCH_CHARS = 1_000_000;
+/** Deletions and unread results are kept this long (ms). A computer away
+ * longer downloads everything again. */
+export const SYNC_KEEP_MS = 90 * 24 * 3600_000;
+/** Records written in one storage call (at most 128 keys; a record takes up
+ * to three). */
+const SYNC_CHUNK = 40;
 
 /** Replaced by tests (time, network, waits). */
 export const hooks = {
@@ -988,10 +999,187 @@ export class PostaRelay {
       case "/v1/replies/take":
         out = await this.takeWatch(payload);
         break;
-      default:
-        return new Response("Not found", { status: 404 });
+      default: {
+        const handler = SYNC_PATHS[url.pathname];
+        if (!handler) return new Response("Not found", { status: 404 });
+        out = await this.sync(handler, payload);
+      }
     }
     return this.reply(nonce, out, 200);
+  }
+
+  // ---------------------------------------------------------------- sync
+  //
+  // One workspace on several computers (docs/CONTRACT.md, "Sync"). The relay
+  // keeps the latest version of each record, sealed with a key it never has.
+  // Every key is under the workspace's sync id:
+  //
+  //   sync:<sid>:meta           {store, seq, floor}
+  //   sync:<sid>:dev:<device>   {name, lastSeen}
+  //   sync:<sid>:rec:<kind>:<id>  {stamp, seq, deadAt}
+  //   sync:<sid>:log:<seq>      {kind, id, stamp, deleted, blob, from}
+  //   sync:<sid>:dead:<time>:<seq>  {rec}, a deletion, by when it came
+  //
+  // `store` names this store: another one means the relay was set up again
+  // and has to be filled again. `floor` is the last change that was dropped
+  // (an old deletion): a computer that stopped before it missed something.
+
+  /** One request at a time for each sync id: what a handler has read stays
+   * true until it writes, whatever it waits for in between. */
+          syncChains = new Map                      ();
+
+          async sync(handler        , p     )               {
+    const sid = p && p.syncId;
+    if (typeof sid !== "string" || !SYNC_ID.test(sid)) return { refused: "bad sync id" };
+    if (typeof p.deviceId !== "string" || !DEVICE_ID.test(p.deviceId)) return { refused: "bad device id" };
+    return this.syncAlone(sid, () => (this       )[handler](`sync:${sid}:`, p));
+  }
+
+          async syncAlone(sid        , f                    )               {
+    const before = this.syncChains.get(sid) || Promise.resolve();
+    const mine = before.then(f, f);
+    this.syncChains.set(sid, mine);
+    try {
+      return await mine;
+    } finally {
+      if (this.syncChains.get(sid) === mine) this.syncChains.delete(sid);
+    }
+  }
+
+          async deviceList(at        )                 {
+    const prefix = `${at}dev:`;
+    const all = await this.storage.list({ prefix });
+    return [...all].map(([k, d]     ) => ({ deviceId: k.slice(prefix.length), name: d.name, lastSeen: iso(d.lastSeen) }));
+  }
+
+  /** The store and this computer in it, seen now; or the refusal. */
+          async syncDevice(at        , p     )               {
+    const meta = await this.storage.get(`${at}meta`);
+    const key = `${at}dev:${p.deviceId}`;
+    const dev = meta && (await this.storage.get(key));
+    if (!dev) return { refused: { refused: "unknown_device", store: meta ? meta.store : null } };
+    dev.lastSeen = hooks.now();
+    await this.storage.put(key, dev);
+    return { meta, dev };
+  }
+
+  async registerDevice(at        , p     )               {
+    if (typeof p.name !== "string" || !p.name || p.name.length > 1000) return { refused: "bad name" };
+    let meta = await this.storage.get(`${at}meta`);
+    if (!meta) {
+      meta = { store: randomId(), seq: 0, floor: 0 };
+      // The list of sync ids is shared between them.
+      await this.syncAlone("syncs", async () => {
+        const known = (await this.storage.get("syncs")) || [];
+        const sid = p.syncId;
+        await this.storage.put({ syncs: known.includes(sid) ? known : [...known, sid], [`${at}meta`]: meta });
+      });
+    }
+    await this.storage.put(`${at}dev:${p.deviceId}`, { name: p.name, lastSeen: hooks.now() });
+    return { store: meta.store, devices: await this.deviceList(at) };
+  }
+
+  async forgetDevice(at        , p     )               {
+    await this.storage.delete(`${at}dev:${p.deviceId}`);
+    return { devices: await this.deviceList(at) };
+  }
+
+  async syncPush(at        , p     )               {
+    const problem = checkRecords(p.records);
+    if (problem) return { refused: problem };
+    const { refused, meta } = await this.syncDevice(at, p);
+    if (refused) return refused;
+    const accepted        = [];
+    const stale        = [];
+    for (let i = 0; i < p.records.length; i += SYNC_CHUNK) {
+      const chunk = p.records.slice(i, i + SYNC_CHUNK);
+      const keys = chunk.map((r     ) => `${at}rec:${r.kind}:${r.id}`);
+      const have = await this.storage.get([...new Set(keys)]);
+      const put      = {};
+      const drop           = [];
+      for (const [n, r] of chunk.entries()) {
+        const old = have.get(keys[n]);
+        if (old && old.stamp === r.stamp) {
+          // Sent again because the answer was lost.
+          accepted.push({ kind: r.kind, id: r.id, seq: old.seq });
+          continue;
+        }
+        if (old && old.stamp > r.stamp) {
+          stale.push({ kind: r.kind, id: r.id, stamp: old.stamp });
+          continue;
+        }
+        if (old) {
+          for (const k of syncRows(at, old)) {
+            drop.push(k);
+            delete put[k];
+          }
+        }
+        const seq = ++meta.seq;
+        const row      = { stamp: r.stamp, seq, deadAt: r.deleted ? hooks.now() : null };
+        have.set(keys[n], row);
+        put[keys[n]] = row;
+        const [log, dead] = syncRows(at, row);
+        put[log] = { kind: r.kind, id: r.id, stamp: r.stamp, deleted: r.deleted, blob: r.blob, from: p.deviceId };
+        if (dead) put[dead] = { rec: keys[n] };
+        accepted.push({ kind: r.kind, id: r.id, seq });
+      }
+      if (!Object.keys(put).length) continue;
+      put[`${at}meta`] = meta;
+      // Both asked for before either is waited for: storage keeps them as
+      // one change.
+      await Promise.all([this.storage.put(put), drop.length ? this.storage.delete(drop) : null]);
+    }
+    return { store: meta.store, accepted, stale };
+  }
+
+  async syncPull(at        , p     )               {
+    if (!Number.isSafeInteger(p.after) || p.after < 0) return { refused: "bad position" };
+    const { refused, meta } = await this.syncDevice(at, p);
+    if (refused) return refused;
+    const answer = { store: meta.store, records: []         , next: p.after, more: false, resync: false };
+    // Something was dropped after this computer was last here (or its
+    // position is from another store): it can't be told what it missed.
+    if (!p.full && (p.after < meta.floor || p.after > meta.seq)) return { ...answer, resync: true };
+    const prefix = `${at}log:`;
+    let chars = 0;
+    for (;;) {
+      // A few at a time: records can be large.
+      const page = await this.storage.list({ prefix, startAfter: `${prefix}${seqKey(answer.next)}`, limit: 20 });
+      for (const [k, r] of page) {
+        const mine = r.from === p.deviceId && !p.full;
+        if (!mine) {
+          chars += r.blob.length;
+          const full = answer.records.length === SYNC_BATCH || (answer.records.length > 0 && chars > SYNC_BATCH_CHARS);
+          if (full) return { ...answer, more: true };
+          answer.records.push({ ...r, seq: Number(k.slice(prefix.length)) });
+        }
+        answer.next = Number(k.slice(prefix.length));
+      }
+      if (page.size < 20) return answer;
+    }
+  }
+
+  /** Once a day: deletions older than 90 days go. */
+          async cleanSync()                {
+    const before = String(hooks.now() - SYNC_KEEP_MS).padStart(13, "0");
+    for (const sid of (await this.storage.get("syncs")) || []) {
+      await this.syncAlone(sid, async () => {
+        const at = `sync:${sid}:`;
+        const prefix = `${at}dead:`;
+        for (;;) {
+          const old = await this.storage.list({ prefix, end: `${prefix}${before}`, limit: SYNC_CHUNK });
+          if (!old.size) return;
+          const meta = await this.storage.get(`${at}meta`);
+          const drop           = [];
+          for (const [k, d] of old) {
+            const seq = k.slice(k.lastIndexOf(":") + 1);
+            meta.floor = Math.max(meta.floor, Number(seq));
+            drop.push(k, d.rec, `${at}log:${seq}`);
+          }
+          await Promise.all([this.storage.put(`${at}meta`, meta), this.storage.delete(drop)]);
+        }
+      });
+    }
   }
 
   // ---------------------------------------------------------------- keys
@@ -1369,6 +1557,8 @@ export class PostaRelay {
     const meta = (await this.storage.get("meta")) || {};
     const day = iso(now).slice(0, 10);
     if (meta.day !== day) {
+      // Whatever goes wrong there waits for tomorrow; posts don't.
+      await this.cleanSync().catch(() => {});
       meta.day = day;
       meta.runs = 0;
       meta.subrequests = 0;
@@ -2617,6 +2807,45 @@ export class PostaRelay {
     await this.storage.put(key, cur);
     return null;
   }
+}
+
+const SYNC_PATHS      = {
+  "/v1/devices/register": "registerDevice",
+  "/v1/devices/forget": "forgetDevice",
+  "/v1/sync/push": "syncPush",
+  "/v1/sync/pull": "syncPull",
+};
+const SYNC_ID = /^[0-9a-f]{12}$/;
+const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** `<13 digits>-<6 digits>-<device>`: sorts as text the way it does in the
+ * core (crates/posta-core/src/sync/clock.rs). */
+const SYNC_STAMP = /^\d{13}-\d{6}-[A-Za-z0-9_-]{1,64}$/;
+
+/** A sequence number as a key: sorts as text. */
+function seqKey(seq        )         {
+  return String(seq).padStart(16, "0");
+}
+
+/** The keys of a stored version besides the record's own: its place in the
+ * order and, for a deletion, when it came. */
+function syncRows(at        , row     )           {
+  const log = `${at}log:${seqKey(row.seq)}`;
+  return row.deadAt === null ? [log] : [log, `${at}dead:${String(row.deadAt).padStart(13, "0")}:${seqKey(row.seq)}`];
+}
+
+/** Why records can't be pushed, or null. */
+function checkRecords(records     )                {
+  if (!Array.isArray(records)) return "no records";
+  if (records.length > SYNC_BATCH) return "too many records";
+  let chars = 0;
+  for (const r of records) {
+    if (!r || typeof r.kind !== "string" || !/^[a-z_]{1,40}$/.test(r.kind)) return "bad kind";
+    if (typeof r.id !== "string" || !r.id || r.id.length > 200) return "bad record id";
+    if (typeof r.stamp !== "string" || !SYNC_STAMP.test(r.stamp)) return "bad stamp";
+    if (typeof r.deleted !== "boolean" || typeof r.blob !== "string") return "bad record";
+    chars += r.blob.length;
+  }
+  return chars > SYNC_BATCH_CHARS ? "too large" : null;
 }
 
 function matches(answer     , m     )          {
