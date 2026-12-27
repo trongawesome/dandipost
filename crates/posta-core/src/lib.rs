@@ -191,6 +191,8 @@ pub(crate) struct Inner {
     /// Replaces the Apple Intelligence helper (tests; `ai_apple`).
     pub(crate) apple_bridge: Mutex<Option<Arc<dyn ai_apple::AppleBridge>>>,
     pub(crate) cli_env: Mutex<Option<Arc<ai_cli::CliEnv>>>,
+    /// Sync between computers (`sync`).
+    pub(crate) sync: sync::State,
 }
 
 /// Secret-store key of the media bucket settings.
@@ -294,6 +296,7 @@ impl Posta {
                 unsaved_results: Mutex::new(Vec::new()),
                 apple_bridge: Mutex::new(None),
                 cli_env: Mutex::new(None),
+                sync: sync::State::default(),
             }),
         };
         posta.load_licence();

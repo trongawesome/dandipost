@@ -65,6 +65,13 @@ impl SyncKey {
         [nonce.as_slice(), &sealed].concat()
     }
 
+    /// A name for `what` that only holders of the key can make or
+    /// recognise (HMAC-SHA256, 128 bits of it).
+    pub fn blind(&self, what: &str) -> String {
+        let mac = crate::media_host::hmac_sha256(&self.0, format!("posta-id\n{what}").as_bytes());
+        hex::encode(&mac[..16])
+    }
+
     pub fn open(&self, context: &str, sealed: &[u8]) -> Result<Vec<u8>> {
         let refused = || {
             Error::Invalid("this synced data can't be opened with this workspace's sync key".into())

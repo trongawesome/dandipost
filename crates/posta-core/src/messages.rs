@@ -876,6 +876,12 @@ messages! {
     RelayForgotten = "relay_forgotten" => "your relay held it and was forgotten before it reported back; if that relay is still running, it may have sent it or may still send it";
     RelayForgottenBack = "relay_forgotten_back" => "your relay was forgotten, so this post is sent from this computer; if that relay is still running somewhere, it may send it too";
     RelayForgottenReply = "relay_forgotten_reply" => "your relay was forgotten before it reported this reply";
+    // ------------------------------------------------------------ sync between computers (sync/)
+    SyncNeedsNewerPosta = "sync_needs_newer_posta" => "Update Posta on this computer to keep syncing.";
+    SyncRemoved = "sync_removed" => "This computer was removed from sync.";
+    SyncUnreadable = "sync_unreadable" => "Your relay sent a change that can't be opened with this workspace's sync key, so syncing stopped before it.";
+    SyncTooLarge { count: usize } = "sync_too_large" => "Changes too large to sync, kept only on this computer: {count}.";
+    SyncRefused { detail: Detail } = "sync_refused" => "your relay did not take the changes ({detail})";
     // ------------------------------------------------------------ browser sign-in (connect.rs)
     SignInCancelled = "sign_in_cancelled" => "the sign-in was cancelled";
     SignInTimedOut = "sign_in_timed_out" => "the sign-in timed out. Start again, or paste the address the browser ended on";

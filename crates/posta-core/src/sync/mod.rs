@@ -3,6 +3,7 @@
 
 mod clock;
 mod crypto;
+mod exchange;
 mod merge;
 mod records;
 pub(crate) mod schema;
@@ -10,6 +11,8 @@ pub(crate) mod schema;
 pub(crate) use clock::register_stamp;
 pub use clock::{Stamp, StampError};
 pub use crypto::{SYNC_KEY_NAME, SyncKey};
+pub(crate) use exchange::State;
+pub use exchange::{ConflictNote, Device, PullReport, SyncStatus};
 pub use merge::{
     Applied, Envelope, Outgoing, Previous, SYNC_FORMAT, apply, export, forget_old_versions,
     mark_pushed, outgoing, previous_versions, restore_previous, retry_waiting,

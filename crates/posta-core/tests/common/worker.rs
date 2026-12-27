@@ -85,6 +85,16 @@ pub async fn bucket_keys(w: &Worker) -> Vec<String> {
         .unwrap()
 }
 
+/// Everything the Worker has stored, as text.
+pub async fn stored(w: &Worker) -> String {
+    reqwest::get(format!("{}/__storage", w.url))
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap()
+}
+
 /// The bucket the Worker has bound, reached the way the desktop reaches R2
 /// (its S3 interface): both write the same objects.
 pub struct WorkerBucket {

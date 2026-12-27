@@ -635,7 +635,7 @@ impl Workspaces {
 /// Every keychain name workspace folder `dir` may have used: the ones
 /// recorded by [`IndexedSecretStore`], the fixed ones, its channels,
 /// webhooks and platform apps.
-async fn secret_names(posta: &Posta, dir: &Path) -> Result<BTreeSet<String>> {
+pub(crate) async fn secret_names(posta: &Posta, dir: &Path) -> Result<BTreeSet<String>> {
     let mut names: BTreeSet<String> = read_names(&dir.join(SECRET_NAMES_FILE));
     names.extend(FIXED_SECRET_NAMES.iter().map(|s| s.to_string()));
     for c in posta.channels().await? {

@@ -378,6 +378,11 @@
     "other": "платформа всё ещё обрабатывала его после {count} проверки статуса"
   },
   "coreMsg.stopped_while_sending": "Posta остановилась во время отправки",
+  "coreMsg.sync_needs_newer_posta": "Update Posta on this computer to keep syncing.",
+  "coreMsg.sync_refused": "your relay did not take the changes ({detail})",
+  "coreMsg.sync_removed": "This computer was removed from sync.",
+  "coreMsg.sync_too_large": "Changes too large to sync, kept only on this computer: {count}.",
+  "coreMsg.sync_unreadable": "Your relay sent a change that can't be opened with this workspace's sync key, so syncing stopped before it.",
   "coreMsg.thread_earlier_failed": "Не отправлено: не удалось отправить более ранний пост этой ветки",
   "coreMsg.thread_earlier_needs_review": "Не отправлено: более ранний пост этой ветки требует проверки",
   "coreMsg.threads_file_type": "Threads принимает фото JPEG и PNG и видео MP4 или MOV, но не {mime}",

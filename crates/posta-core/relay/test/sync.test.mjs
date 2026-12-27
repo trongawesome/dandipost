@@ -271,6 +271,12 @@ test("register lists devices with lastSeen", async () => {
   ]);
 });
 
+test("a pull names the computers", async () => {
+  const { computer } = setup();
+  const [a] = [await computer("a"), await computer("b")];
+  assert.deepEqual((await a.pull()).devices.map((d) => d.name), ["name of a", "name of b"]);
+});
+
 test("a forgotten computer is told so and can't push or pull", async () => {
   const { computer, call } = setup();
   const [a, b] = [await computer("a"), await computer("b")];

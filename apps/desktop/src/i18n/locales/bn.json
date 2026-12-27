@@ -358,6 +358,11 @@
     "other": "{count} বার অবস্থা যাচাইয়ের পরেও প্ল্যাটফর্ম এটি প্রসেস করছিল"
   },
   "coreMsg.stopped_while_sending": "এটি পাঠানোর সময় Posta থেমে গিয়েছিল",
+  "coreMsg.sync_needs_newer_posta": "Update Posta on this computer to keep syncing.",
+  "coreMsg.sync_refused": "your relay did not take the changes ({detail})",
+  "coreMsg.sync_removed": "This computer was removed from sync.",
+  "coreMsg.sync_too_large": "Changes too large to sync, kept only on this computer: {count}.",
+  "coreMsg.sync_unreadable": "Your relay sent a change that can't be opened with this workspace's sync key, so syncing stopped before it.",
   "coreMsg.thread_earlier_failed": "পাঠানো হয়নি: এই থ্রেডের আগের একটি পোস্ট ব্যর্থ হয়েছে",
   "coreMsg.thread_earlier_needs_review": "পাঠানো হয়নি: এই থ্রেডের আগের একটি পোস্টের পর্যালোচনা দরকার",
   "coreMsg.threads_file_type": "Threads JPEG ও PNG ছবি এবং MP4 বা MOV ভিডিও নেয়, {mime} নয়",

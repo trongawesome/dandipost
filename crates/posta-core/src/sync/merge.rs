@@ -582,6 +582,132 @@ pub fn outgoing(
         .collect()
 }
 
+/// Queues every record there is: when sync is turned on, and for a relay
+/// that was set up again. A record that was synced before keeps its stamp:
+/// filling the relay again is no edit, and must not win over one.
+/// `secrets_named` are the entries the secret store may have.
+pub(super) fn queue_everything(
+    conn: &Connection,
+    secrets: &dyn SecretStore,
+    secrets_named: &BTreeSet<String>,
+) -> Result<()> {
+    let mut all: Vec<(Kind, String)> = Vec::new();
+    let mut add = |kind, sql: &str| -> Result<()> {
+        for r in rows(conn, sql, &[])? {
+            all.push((kind, text(&r, "id").to_string()));
+        }
+        Ok(())
+    };
+    for kind in Kind::ALL {
+        if let Some(t) = table(*kind) {
+            add(*kind, &format!("SELECT id FROM {}", t.name))?;
+        }
+    }
+    add(Kind::ChannelOrg, "SELECT id FROM channels")?;
+    for kind in [Kind::PostContent, Kind::PostSending] {
+        add(kind, "SELECT DISTINCT group_id AS id FROM posts")?;
+    }
+    add(
+        Kind::PostTag,
+        "SELECT DISTINCT group_id AS id FROM post_tags",
+    )?;
+    add(
+        Kind::ShortLink,
+        "SELECT DISTINCT post_id AS id FROM short_links",
+    )?;
+    // Deletions the others may not have heard of, and merged records.
+    for kind in Kind::ALL {
+        let sql = "SELECT id FROM sync_versions WHERE kind = ?1";
+        for r in rows(conn, sql, &[kind.as_str()])? {
+            all.push((*kind, text(&r, "id").to_string()));
+        }
+    }
+    for sql in [
+        "SELECT 'feed:' || feed_id || ':' || item_key AS id FROM feed_items",
+        "SELECT 'plug:' || post_id || ':' || plug || ':' || channel_id AS id FROM plug_watch \
+           UNION SELECT 'plug:' || post_id || ':' || plug || ':' || channel_id FROM plug_jobs",
+        "SELECT 'reply:' || comment_id AS id FROM reply_jobs",
+    ] {
+        for r in rows(conn, sql, &[])? {
+            let id = text(&r, "id").to_string();
+            if export_action(conn, &id)?.is_some() {
+                all.push((Kind::AutoAction, id));
+            }
+        }
+    }
+    for key in super::SYNCED_SETTINGS {
+        if db::get_setting(conn, key)?.is_some() {
+            all.push((Kind::Setting, key.to_string()));
+        }
+    }
+    for name in secrets_named {
+        if is_synced_secret(name) && secrets.get(name)?.is_some() {
+            all.push((Kind::Secret, name.clone()));
+        }
+    }
+    let tx = db::write_tx(conn)?;
+    for (kind, id) in all {
+        let local = Local::read(&tx, kind, &id)?;
+        match (local.pending, local.version) {
+            (Some(_), _) => {}
+            (None, Some(v)) => {
+                tx.execute(
+                    "INSERT INTO sync_outbox (kind, id, stamp) VALUES (?1, ?2, ?3)",
+                    params![kind.as_str(), id, v.to_string()],
+                )?;
+            }
+            _ => queue(&tx, kind, &id)?,
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// After downloading everything: what this computer has from the others and
+/// the relay has no more was deleted while it was away, longer ago than
+/// deletions are kept. Deletes it here too, an unsent edit of it kept as a
+/// previous version. `there` is what the relay has.
+pub(super) fn delete_missing(
+    conn: &Connection,
+    secrets: &dyn SecretStore,
+    there: &BTreeSet<(Kind, String)>,
+) -> Result<Vec<(Kind, String, Applied)>> {
+    let mut gone = Vec::new();
+    for r in rows(
+        conn,
+        "SELECT kind, id, seen FROM sync_versions WHERE deleted = 0",
+        &[],
+    )? {
+        let Some(kind) = Kind::parse(text(&r, "kind")) else {
+            continue;
+        };
+        // A post's state goes with its content; what was done stays done.
+        if matches!(kind, Kind::PostSending | Kind::AutoAction) {
+            continue;
+        }
+        let id = text(&r, "id").to_string();
+        if !there.contains(&(kind, id.clone())) {
+            let seen: Seen = serde_json::from_str(text(&r, "seen")).unwrap_or_default();
+            gone.push((kind, id, seen));
+        }
+    }
+    gone.sort();
+    gone.into_iter()
+        .map(|(kind, id, seen)| {
+            let device = state(conn, "device_id")?.unwrap_or_default();
+            let clock: Option<Stamp> = state(conn, "clock")?.and_then(|c| c.parse().ok());
+            let stamp = Stamp::after(clock.as_ref(), 0, &device);
+            let envelope = Envelope {
+                format: SYNC_FORMAT,
+                seen,
+                body: None,
+            };
+            let out = apply(conn, secrets, kind, &id, &envelope, &stamp, "")?;
+            Ok((kind, id, out))
+        })
+        .collect()
+}
+
 /// The relay has this version. A change made since stays queued.
 pub fn mark_pushed(conn: &Connection, kind: Kind, id: &str, stamp: &Stamp) -> Result<()> {
     let tx = db::write_tx(conn)?;

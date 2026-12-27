@@ -510,6 +510,11 @@ impl Posta {
                 }
             })
         };
+        // The other computers' changes come in, this one's go out (`sync`).
+        let sync = {
+            let this = self.clone();
+            tokio::spawn(async move { this.run_sync().await })
+        };
         // Channels nothing uses keep their sign-in.
         let idle = {
             let this = self.clone();
@@ -545,6 +550,7 @@ impl Posta {
         plugs.abort();
         replies.abort();
         relay.abort();
+        sync.abort();
         idle.abort();
         // Let sends in progress finish so they are not left unconfirmed.
         let _ = tokio::time::timeout(Duration::from_secs(30), async {
@@ -645,8 +651,10 @@ impl Posta {
     pub async fn dispatch_due(&self) -> Result<Vec<JoinHandle<()>>> {
         // Results of earlier sends that the database refused to save.
         self.save_unsaved_results();
+        // Not in step with the other computers: nothing new goes out.
+        let may_send = self.sync_allows_sending()?;
         // Recurring posts whose turn came get their next occurrence first.
-        if let Err(e) = self.materialize_series().await {
+        if may_send && let Err(e) = self.materialize_series().await {
             tracing::error!("scheduler: recurring posts: {e}");
         }
         let now = self.now();
@@ -703,7 +711,12 @@ impl Posta {
                 this.inner.in_flight.lock().unwrap().remove(&id);
             }));
         }
-        for c in self.candidates(Some(now))? {
+        let due = if may_send {
+            self.candidates(Some(now))?
+        } else {
+            Vec::new()
+        };
+        for c in due {
             if !c.late_ok && c.late_ref < now - window {
                 continue; // late: waits for resolve_late
             }

@@ -1266,7 +1266,7 @@ impl Posta {
                 report.confirmed += 1;
             }
         }
-        if self.relay_auto().await? && report.problem.is_none() {
+        if self.relay_auto().await? && report.problem.is_none() && self.sync_allows_sending()? {
             let lead = ts(self.now() + Duration::minutes(HAND_MIN_LEAD_MINUTES));
             let (candidates, soon): (Vec<String>, Vec<String>) = self.db(|c| {
                 let q = |sql: &str| -> Result<Vec<String>> {

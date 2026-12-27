@@ -368,6 +368,11 @@
     "other": "la plateforme le traitait encore après {count} vérifications d’état"
   },
   "coreMsg.stopped_while_sending": "Posta s’est arrêté pendant l’envoi",
+  "coreMsg.sync_needs_newer_posta": "Update Posta on this computer to keep syncing.",
+  "coreMsg.sync_refused": "your relay did not take the changes ({detail})",
+  "coreMsg.sync_removed": "This computer was removed from sync.",
+  "coreMsg.sync_too_large": "Changes too large to sync, kept only on this computer: {count}.",
+  "coreMsg.sync_unreadable": "Your relay sent a change that can't be opened with this workspace's sync key, so syncing stopped before it.",
   "coreMsg.thread_earlier_failed": "Non envoyé : un post précédent de ce fil a échoué",
   "coreMsg.thread_earlier_needs_review": "Non envoyé : un post précédent de ce fil est à vérifier",
   "coreMsg.threads_file_type": "Threads accepte les photos JPEG et PNG et les vidéos MP4 ou MOV, pas {mime}",

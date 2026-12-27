@@ -368,6 +368,11 @@
     "other": "a plataforma ainda estava processando após {count} verificações de status"
   },
   "coreMsg.stopped_while_sending": "o Posta parou durante o envio",
+  "coreMsg.sync_needs_newer_posta": "Update Posta on this computer to keep syncing.",
+  "coreMsg.sync_refused": "your relay did not take the changes ({detail})",
+  "coreMsg.sync_removed": "This computer was removed from sync.",
+  "coreMsg.sync_too_large": "Changes too large to sync, kept only on this computer: {count}.",
+  "coreMsg.sync_unreadable": "Your relay sent a change that can't be opened with this workspace's sync key, so syncing stopped before it.",
   "coreMsg.thread_earlier_failed": "Não enviado: um post anterior desta thread falhou",
   "coreMsg.thread_earlier_needs_review": "Não enviado: um post anterior desta thread requer revisão",
   "coreMsg.threads_file_type": "o Threads aceita fotos JPEG e PNG e vídeos MP4 ou MOV, não {mime}",

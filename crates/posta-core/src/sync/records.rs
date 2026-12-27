@@ -65,6 +65,13 @@ kinds! {
     AutoAction = "auto_action",
 }
 
+/// By its name, as at the relay.
+impl serde::Serialize for Kind {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
 /// Settings of the workspace.
 pub const SYNCED_SETTINGS: &[&str] = &[
     crate::LATE_WINDOW_KEY,

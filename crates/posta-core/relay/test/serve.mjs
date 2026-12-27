@@ -11,6 +11,8 @@
 //                             desktop's S3 upload to the same R2 bucket)
 //   DELETE /__bucket/<key>    deletes it
 //   GET /__bucket             the keys in the bucket, as JSON
+//   GET /__bucket/<key>       an object's bytes
+//   GET /__storage            everything the relay has stored, as JSON
 import { createServer } from "node:http";
 
 import worker, { PostaRelay, hooks } from "../worker.js";
@@ -25,7 +27,8 @@ const env = {
   POSTA_RELAY_DATA_KEY: process.env.POSTA_RELAY_DATA_KEY,
   MEDIA: new FakeBucket({}),
 };
-const relay = new PostaRelay({ storage: new FakeStorage() }, env);
+const storage = new FakeStorage();
+const relay = new PostaRelay({ storage }, env);
 env.RELAY = { idFromName: () => "posta", get: () => relay };
 
 async function readBody(req) {
@@ -42,11 +45,20 @@ const server = createServer(async (req, res) => {
       res.writeHead(204).end();
       return;
     }
+    if (req.url === "/__storage") {
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify([...storage.map]));
+      return;
+    }
     if (req.url.startsWith("/__bucket")) {
       const key = decodeURIComponent(req.url.slice("/__bucket/".length));
       if (req.method === "PUT") await env.MEDIA.put(key, new Uint8Array(body), { httpMetadata: { contentType: req.headers["content-type"] } });
       else if (req.method === "DELETE") await env.MEDIA.delete(key);
-      else {
+      else if (key) {
+        const o = env.MEDIA.objects[key];
+        if (o) res.writeHead(200).end(Buffer.from(o.bytes));
+        else res.writeHead(404).end();
+        return;
+      } else {
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(Object.keys(env.MEDIA.objects)));
         return;
       }

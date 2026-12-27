@@ -1136,7 +1136,7 @@ export class PostaRelay {
     if (!Number.isSafeInteger(p.after) || p.after < 0) return { refused: "bad position" };
     const { refused, meta } = await this.syncDevice(at, p);
     if (refused) return refused;
-    const answer = { store: meta.store, records: []         , next: p.after, more: false, resync: false };
+    const answer = { store: meta.store, devices: await this.deviceList(at), records: []         , next: p.after, more: false, resync: false };
     // Something was dropped after this computer was last here (or its
     // position is from another store): it can't be told what it missed.
     if (!p.full && (p.after < meta.floor || p.after > meta.seq)) return { ...answer, resync: true };
