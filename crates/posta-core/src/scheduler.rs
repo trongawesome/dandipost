@@ -1057,6 +1057,14 @@ impl Posta {
     ) -> std::result::Result<OutgoingPost, Outcome> {
         let mut media = Vec::new();
         for m in &post.media {
+            let ids: Vec<&str> = [Some(&*m.id), m.thumbnail_id.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect();
+            if let Err(e) = self.sync_fetch_files(&ids).await {
+                let detail = e.to_string().into();
+                return Err(Outcome::Retry(Msg::PrepareFailed { detail }.into()));
+            }
             if !std::path::Path::new(&m.path).exists() {
                 return Err(Outcome::Failed(
                     Msg::MediaFileMissing {

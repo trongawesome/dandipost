@@ -6,7 +6,10 @@ mod common;
 
 use base64::Engine;
 use chrono::{DateTime, Duration, Utc};
-use common::worker::{Worker, control, node_ok, start, stored, worker_time};
+use common::platform::png;
+use common::worker::{
+    Worker, WorkerBucket, bucket_keys, bucket_object, control, node_ok, start, stored, worker_time,
+};
 use common::{Env, env, t0};
 use posta_core::clock::Clock;
 use posta_core::sync::{Kind, SyncKey};
@@ -49,6 +52,10 @@ impl Net {
             .relay_attach(&self.w.url, &b64(&[3u8; 32]), &b64(&[4u8; 32]))
             .await
             .unwrap();
+        e.posta
+            .set_media_host(Some(std::sync::Arc::new(WorkerBucket {
+                url: self.w.url.clone(),
+            })));
     }
 
     /// The computer whose workspace it was.
@@ -504,4 +511,265 @@ async fn without_sync_nothing_changes() {
     assert_eq!(e.posta.sync_push().await.unwrap(), 0);
     let s = e.posta.sync_status().await.unwrap();
     assert!(!s.enabled && s.devices.is_empty() && s.waiting == 0);
+}
+
+// ------------------------------------------------------------------- media
+
+/// Sends what is due, and waits for it.
+async fn send_due(e: &Env) {
+    for j in e.posta.dispatch_due().await.unwrap() {
+        j.await.unwrap();
+    }
+}
+
+/// A post with one picture on it.
+async fn picture_post(e: &Env, channel: &str, mode: PostMode) -> (Media, Post) {
+    let m = e.posta.import_media(png(e.dir.path())).await.unwrap();
+    let post = NewPost {
+        channel_ids: vec![channel.into()],
+        content: "with a picture".into(),
+        publish_at: (mode == PostMode::Schedule).then(|| e.clock.now() + Duration::hours(3)),
+        mode,
+        media: vec![m.id.clone()],
+        ..Default::default()
+    };
+    let p = e.posta.create_post(post).await.unwrap().remove(0);
+    (m, p)
+}
+
+fn here(m: &Media) -> bool {
+    std::path::Path::new(&m.path).exists()
+}
+
+#[tokio::test]
+async fn a_picture_added_on_one_computer_opens_on_the_other() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    let ch = a.channel("Shop").await;
+    let (m, p) = picture_post(&a, &ch.id, PostMode::Draft).await;
+    sync(&a).await;
+    let b = net.join("Home").await;
+
+    let there = b.posta.get_media(&m.id).await.unwrap();
+    assert!(!here(&there), "a draft's file waits until it is opened");
+    let path = b.posta.sync_fetch_media(&m.id).await.unwrap();
+    assert_eq!(path.to_str().unwrap(), there.path);
+    assert!(path.starts_with(b.dir.path()));
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        std::fs::read(&m.path).unwrap()
+    );
+    assert_eq!(b.post(&p.id).await.media[0].path, there.path);
+}
+
+#[tokio::test]
+async fn a_scheduled_posts_media_is_fetched_without_opening_it() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    let ch = a.channel("Shop").await;
+    let (m, _) = picture_post(&a, &ch.id, PostMode::Schedule).await;
+    sync(&a).await;
+    let b = net.join("Home").await;
+    assert!(here(&b.posta.get_media(&m.id).await.unwrap()));
+}
+
+#[tokio::test]
+async fn the_same_file_twice_is_stored_once() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    let one = a.posta.import_media(png(a.dir.path())).await.unwrap();
+    let two = a.posta.import_media(png(a.dir.path())).await.unwrap();
+    sync(&a).await;
+    assert_eq!(bucket_keys(&net.w).await.len(), 1);
+    let b = net.join("Home").await;
+    for m in [&one, &two] {
+        b.posta.sync_fetch_media(&m.id).await.unwrap();
+    }
+    // The same file added at home is the one that is there.
+    b.posta.import_media(png(b.dir.path())).await.unwrap();
+    sync(&b).await;
+    assert_eq!(bucket_keys(&net.w).await.len(), 1);
+}
+
+#[tokio::test]
+async fn media_in_the_bucket_is_not_readable() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    let m = a.posta.import_media(png(a.dir.path())).await.unwrap();
+    sync(&a).await;
+    let plain = std::fs::read(&m.path).unwrap();
+    let keys = bucket_keys(&net.w).await;
+    let stored = bucket_object(&net.w, &keys[0]).await;
+    assert!(
+        !stored.windows(8).any(|w| w == &plain[..8]),
+        "no PNG header"
+    );
+    // Not even which file it is.
+    use sha2::Digest;
+    let sha = hex::encode(sha2::Sha256::digest(&plain));
+    assert!(keys[0].starts_with(&format!("posta/sync/{SYNC_ID}/")));
+    assert!(!keys[0].contains(&sha));
+}
+
+#[tokio::test]
+async fn unused_media_is_deleted_after_30_days() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    let m = a.posta.import_media(png(a.dir.path())).await.unwrap();
+    sync(&a).await;
+    let b = net.join("Home").await;
+    let at_home = b.posta.sync_fetch_media(&m.id).await.unwrap();
+
+    a.posta.delete_media(&m.id).await.unwrap();
+    sync(&a).await;
+    sync(&b).await;
+    assert!(!at_home.exists(), "deleted on every computer");
+    net.time(&[&a, &b], t0() + Duration::days(29)).await;
+    sync(&a).await;
+    assert_eq!(
+        bucket_keys(&net.w).await.len(),
+        1,
+        "could still be put back"
+    );
+    net.time(&[&a, &b], t0() + Duration::days(31)).await;
+    sync(&a).await;
+    assert!(bucket_keys(&net.w).await.is_empty());
+    sync(&b).await;
+}
+
+#[tokio::test]
+async fn a_deleted_picture_can_be_put_back() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    let m = a.posta.import_media(png(a.dir.path())).await.unwrap();
+    sync(&a).await;
+    let b = net.join("Home").await;
+    // Described at home and deleted at work, before either heard.
+    b.posta
+        .set_media_details(
+            &m.id,
+            MediaDetailsInput {
+                alt: Some("A red square".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    a.clock.advance(Duration::minutes(1));
+    a.posta.delete_media(&m.id).await.unwrap();
+    sync(&a).await;
+    sync(&b).await;
+    let old = b
+        .posta
+        .sync_previous_versions(Kind::Media, &m.id)
+        .await
+        .unwrap();
+    b.posta.sync_restore_previous(old[0].seq).await.unwrap();
+    b.posta.sync_fetch_media(&m.id).await.unwrap();
+    sync(&b).await;
+    sync(&a).await;
+    let back = a.posta.get_media(&m.id).await.unwrap();
+    assert_eq!(back.alt.as_deref(), Some("A red square"));
+    a.posta.sync_fetch_media(&m.id).await.unwrap();
+}
+
+/// A bucket nobody can reach.
+struct NoBucket;
+
+#[async_trait::async_trait]
+impl MediaHost for NoBucket {
+    async fn upload(
+        &self,
+        _: &str,
+        _: Vec<u8>,
+        _: &str,
+    ) -> std::result::Result<String, providers::ProviderError> {
+        Err(providers::ProviderError::Retryable("no bucket".into()))
+    }
+    async fn delete(&self, _: &str) -> std::result::Result<(), providers::ProviderError> {
+        Err(providers::ProviderError::Retryable("no bucket".into()))
+    }
+}
+
+#[tokio::test]
+async fn without_the_bucket_only_files_wait() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    let ch = a.channel("Shop").await;
+    a.posta.set_media_host(Some(std::sync::Arc::new(NoBucket)));
+    let (m, p) = picture_post(&a, &ch.id, PostMode::Draft).await;
+    sync(&a).await;
+    let s = a.posta.sync_status().await.unwrap();
+    assert_eq!(s.waiting, 1, "the picture");
+    assert!(s.problem.unwrap().contains("no bucket"));
+    let b = net.join("Home").await;
+    assert_eq!(text(&b, &p.id).await, "with a picture");
+    assert!(b.posta.sync_fetch_media(&m.id).await.is_err());
+
+    net.reach(&a).await;
+    sync(&a).await;
+    let s = a.posta.sync_status().await.unwrap();
+    assert_eq!((s.waiting, s.problem), (0, None));
+    sync(&b).await;
+    b.posta.sync_fetch_media(&m.id).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_post_whose_picture_isnt_here_gets_it_before_it_is_sent() {
+    need_node!();
+    let net = Net::new().await;
+    let a = env();
+    let ch = a.channel("Shop").await;
+    net.turn_on(&a, "Work").await;
+    let (_, p) = picture_post(&a, &ch.id, PostMode::Draft).await;
+    sync(&a).await;
+    let b = net.join("Home").await;
+    let now = PostPatch {
+        publish_at: Some(b.clock.now() + Duration::minutes(5)),
+        status: Some(PostStatus::Scheduled),
+        ..Default::default()
+    };
+    // The bucket is away: the post is tried again, not given up.
+    b.posta.set_media_host(Some(std::sync::Arc::new(NoBucket)));
+    b.posta.update_post(&p.id, now).await.unwrap();
+    b.clock.advance(Duration::minutes(5));
+    send_due(&b).await;
+    let now = b.post(&p.id).await;
+    assert_eq!(now.status, PostStatus::Scheduled, "{:?}", now.error);
+    net.reach(&b).await;
+    b.clock.advance(Duration::minutes(10));
+    send_due(&b).await;
+    assert_eq!(b.post(&p.id).await.status, PostStatus::Published);
+}
+
+#[tokio::test]
+async fn a_new_bucket_is_filled_again() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    let m = a.posta.import_media(png(a.dir.path())).await.unwrap();
+    sync(&a).await;
+    let keys = bucket_keys(&net.w).await;
+    // Another bucket in Settings: same relay, nothing in it yet.
+    WorkerBucket {
+        url: net.w.url.clone(),
+    }
+    .delete(&keys[0])
+    .await
+    .unwrap();
+    a.posta
+        .set_media_bucket(common::worker::r2_bucket())
+        .await
+        .unwrap();
+    sync(&a).await;
+    assert_eq!(bucket_keys(&net.w).await, keys);
+    let b = net.join("Home").await;
+    b.posta.sync_fetch_media(&m.id).await.unwrap();
 }

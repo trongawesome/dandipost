@@ -56,6 +56,15 @@ pub trait MediaHost: Send + Sync {
         self.upload(key, bytes, content_type).await?;
         Ok(size)
     }
+
+    /// Writes the object into the file `to` and returns its size (media
+    /// from another computer of a synced workspace).
+    async fn download(&self, key: &str, to: &std::path::Path) -> Result<u64, ProviderError> {
+        let _ = (key, to);
+        Err(ProviderError::Retryable(
+            "this storage can't be read back".into(),
+        ))
+    }
 }
 
 /// Files larger than this go to an S3 bucket in parts (multipart upload).
@@ -395,6 +404,20 @@ impl S3Host {
         body: Vec<u8>,
         content_type: Option<&str>,
     ) -> Result<reqwest::Response, ProviderError> {
+        self.signed_request(method, key, query, body, content_type, None)
+            .await
+    }
+
+    /// `range`: the bytes asked for (a header that needs no signature).
+    async fn signed_request(
+        &self,
+        method: reqwest::Method,
+        key: &str,
+        query: &[(&str, &str)],
+        body: Vec<u8>,
+        content_type: Option<&str>,
+        range: Option<String>,
+    ) -> Result<reqwest::Response, ProviderError> {
         let (origin, host, path) = self.locate(key);
         let query: Vec<(String, String)> = query
             .iter()
@@ -439,6 +462,9 @@ impl S3Host {
             .header("x-amz-date", stamp);
         if let Some(ct) = content_type {
             r = r.header("Content-Type", ct);
+        }
+        if let Some(range) = range {
+            r = r.header("Range", range);
         }
         r.body(body).send().await.map_err(|e| {
             ProviderError::Retryable(format!("could not reach the storage bucket: {e}"))
@@ -557,6 +583,72 @@ impl MediaHost for S3Host {
             return Err(e);
         }
         Ok(size)
+    }
+
+    /// In parts of [`PART_SIZE`], each asked for up to three times, so a
+    /// large video isn't lost to one broken connection.
+    async fn download(&self, key: &str, to: &std::path::Path) -> Result<u64, ProviderError> {
+        use tokio::io::AsyncWriteExt;
+        let unwritable =
+            |e: std::io::Error| ProviderError::Retryable(format!("could not write the file: {e}"));
+        let mut file = tokio::fs::File::create(to).await.map_err(unwritable)?;
+        let mut at = 0;
+        loop {
+            let mut tries = 0;
+            let (bytes, size) = loop {
+                tries += 1;
+                match self.get_part(key, at).await {
+                    Ok(p) => break p,
+                    Err(e) if tries == PART_TRIES || e.1 => return Err(e.0),
+                    Err(_) => {}
+                }
+            };
+            file.write_all(&bytes).await.map_err(unwritable)?;
+            at += bytes.len() as u64;
+            if at >= size || bytes.is_empty() {
+                break;
+            }
+        }
+        file.sync_all().await.map_err(unwritable)?;
+        Ok(at)
+    }
+}
+
+impl S3Host {
+    /// The object's bytes from `at` on, at most a part, and its whole size.
+    /// An error says whether asking again is no use.
+    async fn get_part(&self, key: &str, at: u64) -> Result<(Vec<u8>, u64), (ProviderError, bool)> {
+        let range = format!("bytes={at}-{}", at + self.part_size - 1);
+        let resp = self
+            .signed_request(reqwest::Method::GET, key, &[], vec![], None, Some(range))
+            .await
+            .map_err(|e| (e, false))?;
+        let status = resp.status();
+        // An empty object has no byte to start from.
+        if status.as_u16() == 416 && at == 0 {
+            return Ok((vec![], 0));
+        }
+        if !status.is_success() {
+            return Err((bucket_error(resp).await, status.is_client_error()));
+        }
+        let size = resp
+            .headers()
+            .get("content-range")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.rsplit_once('/')?.1.parse().ok());
+        let bytes = resp.bytes().await.map_err(|e| {
+            let e = format!("could not reach the storage bucket: {e}");
+            (ProviderError::Retryable(e), false)
+        })?;
+        match size {
+            Some(size) => Ok((bytes.to_vec(), size)),
+            // The whole object, from a server that knows no ranges.
+            None if at == 0 => Ok((bytes.to_vec(), bytes.len() as u64)),
+            None => Err((
+                ProviderError::Retryable("the storage bucket sent the wrong part".into()),
+                true,
+            )),
+        }
     }
 }
 

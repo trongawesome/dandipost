@@ -82,7 +82,11 @@ impl FromStr for Stamp {
 /// triggers call: the text of [`Stamp::after`] at `clock`'s time. A program
 /// from before sync has no such function, so its writes to synced tables
 /// fail instead of going past the outbox.
-pub(crate) fn register_stamp(conn: &Connection, clock: Arc<dyn Clock>) -> Result<()> {
+pub(crate) fn register_stamp(
+    conn: &Connection,
+    clock: Arc<dyn Clock>,
+    media_dir: &std::path::Path,
+) -> Result<()> {
     conn.create_scalar_function("posta_stamp", 2, FunctionFlags::SQLITE_UTF8, move |ctx| {
         let last = ctx
             .get::<Option<String>>(0)?
@@ -93,5 +97,26 @@ pub(crate) fn register_stamp(conn: &Connection, clock: Arc<dyn Clock>) -> Result
         let wall = clock.now().timestamp_millis();
         Ok(Stamp::after(last.as_ref(), wall, &device).to_string())
     })?;
+    let dir = media_dir.to_string_lossy().into_owned();
+    conn.create_scalar_function(
+        "posta_media_dir",
+        0,
+        FunctionFlags::SQLITE_UTF8,
+        move |_| Ok(dir.clone()),
+    )?;
+    // A post's media list with file names instead of this computer's paths.
+    conn.create_scalar_function(
+        "posta_media_names",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let list: String = ctx.get(0)?;
+            Ok(super::merge::with_paths(&list, |p| {
+                let name = std::path::Path::new(p).file_name();
+                name.map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            }))
+        },
+    )?;
     Ok(())
 }

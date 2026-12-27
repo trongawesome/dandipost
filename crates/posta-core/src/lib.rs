@@ -268,7 +268,7 @@ impl Posta {
         std::fs::create_dir_all(&media_dir)?;
         clean_temp_dir(&d.join(TEMP_DIR));
         let conn = db::open(&d.join("posta.db"))?;
-        sync::register_stamp(&conn, opts.clock.clone())?;
+        sync::register_stamp(&conn, opts.clock.clone(), &media_dir)?;
         let posta = Self {
             inner: Arc::new(Inner {
                 conn: Mutex::new(conn),
@@ -898,6 +898,11 @@ impl Posta {
         publish_at: Option<DateTime<Utc>>,
     ) -> Result<Vec<Plan>> {
         let now = self.now();
+        // Checks look at the files; one that can't be had now is checked
+        // when the post is sent.
+        let mut ids = new.media.clone();
+        ids.extend(new.thread.iter().flat_map(|t| t.media.clone()));
+        self.sync_try_fetch(ids).await;
         let root_media = self.media_refs(&new.media)?;
         let thread_media = new
             .thread
@@ -994,6 +999,9 @@ impl Posta {
                 "status can only be set to draft or scheduled".into(),
             ));
         }
+        let ids = patch.media.clone();
+        let ids = ids.unwrap_or_else(|| post.media.iter().map(|m| m.id.clone()).collect());
+        self.sync_try_fetch(ids).await;
         let media = patch
             .media
             .as_ref()

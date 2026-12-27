@@ -434,7 +434,9 @@ pub fn register_functions(conn: &Connection) -> Result<()> {
         Ok(ctx.get::<Option<String>>(0)?.map(|s| s.to_lowercase()))
     })?;
     // `Posta::open_with` registers it again with its own clock.
-    crate::sync::register_stamp(conn, std::sync::Arc::new(crate::clock::SystemClock))
+    let dir = conn.path().and_then(|p| Path::new(p).parent());
+    let media = dir.unwrap_or(Path::new("")).join("media");
+    crate::sync::register_stamp(conn, std::sync::Arc::new(crate::clock::SystemClock), &media)
 }
 
 /// Brings the schema up to date.

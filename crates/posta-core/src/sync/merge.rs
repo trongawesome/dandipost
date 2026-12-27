@@ -278,6 +278,10 @@ pub fn export(
                 .extension()
                 .map(|e| e.to_string_lossy().into_owned());
             found.insert("ext".into(), ext.into());
+            let sql = "SELECT sha FROM sync_media WHERE media_id = ?1 AND sha <> ''";
+            if let Some(mut m) = row(conn, sql, &[id])? {
+                found.insert("sha256".into(), m.remove("sha").unwrap_or_default());
+            }
         }
         return Ok(Some(Value::Object(found)));
     }
@@ -324,8 +328,27 @@ const THREAD_ORDER: &str = "ORDER BY channel_id, thread_index, id";
 
 fn content_cols() -> String {
     // The group is the record's id.
-    let cols: Vec<&str> = schema::POST_CONTENT[1..].to_vec();
+    let cols: Vec<&str> = schema::POST_CONTENT[1..]
+        .iter()
+        .map(|c| match *c {
+            "media" => "posta_media_names(media) AS media",
+            c => c,
+        })
+        .collect();
     format!("{}, created_at", cols.join(", "))
+}
+
+/// A post's media list (JSON) with each path changed by `f`.
+pub(super) fn with_paths(list: &str, f: impl Fn(&str) -> String) -> String {
+    let Ok(Value::Array(mut items)) = serde_json::from_str(list) else {
+        return list.to_string();
+    };
+    for m in &mut items {
+        if let Some(p) = m.get("path").and_then(Value::as_str).map(&f) {
+            m["path"] = p.into();
+        }
+    }
+    Value::Array(items).to_string()
 }
 
 fn export_content(conn: &Connection, group: &str) -> Result<Option<Value>> {
@@ -1266,31 +1289,47 @@ fn write_row(
         values.push(("id", Sql::Text(id.into())));
         values.push(("created_at", sql_of(body.get("created_at"))));
         if kind == Kind::Media {
-            values.push(("path", Sql::Text(media_path(tx, id, body))));
+            values.push(("path", Sql::Text(media_path(tx, id, body)?)));
         }
         insert(tx, t.name, &values)?;
+    }
+    if let (Kind::Media, Some(sha)) = (kind, body.get("sha256").and_then(Value::as_str)) {
+        tx.execute(
+            "INSERT INTO sync_media (media_id, sha) VALUES (?1, ?2) \
+             ON CONFLICT(media_id) DO UPDATE SET sha = excluded.sha, bucket = NULL \
+             WHERE sha <> excluded.sha",
+            params![id, sha],
+        )?;
     }
     Ok(out)
 }
 
 /// Where a file from another computer goes: next to this workspace's own.
-fn media_path(conn: &Connection, id: &str, body: &Value) -> String {
+fn media_path(conn: &Connection, id: &str, body: &Value) -> Result<String> {
+    let dir = media_dir(conn)?;
+    Ok(match body.get("ext").and_then(Value::as_str) {
+        Some(ext) if !ext.is_empty() => media_file(&dir, &format!("{id}.{ext}")),
+        _ => media_file(&dir, id),
+    })
+}
+
+fn media_dir(conn: &Connection) -> Result<String> {
+    Ok(conn.query_row("SELECT posta_media_dir()", [], |r| r.get(0))?)
+}
+
+/// The path of a media file here. The name comes from another computer: it
+/// can't lead out of the folder.
+fn media_file(dir: &str, name: &str) -> String {
     let safe = |s: &str| -> String {
         s.chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
             .collect()
     };
-    let ext = safe(body.get("ext").and_then(Value::as_str).unwrap_or_default());
-    let name = if ext.is_empty() {
-        safe(id)
-    } else {
-        format!("{}.{ext}", safe(id))
+    let name = match name.rsplit_once('.') {
+        Some((stem, ext)) => format!("{}.{}", safe(stem), safe(ext)),
+        None => safe(name),
     };
-    let dir = conn
-        .path()
-        .and_then(|p| Path::new(p).parent())
-        .unwrap_or(Path::new(""));
-    dir.join("media").join(name).to_string_lossy().into_owned()
+    Path::new(dir).join(name).to_string_lossy().into_owned()
 }
 
 /// Another computer removed a channel. Posts on it that never went out are
@@ -1394,10 +1433,16 @@ fn delete_post(tx: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 
-fn content_values<'a>(r: &Map<String, Value>) -> Vec<(&'a str, Sql)> {
+fn content_values(dir: &str, r: &Map<String, Value>) -> Vec<(&'static str, Sql)> {
     schema::POST_CONTENT[1..]
         .iter()
-        .map(|c| (*c, sql_of(r.get(*c))))
+        .map(|c| match (*c, r.get(*c)) {
+            ("media", Some(Value::String(list))) => (
+                *c,
+                Sql::Text(with_paths(list, |name| media_file(dir, name))),
+            ),
+            (c, v) => (c, sql_of(v)),
+        })
         .collect()
 }
 
@@ -1405,7 +1450,7 @@ fn content_values<'a>(r: &Map<String, Value>) -> Vec<(&'a str, Sql)> {
 /// deleted here before.
 fn insert_post(tx: &Connection, group: &str, id: &str, r: &Map<String, Value>) -> Result<bool> {
     let now = Sql::Text(ts(Utc::now()));
-    let mut values = content_values(r);
+    let mut values = content_values(&media_dir(tx)?, r);
     if let Some(parent) = r.get("parent_id").and_then(Value::as_str)
         && !exists(tx, "posts", parent)?
     {
@@ -1434,7 +1479,7 @@ fn update_post(tx: &Connection, id: &str, r: &Map<String, Value>) -> Result<()> 
          WHERE id = ?1 AND publish_at IS NOT ?2",
         params![id, sql_of(r.get("publish_at"))],
     )?;
-    let mut values = content_values(r);
+    let mut values = content_values(&media_dir(tx)?, r);
     values.push(("updated_at", Sql::Text(ts(Utc::now()))));
     update(tx, "posts", &values, "id", id)
 }

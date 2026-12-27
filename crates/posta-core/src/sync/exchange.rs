@@ -103,10 +103,10 @@ enum Stopped {
 }
 
 /// What every request needs.
-struct Session {
-    sync_id: String,
+pub(super) struct Session {
+    pub(super) sync_id: String,
     device: String,
-    key: SyncKey,
+    pub(super) key: SyncKey,
 }
 
 /// What is sealed for a record.
@@ -161,7 +161,7 @@ impl Posta {
         self.db(|c| Ok(state(c, "sync_id")?.is_some()))
     }
 
-    fn sync_session(&self) -> Result<Option<Session>> {
+    pub(super) fn sync_session(&self) -> Result<Option<Session>> {
         let (Some(sync_id), Some(device)) =
             self.db(|c| Ok((state(c, "sync_id")?, state(c, "device_id")?)))?
         else {
@@ -377,10 +377,16 @@ impl Posta {
             let mut batch: HashMap<(String, String), Outgoing> = HashMap::new();
             let mut records = Vec::new();
             let mut chars = 0;
+            // Their files aren't in the bucket yet.
+            let held = self.sync_held_media()?;
+            let skip = large.len() + held.len();
             for mut out in
-                self.db(|c| merge::outgoing(c, self.inner.secrets.as_ref(), BATCH + large.len()))?
+                self.db(|c| merge::outgoing(c, self.inner.secrets.as_ref(), BATCH + skip))?
             {
-                if records.len() == BATCH || large.contains(&(out.kind, out.id.clone())) {
+                if records.len() == BATCH
+                    || (out.kind == Kind::Media && held.contains(&out.id))
+                    || large.contains(&(out.kind, out.id.clone()))
+                {
                     continue;
                 }
                 out.envelope.format = self.sync_format();
@@ -489,10 +495,21 @@ impl Posta {
                     .map_err(|_| Error::from(Msg::SyncUnreadable))?;
                 let from = r["from"].as_str().unwrap_or_default();
                 let from = names.get(from).map_or("?", String::as_str);
+                // A deleted picture's file goes too, as where it was deleted.
+                let file = match (kind, &envelope.body) {
+                    (Kind::Media, None) => self.get_media(&id).await.ok().map(|m| m.path),
+                    _ => None,
+                };
                 let out = self.db(|c| {
                     let secrets = self.inner.secrets.as_ref();
                     merge::apply(c, secrets, kind, &id, &envelope, &stamp, from)
                 })?;
+                if let Some(file) = file
+                    && self.get_media(&id).await.is_err()
+                    && std::path::Path::new(&file).starts_with(&self.inner.media_dir)
+                {
+                    let _ = std::fs::remove_file(file);
+                }
                 report.add(kind, &id, from, out);
                 there.insert((kind, id));
             }
@@ -530,8 +547,14 @@ impl Posta {
     /// until neither has anything for the other. A failure is also kept for
     /// [`Self::sync_status`].
     pub async fn sync_now(&self) -> Result<PullReport> {
-        let _one = self.sync_locks().await;
-        let out = self.sync_exchange().await;
+        self.sync_noting(self.sync_exchange()).await
+    }
+
+    async fn sync_noting(
+        &self,
+        exchange: impl Future<Output = Result<PullReport>>,
+    ) -> Result<PullReport> {
+        let out = exchange.await;
         let problem = out.as_ref().err().map(ToString::to_string);
         self.db(|c| {
             if state(c, "sync_id")?.is_some() {
@@ -542,7 +565,18 @@ impl Posta {
         out
     }
 
+    /// Records first, then files, then the records that waited for theirs.
     async fn sync_exchange(&self) -> Result<PullReport> {
+        let mut report = self.sync_records_alone().await?;
+        if self.sync_files().await? > 0 {
+            let r = self.sync_records_alone().await?;
+            report.applied += r.applied;
+            report.conflicts.extend(r.conflicts);
+        }
+        Ok(report)
+    }
+
+    async fn sync_records(&self) -> Result<PullReport> {
         let mut report = PullReport::default();
         for _ in 0..ROUNDS {
             let r = self.sync_pull_locked().await?;
@@ -558,25 +592,58 @@ impl Posta {
         Ok(report)
     }
 
-    /// Syncs while the scheduler runs: takes changes every minute and at
-    /// the start, sends them at most every 10 seconds.
+    /// Syncs while the scheduler runs. Files have a loop of their own: a
+    /// video going up holds nothing else back.
     pub(crate) async fn run_sync(&self) {
+        tokio::join!(self.run_sync_records(), self.run_sync_files());
+    }
+
+    /// Takes changes at the start and every minute, sends them at most
+    /// every 10 seconds.
+    async fn run_sync_records(&self) {
         let mut pulled: Option<std::time::Instant> = None;
         loop {
             if self.sync_enabled().unwrap_or(false) {
                 let due = pulled.is_none_or(|t| t.elapsed() >= PULL_EVERY);
-                let waiting = self.sync_waiting().unwrap_or(0) > 0;
-                if due || waiting {
+                if due || self.sync_sendable().unwrap_or(0) > 0 {
                     if due {
                         pulled = Some(std::time::Instant::now());
                     }
-                    if let Err(e) = self.sync_now().await {
+                    let out = self.sync_noting(self.sync_records_alone()).await;
+                    if let Err(e) = out {
                         tracing::info!("sync: {e}");
                     }
                 }
             }
             tokio::time::sleep(PUSH_EVERY).await;
         }
+    }
+
+    async fn sync_records_alone(&self) -> Result<PullReport> {
+        let _one = self.sync_locks().await;
+        self.sync_records().await
+    }
+
+    async fn run_sync_files(&self) {
+        loop {
+            let mut wait = PUSH_EVERY;
+            if self.sync_enabled().unwrap_or(false) {
+                if let Err(e) = self.sync_files().await {
+                    tracing::info!("sync: files: {e}");
+                }
+                if self.sync_files_problem().ok().flatten().is_some() {
+                    wait = PULL_EVERY;
+                }
+            }
+            tokio::time::sleep(wait).await;
+        }
+    }
+
+    /// Changes that can go now: not the ones waiting for their file.
+    fn sync_sendable(&self) -> Result<usize> {
+        Ok(self
+            .sync_waiting()?
+            .saturating_sub(self.sync_held_media()?.len()))
     }
 
     fn sync_waiting(&self) -> Result<usize> {
@@ -595,7 +662,9 @@ impl Posta {
         let problem = match self.sync_stopped()? {
             Some(Stopped::Newer { .. }) => Some(Msg::SyncNeedsNewerPosta.to_string()),
             Some(Stopped::Removed) => Some(Msg::SyncRemoved.to_string()),
-            None => get("problem")?.or(get("too_large")?),
+            None => get("problem")?
+                .or(self.sync_files_problem()?)
+                .or(get("too_large")?),
         };
         Ok(SyncStatus {
             enabled: true,

@@ -880,6 +880,7 @@ messages! {
     SyncNeedsNewerPosta = "sync_needs_newer_posta" => "Update Posta on this computer to keep syncing.";
     SyncRemoved = "sync_removed" => "This computer was removed from sync.";
     SyncUnreadable = "sync_unreadable" => "Your relay sent a change that can't be opened with this workspace's sync key, so syncing stopped before it.";
+    SyncFilesWait { detail: Detail } = "sync_files_wait" => "Some pictures or videos couldn't be synced yet: {detail}";
     SyncTooLarge { count: usize } = "sync_too_large" => "Changes too large to sync, kept only on this computer: {count}.";
     SyncRefused { detail: Detail } = "sync_refused" => "your relay did not take the changes ({detail})";
     // ------------------------------------------------------------ browser sign-in (connect.rs)

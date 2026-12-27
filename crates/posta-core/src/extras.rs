@@ -81,6 +81,8 @@ impl Posta {
                 info.name
             )));
         }
+        self.sync_try_fetch(items.iter().flat_map(|t| t.media.clone()).collect())
+            .await;
         let media = items
             .iter()
             .map(|t| self.media_refs(&t.media))

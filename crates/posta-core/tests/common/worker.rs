@@ -95,6 +95,14 @@ pub async fn stored(w: &Worker) -> String {
         .unwrap()
 }
 
+/// An object of the Worker's bucket.
+pub async fn bucket_object(w: &Worker, key: &str) -> Vec<u8> {
+    let r = reqwest::get(format!("{}/__bucket/{key}", w.url))
+        .await
+        .unwrap();
+    r.bytes().await.unwrap().to_vec()
+}
+
 /// The bucket the Worker has bound, reached the way the desktop reaches R2
 /// (its S3 interface): both write the same objects.
 pub struct WorkerBucket {
@@ -118,6 +126,21 @@ impl media_host::MediaHost for WorkerBucket {
             .unwrap();
         assert!(r.status().is_success());
         Ok(format!("https://r2.test/{key}"))
+    }
+    async fn download(
+        &self,
+        key: &str,
+        to: &std::path::Path,
+    ) -> std::result::Result<u64, providers::ProviderError> {
+        let r = reqwest::get(format!("{}/__bucket/{key}", self.url))
+            .await
+            .unwrap();
+        if !r.status().is_success() {
+            return Err(providers::ProviderError::Retryable("not there".into()));
+        }
+        let bytes = r.bytes().await.unwrap();
+        std::fs::write(to, &bytes).unwrap();
+        Ok(bytes.len() as u64)
     }
     async fn delete(&self, key: &str) -> std::result::Result<(), providers::ProviderError> {
         reqwest::Client::new()

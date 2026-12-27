@@ -4,6 +4,7 @@
 mod clock;
 mod crypto;
 mod exchange;
+mod media;
 mod merge;
 mod records;
 pub(crate) mod schema;

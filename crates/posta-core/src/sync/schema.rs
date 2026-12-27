@@ -72,6 +72,14 @@ CREATE TABLE IF NOT EXISTS sync_deleted_posts (
     sent     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sync_deleted_posts_group ON sync_deleted_posts(group_id);
+-- Which file each media item is (its SHA-256; empty when it is nowhere), the
+-- bucket it is known to be in, and since when nothing uses it.
+CREATE TABLE IF NOT EXISTS sync_media (
+    media_id     TEXT PRIMARY KEY,
+    sha          TEXT NOT NULL,
+    bucket       TEXT,
+    unused_since TEXT
+);
 CREATE TABLE IF NOT EXISTS sync_state (
     key   TEXT PRIMARY KEY,
     value TEXT
