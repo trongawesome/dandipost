@@ -19,11 +19,13 @@ CREATE TABLE IF NOT EXISTS sync_outbox (
     stamp TEXT NOT NULL,
     PRIMARY KEY (kind, id)
 );
--- The stamp of each record as it is here.
+-- The stamp of each record as it is here, and (`seen`) the latest change of
+-- each computer it takes into account: a JSON object, device to stamp.
 CREATE TABLE IF NOT EXISTS sync_versions (
     kind    TEXT NOT NULL,
     id      TEXT NOT NULL,
     stamp   TEXT NOT NULL,
+    seen    TEXT NOT NULL DEFAULT '{}',
     deleted INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (kind, id)
 );
@@ -39,11 +41,37 @@ CREATE TABLE IF NOT EXISTS sync_previous (
 );
 CREATE INDEX IF NOT EXISTS sync_previous_record ON sync_previous(kind, id);
 -- How often a post was sent back (Retry, Reschedule, back to draft): news
--- about an earlier round never changes a later one.
+-- about an earlier round never changes a later one. `told_sent`: the post's
+-- text came from someone who knew it was out, before that news came itself.
 CREATE TABLE IF NOT EXISTS sync_rounds (
-    post_id TEXT PRIMARY KEY,
-    round   INTEGER NOT NULL
+    post_id   TEXT PRIMARY KEY,
+    round     INTEGER NOT NULL DEFAULT 0,
+    told_sent INTEGER NOT NULL DEFAULT 0
 );
+-- Records that came before something they need (a post before its channel).
+CREATE TABLE IF NOT EXISTS sync_waiting (
+    kind        TEXT NOT NULL,
+    id          TEXT NOT NULL,
+    stamp       TEXT NOT NULL,
+    device_name TEXT NOT NULL,
+    envelope    TEXT NOT NULL,
+    PRIMARY KEY (kind, id)
+);
+-- The same account, tag, group or like rule made on two computers becomes
+-- the one with the lower id.
+CREATE TABLE IF NOT EXISTS sync_alias (
+    kind   TEXT NOT NULL,
+    old_id TEXT NOT NULL,
+    new_id TEXT NOT NULL,
+    PRIMARY KEY (kind, old_id)
+);
+-- Posts deleted, and whether it was known here that they had gone out.
+CREATE TABLE IF NOT EXISTS sync_deleted_posts (
+    post_id  TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    sent     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sync_deleted_posts_group ON sync_deleted_posts(group_id);
 CREATE TABLE IF NOT EXISTS sync_state (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -52,7 +80,7 @@ CREATE TABLE IF NOT EXISTS sync_state (
 
 /// Columns whose change makes a new version of a record. Everything else in
 /// these tables is this computer's bookkeeping.
-const CHANNEL: &[&str] = &[
+pub(super) const CHANNEL: &[&str] = &[
     "provider",
     "external_id",
     "name",
@@ -60,14 +88,14 @@ const CHANNEL: &[&str] = &[
     "avatar_url",
     "needs_reconnect",
 ];
-const CHANNEL_ORG: &[&str] = &[
+pub(super) const CHANNEL_ORG: &[&str] = &[
     "custom_name",
     "custom_picture",
     "time_slots",
     "customer_id",
     "disabled",
 ];
-const POST_CONTENT: &[&str] = &[
+pub(super) const POST_CONTENT: &[&str] = &[
     "group_id",
     "channel_id",
     "parent_id",
@@ -83,7 +111,7 @@ const POST_CONTENT: &[&str] = &[
     "source_post_id",
     "source_kind",
 ];
-const POST_SENDING: &[&str] = &[
+pub(super) const POST_SENDING: &[&str] = &[
     "status",
     "published_at",
     "release_id",
@@ -91,7 +119,7 @@ const POST_SENDING: &[&str] = &[
     "release_meta",
     "error",
 ];
-const MEDIA: &[&str] = &[
+pub(super) const MEDIA: &[&str] = &[
     "mime",
     "size",
     "width",
@@ -101,7 +129,7 @@ const MEDIA: &[&str] = &[
     "thumbnail_id",
     "thumbnail_ms",
 ];
-const SERIES: &[&str] = &[
+pub(super) const SERIES: &[&str] = &[
     "rule",
     "template",
     "tags",
@@ -109,10 +137,10 @@ const SERIES: &[&str] = &[
     "last_at",
     "stopped_at",
 ];
-const TEMPLATE: &[&str] = &["name", "content"];
-const SIGNATURE: &[&str] = &["name", "content", "channel_id", "auto_add"];
-const TAG: &[&str] = &["name", "color"];
-const FEED: &[&str] = &[
+pub(super) const TEMPLATE: &[&str] = &["name", "content"];
+pub(super) const SIGNATURE: &[&str] = &["name", "content", "channel_id", "auto_add"];
+pub(super) const TAG: &[&str] = &["name", "color"];
+pub(super) const FEED: &[&str] = &[
     "url",
     "title",
     "channel_ids",
@@ -121,7 +149,7 @@ const FEED: &[&str] = &[
     "enabled",
     "interval_minutes",
 ];
-const WEBHOOK: &[&str] = &[
+pub(super) const WEBHOOK: &[&str] = &[
     "name",
     "url",
     "events",
@@ -129,8 +157,8 @@ const WEBHOOK: &[&str] = &[
     "enabled",
     "has_secret",
 ];
-const PLUG_RULE: &[&str] = &["channel_id", "plug", "likes", "text", "enabled", "since"];
-const REPLY_RULE: &[&str] = &[
+pub(super) const PLUG_RULE: &[&str] = &["channel_id", "plug", "likes", "text", "enabled", "since"];
+pub(super) const REPLY_RULE: &[&str] = &[
     "channel_id",
     "keywords",
     "reply",
@@ -140,11 +168,18 @@ const REPLY_RULE: &[&str] = &[
 ];
 
 /// How far a post's sending is; it only moves up within a round.
-pub(super) const STATUS_RANK: &str = "CASE {row}.status WHEN 'draft' THEN 0 \
+const STATUS_RANK: &str = "CASE {row}.status WHEN 'draft' THEN 0 \
      WHEN 'scheduled' THEN 1 WHEN 'publishing' THEN 2 ELSE 3 END";
 
 /// Actions that are over, whatever came of them.
 const OVER: &str = "NEW.state NOT IN ('planned', 'watching', 'retry', 'waiting', 'sending')";
+
+/// The states of a post that is out, or on its way.
+pub(super) const SENT: &str = "('publishing', 'published')";
+
+/// Whether a post of `posts` is out as far as is known here.
+pub(super) const KNOWN_SENT: &str = "(status IN ('publishing', 'published') OR \
+     COALESCE((SELECT told_sent FROM sync_rounds WHERE post_id = posts.id), 0))";
 
 /// Queues record `id` (an SQL expression) of `kind`, one step at a time:
 /// the conflict rule of the statement that fired a trigger (`INSERT OR
@@ -158,6 +193,28 @@ fn queue_sql(kind: Kind, id: &str) -> String {
          INSERT INTO sync_outbox (kind, id, stamp) \
            SELECT '{kind}', {id}, value FROM sync_state WHERE key = 'clock';"
     )
+}
+
+/// Queues a record by hand: for secrets, which are not in the database, and
+/// for records merged while applying another computer's change.
+pub fn queue(conn: &Connection, kind: Kind, id: &str) -> Result<()> {
+    if kind == Kind::Secret && !super::records::is_synced_secret(id)
+        || state(conn, "tracking")?.as_deref() != Some("1")
+    {
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE sync_state SET value = posta_stamp(value, \
+           (SELECT value FROM sync_state WHERE key = 'device_id')) WHERE key = 'clock'",
+        [],
+    )?;
+    conn.execute(
+        "INSERT INTO sync_outbox (kind, id, stamp) \
+           SELECT ?1, ?2, value FROM sync_state WHERE key = 'clock' \
+         ON CONFLICT(kind, id) DO UPDATE SET stamp = excluded.stamp",
+        params![kind.as_str(), id],
+    )?;
+    Ok(())
 }
 
 const NOT_APPLYING: &str = "(SELECT value FROM sync_state WHERE key = 'applying') IS NOT '1'";
@@ -292,6 +349,16 @@ fn triggers() -> Vec<String> {
         "INSERT INTO sync_rounds (post_id, round) SELECT NEW.id, 0 \
            WHERE NOT EXISTS (SELECT 1 FROM sync_rounds WHERE post_id = NEW.id); \
          UPDATE sync_rounds SET round = round + 1 WHERE post_id = NEW.id;",
+    ));
+    all.push(trigger(
+        "deleted_post",
+        "DELETE ON posts",
+        "1",
+        &format!(
+            "DELETE FROM sync_deleted_posts WHERE post_id = OLD.id; \
+             INSERT INTO sync_deleted_posts (post_id, group_id, sent) \
+               VALUES (OLD.id, OLD.group_id, OLD.status IN {SENT});"
+        ),
     ));
     all
 }

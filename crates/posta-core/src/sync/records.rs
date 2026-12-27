@@ -93,3 +93,19 @@ pub const LOCAL_SETTINGS: &[&str] = &[
 pub fn is_synced_setting(key: &str) -> bool {
     SYNCED_SETTINGS.contains(&key)
 }
+
+/// Entries of the secret store that never leave this computer: the sync key
+/// itself, the relay (it comes with the pairing code), and what belongs to
+/// this computer's own programs.
+pub const LOCAL_SECRETS: &[&str] = &[
+    super::SYNC_KEY_NAME,
+    "relay",
+    "relay-cloudflare",
+    "ai-keys",
+    "local-api-token",
+    "posta-licence",
+];
+
+pub fn is_synced_secret(name: &str) -> bool {
+    !LOCAL_SECRETS.contains(&name)
+}
