@@ -394,6 +394,41 @@ fn the_same_edit_on_both_is_no_conflict() {
 }
 
 #[test]
+fn a_version_whose_channel_is_gone_stays_in_the_list() {
+    let (a, b, mut r) = pair();
+    b.run("UPDATE posts SET content = 'from home' WHERE id = 'p1'");
+    a.run("UPDATE posts SET content = 'from work' WHERE id = 'p1'");
+    a.push(&mut r);
+    b.pull(&r);
+    let seq = previous_versions(&b.c, Kind::PostContent, "g").unwrap()[0].seq;
+    b.run("DELETE FROM channels");
+    let e = restore_previous(&b.c, seq).unwrap_err();
+    assert!(e.to_string().contains("no longer connected"), "{e}");
+    let left = previous_versions(&b.c, Kind::PostContent, "g").unwrap();
+    assert!(left.iter().any(|v| v.seq == seq), "nothing is lost");
+
+    // The same for what belongs to one channel, and the channel's own look.
+    for (kind, id, body) in [
+        (
+            "signature",
+            "s1",
+            json!({ "name": "Hi", "channel_id": "c1" }),
+        ),
+        ("channel_org", "c1", json!({ "custom_name": "Mine" })),
+    ] {
+        b.c.execute(
+            "INSERT INTO sync_previous (kind, id, stamp, device_name, body, kept_at) \
+             VALUES (?1, ?2, '1798368860019-000000-b', 'Work', ?3, '2026-12-27T10:00:00Z')",
+            [kind, id, &body.to_string()],
+        )
+        .unwrap();
+        let seq = b.c.last_insert_rowid();
+        let e = restore_previous(&b.c, seq).unwrap_err();
+        assert!(e.to_string().contains("no longer connected"), "{kind}: {e}");
+    }
+}
+
+#[test]
 fn restoring_a_previous_version_is_a_new_edit() {
     let (a, b, mut r) = pair();
     b.run("UPDATE posts SET content = 'from home' WHERE id = 'p1'");
@@ -403,6 +438,10 @@ fn restoring_a_previous_version_is_a_new_edit() {
     let kept = previous_versions(&b.c, Kind::PostContent, "g").unwrap();
     restore_previous(&b.c, kept[0].seq).unwrap();
     assert_eq!(b.one(TEXT), "from home");
+    // The one it replaced takes its place, so this can be undone.
+    let undo = previous_versions(&b.c, Kind::PostContent, "g").unwrap();
+    assert_eq!(undo.len(), 1);
+    assert_eq!(undo[0].body["rows"][0]["content"], "from work");
     assert_eq!(b.waiting(), 1);
     sync(&mut r, &[&a, &b]);
     assert_eq!(a.one(TEXT), "from home");

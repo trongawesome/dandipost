@@ -908,6 +908,7 @@ fn merge_ids(
 }
 
 /// Whether a record another one refers to is here.
+#[derive(PartialEq)]
 enum Presence {
     Here,
     /// Deleted: the reference is dropped.
@@ -2125,6 +2126,18 @@ pub fn discard_previous(conn: &Connection, seq: i64) -> Result<()> {
     }
 }
 
+/// The channels a version is for: without one of them there is nothing to
+/// put back. Empty for what doesn't belong to a channel.
+fn channels_needed<'a>(kind: Kind, id: &'a str, body: &'a Value) -> Vec<&'a str> {
+    let of = |v: &'a Value| v.get("channel_id").and_then(Value::as_str);
+    match kind {
+        Kind::PostContent => list(body, "rows").iter().filter_map(of).collect(),
+        Kind::Signature | Kind::PlugRule | Kind::ReplyRule => of(body).into_iter().collect(),
+        Kind::ChannelOrg => vec![id],
+        _ => Vec::new(),
+    }
+}
+
 /// Puts a replaced version back, as a new edit made here. The version it
 /// replaces takes its place, so this can be undone the same way.
 pub fn restore_previous(conn: &Connection, seq: i64) -> Result<()> {
@@ -2144,6 +2157,18 @@ pub fn restore_previous(conn: &Connection, seq: i64) -> Result<()> {
         // Decided by what is out now, not then.
         for r in rows.iter_mut().filter_map(Value::as_object_mut) {
             r.insert("sent".into(), false.into());
+        }
+    }
+    // Merging drops what a deleted channel leaves behind. Here that would
+    // lose the version and call it put back.
+    let mut needs = channels_needed(kind, id, &body).into_iter().peekable();
+    if needs.peek().is_some() {
+        let mut any = false;
+        for channel in needs {
+            any |= presence(&tx, Kind::Channel, channel)? == Presence::Here;
+        }
+        if !any {
+            return Err(crate::messages::Msg::SyncVersionNeedsChannel.into());
         }
     }
     // No kind that is kept touches the secret store.

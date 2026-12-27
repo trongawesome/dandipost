@@ -1048,7 +1048,7 @@ Tests: `crates/posta-cli/tests/platform_settings.rs`, `crates/posta-mcp/tests/st
 
 ## Sync: one workspace on several computers (0.29)
 
-The same workspace on each of a person's computers, through their own relay (0.19) and media bucket, encrypted before it leaves a computer. Code: `crates/posta-core/src/sync/`, and the sync part of `relay/worker.ts` (relay version 9). Tests: `crates/posta-core/tests/sync.rs` (one database), `tests/sync_e2e.rs` (two or three computers against the real Worker code under Node; skipped with a note when `node` is missing), `relay/test/sync.test.mjs` (the Worker). Without sync nothing changes: no triggers, no requests. [`without_sync_nothing_changes`, `nothing_is_tracked_until_sync_is_turned_on`]
+The same workspace on each of a person's computers, through their own relay (0.19) and media bucket, encrypted before it leaves a computer. Code: `crates/posta-core/src/sync/`, and the sync part of `relay/worker.ts` (relay version 9). Tests: `crates/posta-core/tests/sync.rs` (one database), `tests/sync_records.rs` (merging, two databases), `tests/sync_e2e.rs` (two or three computers against the real Worker code under Node; skipped with a note when `node` is missing), `relay/test/sync.test.mjs` (the Worker). Without sync nothing changes: no triggers, no requests. [`without_sync_nothing_changes`, `nothing_is_tracked_until_sync_is_turned_on`]
 
 ### What syncs
 
@@ -1064,7 +1064,7 @@ The same workspace on each of a person's computers, through their own relay (0.1
 
 ### Merging
 
-- **The later change wins.** If its author had not seen the other one, that one is kept for 30 days as a replaced version (`sync_previous`). [`offline_edits_on_both_keep_the_later_and_save_the_earlier`, `every_replaced_version_is_listed_and_can_be_let_go`]
+- **The later change wins.** If its author had not seen the other one, that one is kept for 30 days as a replaced version (`sync_previous`). [`offline_edits_on_both_keep_the_later_and_save_the_earlier`, `every_replaced_version_is_listed_and_can_be_let_go`] One whose channel is gone can't be put back, and stays in the list. [`a_version_whose_channel_is_gone_stays_in_the_list`]
 - **Text and sending are two records** (`post_content`, `post_sending`). The sending state only moves forward within a round (`sync_rounds`), and published is final. Only taking a post back on purpose starts a new round. [`publishing_queues_only_the_sending_record`, `only_going_back_starts_a_new_round_of_sending`]
 - **What went out stays as it went out.** An edit made without knowing it is kept, not applied, and never sent. [`a_post_edited_on_b_while_a_sends_it_is_not_resent`]
 - **Order doesn't matter.** A record that comes before something it needs waits in `sync_waiting`. The same account, tag, group or like rule made on two computers becomes one (`sync_alias`).

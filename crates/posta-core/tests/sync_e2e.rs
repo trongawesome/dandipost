@@ -272,6 +272,62 @@ async fn every_replaced_version_is_listed_and_can_be_let_go() {
     }
 }
 
+/// What each kind of version is recognised by in the list.
+#[tokio::test]
+async fn a_replaced_version_reads_as_what_it_is() {
+    let e = env();
+    let ch = e.channel("Shop").await;
+    let bold = "<p>Open <strong>today</strong></p>";
+    let recurring = json!({ "content": "Every Monday" }).to_string();
+    let versions = [
+        (
+            "post_content",
+            "p",
+            json!({ "rows": [{ "content": bold }] }),
+        ),
+        (
+            "post_content",
+            "q",
+            json!({ "rows": [{ "content": "2 < 3 > 1" }] }),
+        ),
+        ("series", "s", json!({ "template": recurring })),
+        ("channel_org", &ch.id, json!({ "custom_name": "My shop" })),
+        ("channel_org", &ch.id, json!({ "custom_name": null })),
+        (
+            "feed",
+            "f",
+            json!({ "title": "News", "url": "https://x.example/f" }),
+        ),
+        ("reply_rule", "r", json!({ "reply": "Thanks!" })),
+        ("setting", "time_zone", json!({ "value": "Asia/Tokyo" })),
+        ("a_newer_kind", "n", json!({})),
+    ];
+    let db = posta_core::db::open(&e.dir.path().join("posta.db")).unwrap();
+    for (kind, id, body) in versions {
+        db.execute(
+            "INSERT INTO sync_previous (kind, id, stamp, device_name, body, kept_at) \
+             VALUES (?1, ?2, '1798368860019-000000-b', 'Home', ?3, '2026-12-27T10:00:00Z')",
+            [kind, id, &body.to_string()],
+        )
+        .unwrap();
+    }
+    let kept = e.posta.sync_kept_versions().await.unwrap();
+    let texts: Vec<&str> = kept.iter().rev().map(|k| k.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            "Open today",
+            "2 < 3 > 1",
+            "Every Monday",
+            "My shop",
+            "Shop",
+            "News: https://x.example/f",
+            "Thanks!",
+            "time_zone",
+        ]
+    );
+}
+
 #[tokio::test]
 async fn a_long_list_comes_whole() {
     need_node!();
@@ -3665,7 +3721,15 @@ async fn an_open_workspace_lets_go_of_its_database_and_takes_it_back() {
     assert!(other.get_post(&p.id).await.is_err());
     e.posta.reopen_database().unwrap();
     assert_eq!(other.get_post(&p.id).await.unwrap().content, "hello");
+    // Changes are still tracked, by the same clock as before.
+    let db = posta_core::db::open(&e.dir.path().join("posta.db")).unwrap();
+    posta_core::sync::start_tracking(&db).unwrap();
     edit(&e, &p.id, "goes on").await;
+    let stamp: String = db
+        .query_row("SELECT stamp FROM sync_outbox", [], |r| r.get(0))
+        .unwrap();
+    let now = e.clock.now().timestamp_millis().to_string();
+    assert!(stamp.starts_with(&now), "{stamp} at {now}");
 }
 
 /// Each computer that syncs asks the relay once a minute.
@@ -3679,6 +3743,9 @@ async fn the_relays_use_counts_every_computer() {
     };
     sync(&a).await;
     let alone = use_of(a.posta.relay_status().await.unwrap());
+    let without = env();
+    let without = use_of(without.posta.relay_status().await.unwrap());
+    assert_eq!(without.0, 3 * 24 * 60, "no sync, nothing counted for it");
     let _b = net.join("Home").await;
     sync(&a).await;
     let two = use_of(a.posta.relay_status().await.unwrap());
