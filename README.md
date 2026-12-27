@@ -40,6 +40,7 @@ Other things to know:
   | Pinterest | Pictures, carousels, and videos up to 40 MB |
   | LinkedIn | Text posts; not pictures, video, documents or links |
   | TikTok | Videos; photo posts if your media bucket's own domain is verified with TikTok |
+- The same workspace can be on several of your computers (Settings → Sync). It goes through your own relay and a Cloudflare R2 bucket, encrypted with a key only your computers have, and each post still goes out once. This is new and hasn't been tried on a real Cloudflare account yet.
 - On Linux, account sign-ins are kept by the Secret Service (GNOME Keyring, KWallet or another provider), which must be installed and running. Posta has not been built or tested on Linux yet.
 
 ## Build and run from source

@@ -1,6 +1,6 @@
 # Where Posta stands
 
-One page: what's built, what has been tested on real accounts, what has only been tested against stand-ins, and how Posta compares with Postiz. Updated 2026-12-11.
+One page: what's built, what has been tested on real accounts, what has only been tested against stand-ins, and how Posta compares with Postiz. Updated 2026-12-27.
 
 Details live in: [PLATFORM-STATUS.md](PLATFORM-STATUS.md) (per platform, request by request), [POSTIZ-GAP.md](POSTIZ-GAP.md) (feature by feature), [TESTING.md](TESTING.md) (how it's tested), [AI.md](AI.md) (AI features), [PLAN.md](PLAN.md) (the original plan).
 
@@ -40,6 +40,7 @@ Also tried live: the hosted sign-in page (`posta.undivided.app/oauth/`), the R2 
 | Link shortening (Dub, Short.io, Kutt), LinkedIn link cards | Yes | — | Stand-ins |
 | Like rules, other accounts reposting, Instagram keyword replies, RSS, webhooks, local HTTP API | Yes | Instagram replies once | Mostly stand-ins |
 | Relay (publishing while the computer is off, in your own Cloudflare) | Yes | — | Stand-ins and its own worker tests |
+| One workspace on several computers (Settings → Sync, `posta sync`, four MCP tools) | Yes (27 Dec) | — | Two running copies of the app on one Mac, through the relay's own code on this computer: edits, a picture and a scheduled post that went out once. Not tried: a relay and bucket on the real Cloudflare, two real computers, real platforms' sign-ins being renewed in turns, Windows and Linux. The screens' texts are in English in the other 14 languages |
 | Notifications (desktop, email), dark mode, time zone, 15 languages, workspaces | Yes | Desktop UI | Email against a real mail server |
 | AI writing tools (rewrite, write, thread, pictures) | Yes | Codex for writing | Pictures need an OpenAI key with credit |
 | **Assistant chat** (your own AI, 49 tools, Apply cards) | Yes (11 Dec) | Real Codex turns: lookups, a scheduling card, the right time | Claude Code, Gemini CLI, local models, picture generation |
