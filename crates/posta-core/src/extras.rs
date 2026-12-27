@@ -425,7 +425,7 @@ impl Posta {
         if n == 0 {
             return Err(Error::NotFound(format!("channel {id}")));
         }
-        self.inner.secrets.delete(id)?;
+        self.drop_secret(id)?;
         self.changed();
         Ok(result)
     }

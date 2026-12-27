@@ -220,13 +220,13 @@ impl Posta {
         let has_secret = match &secret {
             None => old.as_ref().is_some_and(|o| o.has_secret),
             Some(s) if s.is_empty() => {
-                self.inner.secrets.delete(&secret_key(&id))?;
+                self.drop_secret(&secret_key(&id))?;
                 false
             }
             Some(s) => {
                 let mut m = serde_json::Map::new();
                 m.insert("secret".into(), Value::String(s.clone()));
-                self.inner.secrets.set(&secret_key(&id), &m)?;
+                self.save_secret(&secret_key(&id), &m)?;
                 true
             }
         };
@@ -260,7 +260,7 @@ impl Posta {
     /// Removes a webhook, its secret and its log.
     pub async fn remove_webhook(&self, id: &str) -> Result<()> {
         self.get_webhook(id).await?;
-        self.inner.secrets.delete(&secret_key(id))?;
+        self.drop_secret(&secret_key(id))?;
         self.db(|c| {
             c.execute(
                 "DELETE FROM webhook_deliveries WHERE webhook_id = ?1",

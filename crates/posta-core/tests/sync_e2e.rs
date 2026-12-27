@@ -1075,7 +1075,7 @@ async fn others_see_which_computer_sends() {
 struct Pc {
     posta: Posta,
     clock: MockClock,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 /// Two computers on one platform; the first is the sender and has handed
@@ -1109,20 +1109,12 @@ impl Relayed {
         let e = OEnv::new().await;
         let channel = e.connect().await.id;
         let (posta, platform, clock, dir) = (e.posta, e.platform, e.clock, e.dir);
-        let a = Pc {
-            posta,
-            clock,
-            _dir: dir,
-        };
+        let a = Pc { posta, clock, dir };
         let dir = tempfile::tempdir().unwrap();
         let clock = MockClock::new(t0());
         let provider = platform.provider();
         let posta = open_oauth(dir.path(), &clock, provider, SchedulerConfig::default());
-        let b = Pc {
-            posta,
-            clock,
-            _dir: dir,
-        };
+        let b = Pc { posta, clock, dir };
         for (pc, name) in [(&a, "Work"), (&b, "Home")] {
             pc.reach(&net.w.url).await;
             pc.posta
@@ -2145,6 +2137,29 @@ async fn a_new_sender_does_not_repeat_what_the_old_one_did() {
     assert_eq!(done().1, answered);
 }
 
+#[tokio::test]
+async fn another_accounts_repost_waits_for_its_sign_in() {
+    need_node!();
+    let net = Net::new().await;
+    let crowd = Shared::default();
+    let (a, b, ch) = busy(&net, &crowd).await;
+    let other = reposted_later(&a, &ch).await;
+    sync(&b).await;
+    drop(a);
+    let store = FileSecretStore::new(b.dir.path().join("secrets.json"));
+    let sign_in = store.get(&other.id).unwrap().unwrap();
+    store.delete(&other.id).unwrap();
+    for (minutes, reposts) in [(61, 0), (95, 1)] {
+        net.time(&[&b], t0() + Duration::minutes(minutes)).await;
+        turn(&b).await;
+        b.posta.run_plugs_once().await.unwrap();
+        assert_eq!(crowd.lock().unwrap().reposts, reposts);
+        let other = b.posta.get_channel(&other.id).await.unwrap();
+        assert!(!other.needs_reconnect);
+        store.set(&other.id, &sign_in).unwrap();
+    }
+}
+
 /// The next look at the comments is due.
 fn look_at_comments_now(e: &Env) {
     posta_core::db::open(&e.dir.path().join("posta.db"))
@@ -2153,12 +2168,9 @@ fn look_at_comments_now(e: &Env) {
         .unwrap();
 }
 
-#[tokio::test]
-async fn another_accounts_repost_is_made_once() {
-    need_node!();
-    let net = Net::new().await;
-    let crowd = Shared::default();
-    let (a, b, ch) = busy(&net, &crowd).await;
+/// A post of `ch` that another account, which this makes, reposts after an
+/// hour.
+async fn reposted_later(a: &Env, ch: &Channel) -> Channel {
     let mut second = Fields::new();
     second.insert("id".into(), json!("s2"));
     let other = a.posta.add_channel("social", second).await.unwrap();
@@ -2178,12 +2190,18 @@ async fn another_accounts_repost_is_made_once() {
     a.posta.create_post(new).await.unwrap();
     a.posta.tick().await.unwrap();
     a.posta.run_plugs_once().await.unwrap();
-    sync(&a).await;
-    // A sign-in made after sync was turned on comes over with Task 10.
-    let secrets = |e: &Env| FileSecretStore::new(e.dir.path().join("secrets.json"));
-    let s = secrets(&a).get(&other.id).unwrap().unwrap();
-    b.posta.sync_now().await.unwrap();
-    secrets(&b).set(&other.id, &s).unwrap();
+    sync(a).await;
+    other
+}
+
+#[tokio::test]
+async fn another_accounts_repost_is_made_once() {
+    need_node!();
+    let net = Net::new().await;
+    let crowd = Shared::default();
+    let (a, b, ch) = busy(&net, &crowd).await;
+    reposted_later(&a, &ch).await;
+    sync(&b).await;
     // Work reposts it and is switched off before it says so.
     net.time(&[&a, &b], t0() + Duration::minutes(61)).await;
     turn(&a).await;
@@ -2323,4 +2341,471 @@ async fn an_action_the_relay_didnt_answer_about_waits() {
         assert_eq!((c.reposts, c.replies.len()), (1, 1));
     }
     assert_eq!(titled(&a, "new").await, 1);
+}
+
+// ---------------------------------------------------------------- sign-ins
+
+impl Pc {
+    /// Something that needs a sign-in that works.
+    async fn uses(&self, channel: &str) -> Result<Value> {
+        let tool = self.posta.run_provider_tool(channel, "boards", json!({}));
+        tool.await
+    }
+
+    async fn signed_in(&self, channel: &str) -> bool {
+        !self
+            .posta
+            .get_channel(channel)
+            .await
+            .unwrap()
+            .needs_reconnect
+    }
+
+    async fn device(&self) -> String {
+        let s = self.posta.sync_status().await.unwrap();
+        s.devices.into_iter().find(|d| d.this_computer).unwrap().id
+    }
+}
+
+/// Work has renewed the sign-in and sleeps before it shares it.
+async fn renewing(r: &Relayed) -> tokio::task::JoinHandle<Result<Value>> {
+    let stall = json!({ "path": "/v1/sync/push", "device": r.a.device().await });
+    control(&r.net.w, "/__stall", stall).await;
+    let (posta, ch) = (r.a.posta.clone(), r.post.channel_id.clone());
+    let work = tokio::spawn(async move { posta.run_provider_tool(&ch, "boards", json!({})).await });
+    let renewed = || {
+        let s = secret(r.a.dir.path(), &r.post.channel_id).unwrap();
+        s["refreshToken"] == json!(r.platform.state.lock().unwrap().refresh)
+    };
+    for _ in 0..400 {
+        if r.platform.refreshes() == 1 && renewed() {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            return work;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("it never renewed the sign-in");
+}
+
+#[tokio::test]
+async fn a_sign_in_renewed_on_one_computer_works_on_the_other() {
+    need_node!();
+    let r = Relayed::with_post(vec![]).await;
+    let ch = &r.post.channel_id;
+    // The refresh tokens work once each.
+    r.time(t0() + Duration::minutes(58)).await;
+    r.a.uses(ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 1);
+    // Home hears of it when it needs it.
+    r.b.uses(ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 1);
+    r.time(t0() + Duration::minutes(118)).await;
+    r.b.uses(ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 2);
+    r.a.uses(ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 2);
+    assert!(r.a.signed_in(ch).await && r.b.signed_in(ch).await);
+    // Nobody ever tried one that was used up: some platforms end the whole
+    // sign-in then.
+    let forms = r.platform.state.lock().unwrap().token_forms.clone();
+    let renewals = |f: &&std::collections::HashMap<String, String>| {
+        f.get("grant_type").is_some_and(|g| g == "refresh_token")
+    };
+    assert_eq!(forms.iter().filter(renewals).count(), 2);
+}
+
+#[tokio::test]
+async fn a_hand_over_that_fails_gives_the_sign_in_back() {
+    need_node!();
+    let r = Relayed::with_post(vec![]).await;
+    let ch = &r.post.channel_id;
+    let post = thread_at(&r.a, ch, "later", t0() + Duration::minutes(40)).await;
+    r.a.turn().await;
+    r.b.turn().await;
+    let fail = json!({ "path": "/v1/hold", "device": r.a.device().await, "fail": true });
+    control(&r.net.w, "/__stall", fail).await;
+    let _ = r.a.posta.relay_sync().await;
+    assert_ne!(r.a.at(&post).await, held());
+    // Home doesn't have to wait until Work's time is up.
+    r.platform.expire_access();
+    r.b.uses(ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 1);
+    // Work's next try takes the new one along.
+    wake(&r.net).await;
+    r.a.turn().await;
+    r.a.posta.relay_sync().await.unwrap();
+    assert_eq!(r.a.at(&post).await, held());
+    r.time(t0() + Duration::minutes(41)).await;
+    r.relay_runs().await;
+    assert_eq!(r.sent(), ["later"]);
+    assert_eq!(r.platform.refreshes(), 1);
+}
+
+#[tokio::test]
+async fn a_renewal_that_wasnt_shared_isnt_called_shared() {
+    need_node!();
+    let r = Relayed::with_post(vec![]).await;
+    let ch = &r.post.channel_id;
+    // Home has a newer Posta: Work sends nothing any more.
+    r.b.posta.sync_set_format(posta_core::sync::SYNC_FORMAT + 1);
+    r.b.edit(&r.post.id, "newer").await.unwrap();
+    r.b.turn().await;
+    let _ = r.a.posta.sync_turn().await;
+    r.platform.expire_access();
+    r.a.uses(ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 1);
+    r.time(t0() + Duration::minutes(4)).await;
+    let refused = r.b.uses(ch).await.unwrap_err().to_string();
+    assert!(refused.contains("Another computer"), "{refused}");
+    assert!(r.b.signed_in(ch).await);
+}
+
+#[tokio::test]
+async fn two_computers_never_renew_the_same_channel() {
+    need_node!();
+    let r = Relayed::with_post(vec![]).await;
+    let ch = &r.post.channel_id;
+    r.platform.state.lock().unwrap().refresh_delay_ms = 300;
+    r.time(t0() + Duration::minutes(58)).await;
+    let (x, y) = tokio::join!(r.a.uses(ch), r.b.uses(ch));
+    x.unwrap();
+    y.unwrap();
+    assert_eq!(r.platform.refreshes(), 1);
+}
+
+#[tokio::test]
+async fn a_sign_in_renewed_by_a_computer_that_went_quiet_isnt_given_up() {
+    need_node!();
+    let r = Relayed::with_post(vec![]).await;
+    let ch = r.post.channel_id.clone();
+    r.time(t0() + Duration::minutes(58)).await;
+    // Work renews it and falls asleep before it can say so.
+    let work = renewing(&r).await;
+    worker_time(&r.net.w, t0() + Duration::minutes(62)).await;
+    r.b.clock.set(t0() + Duration::minutes(62));
+    // Refused at home. That doesn't mean the person has to sign in again.
+    let refused = r.b.uses(&ch).await.unwrap_err().to_string();
+    assert!(refused.contains("Another computer"), "{refused}");
+    assert!(r.b.signed_in(&ch).await);
+    let again = r.b.uses(&ch).await.unwrap_err().to_string();
+    assert!(again.contains("Another computer"), "{again}");
+    wake(&r.net).await;
+    work.await.unwrap().unwrap();
+    r.b.uses(&ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 1);
+}
+
+#[tokio::test]
+async fn signing_in_again_ends_the_wait_for_a_lost_renewal() {
+    need_node!();
+    let r = Relayed::with_post(vec![]).await;
+    let ch = &r.post.channel_id;
+    // Work renews it, and is gone before it can say so.
+    r.platform.expire_access();
+    renewing(&r).await.abort();
+    r.time(t0() + Duration::minutes(4)).await;
+    r.b.turn().await;
+    // Nothing goes to the relay with a sign-in that may be used up.
+    let post = thread_at(&r.b, ch, "later", t0() + Duration::minutes(40)).await;
+    r.b.turn().await;
+    r.b.posta.relay_sync().await.unwrap();
+    assert_eq!(r.b.at(&post).await, (None, PostStatus::Scheduled));
+    r.b.clock.advance(Duration::milliseconds(5));
+    let again = r.platform.connect(&r.b.posta).await;
+    assert_eq!(&again.id, ch);
+    r.b.turn().await;
+    r.b.posta.relay_sync().await.unwrap();
+    assert_eq!(r.b.at(&post).await, held());
+    // Work gets the new sign-in.
+    r.a.turn().await;
+    r.time(t0() + Duration::minutes(50)).await;
+    r.a.uses(ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 1);
+}
+
+#[tokio::test]
+async fn the_relays_sign_in_isnt_taken_while_another_computers_post_needs_it() {
+    need_node!();
+    let r = Relayed::new().await;
+    let ch = &r.post.channel_id;
+    // Work hands over another post; Home has heard of the sign-in only.
+    let second = thread_at(&r.a, ch, "second", t0() + Duration::minutes(90)).await;
+    r.a.posta.relay_sync().await.unwrap();
+    r.time(due()).await;
+    r.relay_runs().await;
+    r.b.posta.relay_sync().await.unwrap();
+    assert_eq!(r.b.at(&r.post.id).await, (None, PostStatus::Published));
+    // The relay renewed it, and Home can use that without taking it away.
+    r.a.turn().await;
+    r.b.turn().await;
+    r.b.uses(ch).await.unwrap();
+    assert_eq!(r.b.at(&second).await, held());
+    r.time(t0() + Duration::minutes(91)).await;
+    r.relay_runs().await;
+    assert_eq!(r.sent(), ["hello", "second"]);
+    r.a.posta.relay_sync().await.unwrap();
+    assert_eq!(r.a.at(&second).await, (None, PostStatus::Published));
+}
+
+#[tokio::test]
+async fn a_renewal_that_couldnt_be_shared_is_shared_later() {
+    need_node!();
+    let r = Relayed::with_post(vec![]).await;
+    let ch = &r.post.channel_id;
+    r.time(t0() + Duration::minutes(58)).await;
+    let lost = json!({ "path": "/v1/sync/push", "device": r.a.device().await, "lost": true });
+    control(&r.net.w, "/__stall", lost).await;
+    r.a.uses(ch).await.unwrap();
+    wake(&r.net).await;
+    r.a.turn().await;
+    // Nothing is left to wait for.
+    assert!(!stored(&r.net.w).await.contains(":lease:"));
+    r.b.uses(ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 1);
+}
+
+#[tokio::test]
+async fn a_dead_sign_in_is_said_on_both_computers() {
+    need_node!();
+    let r = Relayed::with_post(vec![]).await;
+    let ch = &r.post.channel_id;
+    r.time(due()).await;
+    r.b.turn().await;
+    r.platform.state.lock().unwrap().refresh_ok = false;
+    r.b.posta.tick().await.unwrap();
+    assert!(!r.b.signed_in(ch).await);
+    r.b.turn().await;
+    r.a.turn().await;
+    assert!(!r.a.signed_in(ch).await);
+}
+
+#[tokio::test]
+async fn a_sign_in_comes_back_from_the_relay_to_whichever_computer_needs_it() {
+    need_node!();
+    let r = Relayed::new().await;
+    let ch = &r.post.channel_id;
+    // Work handed the post over, with the sign-in. Work is off.
+    r.time(t0() + Duration::minutes(56)).await;
+    r.b.uses(ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 1);
+    assert_eq!(r.b.at(&r.post.id).await, (None, PostStatus::Scheduled));
+    // The relay has nothing left to renew or send.
+    r.relay_runs().await;
+    assert!(!stored(&r.net.w).await.contains("lease:"));
+    r.a.turn().await;
+    r.a.uses(ch).await.unwrap();
+    // The next post goes there with the sign-in as it is now.
+    let post = thread_at(&r.a, ch, "later", t0() + Duration::hours(2)).await;
+    r.a.turn().await;
+    r.a.posta.relay_sync().await.unwrap();
+    assert_eq!(r.a.at(&post).await, held());
+    r.time(t0() + Duration::hours(2) + Duration::seconds(5))
+        .await;
+    r.relay_runs().await;
+    assert_eq!(r.sent(), ["later"]);
+    assert_eq!(r.platform.refreshes(), 2);
+}
+
+/// A post the relay sends (a thread: the platform can't hold it itself).
+async fn thread_at(pc: &Pc, channel: &str, text: &str, at: DateTime<Utc>) -> String {
+    let settings = ChannelOverride {
+        content: None,
+        settings: Some(json!({"visibility": "public"})),
+    };
+    let new = NewPost {
+        channel_ids: vec![channel.into()],
+        content: text.into(),
+        thread: a_reply(),
+        per_channel: [(channel.to_string(), settings)].into(),
+        publish_at: Some(at),
+        mode: PostMode::Schedule,
+        ..Default::default()
+    };
+    pc.posta.create_post(new).await.unwrap().remove(0).id
+}
+
+#[tokio::test]
+async fn a_sign_in_the_relay_renewed_reaches_both_computers() {
+    need_node!();
+    for work_first in [true, false] {
+        let r = Relayed::new().await;
+        let ch = &r.post.channel_id;
+        r.time(due()).await;
+        r.relay_runs().await;
+        assert_eq!((r.sent().len(), r.platform.refreshes()), (1, 1));
+        // Whichever hears it first; the other one only syncs.
+        let (first, other) = if work_first {
+            (&r.a, &r.b)
+        } else {
+            (&r.b, &r.a)
+        };
+        first.posta.relay_sync().await.unwrap();
+        first.uses(ch).await.unwrap();
+        first.turn().await;
+        other.uses(ch).await.unwrap();
+        other.posta.relay_sync().await.unwrap();
+        other.uses(ch).await.unwrap();
+        assert_eq!(r.platform.refreshes(), 1);
+        // And it is the computers' to renew from now on.
+        r.time(due() + Duration::hours(1)).await;
+        other.uses(ch).await.unwrap();
+        first.uses(ch).await.unwrap();
+        assert_eq!(r.platform.refreshes(), 2);
+    }
+}
+
+#[tokio::test]
+async fn posts_handed_over_by_two_computers_use_one_sign_in() {
+    need_node!();
+    let r = Relayed::new().await;
+    let ch = &r.post.channel_id;
+    // Home takes over and hands over another post.
+    r.time(t0() + Duration::minutes(4)).await;
+    r.b.turn().await;
+    let at = t0() + Duration::minutes(70);
+    let second = thread_at(&r.b, ch, "second", at).await;
+    r.b.turn().await;
+    r.b.posta.relay_sync().await.unwrap();
+    assert_eq!(r.b.at(&second).await, held());
+    assert_eq!(r.b.at(&r.post.id).await, held());
+    for t in [due(), at + Duration::seconds(5)] {
+        r.time(t).await;
+        r.relay_runs().await;
+    }
+    assert_eq!(r.sent(), ["hello", "second"]);
+    assert_eq!(r.platform.refreshes(), 1);
+    // Work, which thinks that it gave the sign-in away, hears of both.
+    r.a.turn().await;
+    r.a.posta.relay_sync().await.unwrap();
+    r.a.uses(ch).await.unwrap();
+    assert_eq!(r.platform.refreshes(), 1);
+}
+
+/// What `e` keeps under `name`.
+fn secret(dir: &std::path::Path, name: &str) -> Option<Value> {
+    let s = FileSecretStore::new(dir.join("secrets.json"));
+    s.get(name).unwrap().map(Value::Object)
+}
+
+#[tokio::test]
+async fn secrets_reach_the_other_computer_encrypted() {
+    need_node!();
+    let net = Net::new().await;
+    let a = net.first("Work").await;
+    sync(&a).await;
+    let b = net.join("Home").await;
+    // All of it saved after sync was turned on.
+    let ch = a.channel("Shop").await;
+    let hook = WebhookInput {
+        name: "Receiver".into(),
+        url: "https://example.com/hook".into(),
+        events: vec![WebhookEvent::PostPublished],
+        secret: Some("hook-secret-text".into()),
+        ..Default::default()
+    };
+    let hook = a.posta.save_webhook(hook).await.unwrap();
+    let bucket = BucketConfig {
+        endpoint: "https://bucket.example.com".into(),
+        bucket: "pictures".into(),
+        region: "auto".into(),
+        access_key_id: "bucket-id".into(),
+        secret_access_key: "bucket-secret-text".into(),
+        ..Default::default()
+    };
+    a.posta.set_media_bucket(bucket).await.unwrap();
+    let short: posta_core::ShortenerInput =
+        serde_json::from_value(json!({ "service": "dub", "apiKey": "short-secret-text" })).unwrap();
+    a.posta.set_link_shortener(short).unwrap();
+    let rev = |e: &Env| {
+        let c = posta_core::db::open(&e.dir.path().join("posta.db")).unwrap();
+        c.query_row(
+            "SELECT value FROM settings WHERE key = 'media_bucket_rev'",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+    };
+    assert_eq!(rev(&b), None);
+    sync(&a).await;
+    sync(&b).await;
+    let names = [
+        ch.id.clone(),
+        format!("webhook-secret-{}", hook.id),
+        "media-bucket".into(),
+        "link-shortener".into(),
+    ];
+    for name in &names {
+        let there = secret(a.dir.path(), name);
+        assert!(there.is_some(), "{name}");
+        assert_eq!(secret(b.dir.path(), name), there, "{name}");
+    }
+    // Home looks at the new bucket.
+    assert!(rev(&b).is_some());
+    let at_relay = stored(&net.w).await;
+    for text in [
+        "hook-secret-text",
+        "bucket-secret-text",
+        "short-secret-text",
+    ] {
+        assert!(!at_relay.contains(text), "{text}");
+        assert!(!at_relay.contains(&b64(text.as_bytes())), "{text}");
+    }
+    // And they go with what they belong to.
+    a.clock.advance(Duration::milliseconds(5));
+    a.posta.remove_webhook(&hook.id).await.unwrap();
+    a.posta.clear_media_bucket().await.unwrap();
+    a.posta.clear_link_shortener().unwrap();
+    a.posta.disconnect_channel(&ch.id).await.unwrap();
+    sync(&a).await;
+    sync(&b).await;
+    for name in &names {
+        assert_eq!(secret(b.dir.path(), name), None, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_sign_in_that_hasnt_arrived_yet_is_waited_for() {
+    need_node!();
+    let net = Net::new().await;
+    let (a, b, p) = two(&net).await;
+    drop(a);
+    let store = FileSecretStore::new(b.dir.path().join("secrets.json"));
+    let sign_in = store.get(&p.channel_id).unwrap().unwrap();
+    store.delete(&p.channel_id).unwrap();
+    net.time(&[&b], due()).await;
+    turn(&b).await;
+    b.posta.tick().await.unwrap();
+    assert_eq!(status(&b, &p.id).await, PostStatus::Scheduled);
+    let ch = b.posta.get_channel(&p.channel_id).await.unwrap();
+    assert!(!ch.needs_reconnect);
+    store.set(&p.channel_id, &sign_in).unwrap();
+    net.time(&[&b], due() + Duration::minutes(10)).await;
+    turn(&b).await;
+    b.posta.tick().await.unwrap();
+    assert_eq!(status(&b, &p.id).await, PostStatus::Published);
+}
+
+#[tokio::test]
+async fn automatic_work_waits_for_a_sign_in_too() {
+    need_node!();
+    let net = Net::new().await;
+    let crowd = Shared::default();
+    let (a, b, ch) = busy(&net, &crowd).await;
+    sync(&b).await;
+    drop(a);
+    let store = FileSecretStore::new(b.dir.path().join("secrets.json"));
+    let sign_in = store.get(&ch.id).unwrap().unwrap();
+    store.delete(&ch.id).unwrap();
+    crowd.lock().unwrap().likes = 50;
+    let at = t0() + Duration::hours(7);
+    net.time(&[&b], at).await;
+    turn(&b).await;
+    automatic(&b).await;
+    assert!(!b.posta.get_channel(&ch.id).await.unwrap().needs_reconnect);
+    assert_eq!(crowd.lock().unwrap().reposts, 0);
+    store.set(&ch.id, &sign_in).unwrap();
+    net.time(&[&b], at + Duration::hours(7)).await;
+    turn(&b).await;
+    automatic(&b).await;
+    assert_eq!(crowd.lock().unwrap().reposts, 1);
 }

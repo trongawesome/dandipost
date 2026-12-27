@@ -498,6 +498,13 @@ impl Posta {
     {
         let name = p.info().name;
         let Some(secrets) = self.inner.secrets.get(channel_id)? else {
+            if self.sync_enabled()? {
+                let reason = crate::messages::Msg::SignInNotHereYet.to_string();
+                return Ok(Outcome::Status(
+                    AnalyticsStatus::TryLater,
+                    full_sentence(&reason),
+                ));
+            }
             return Ok(Outcome::Status(
                 AnalyticsStatus::NeedsReconnect,
                 format!(
@@ -521,7 +528,7 @@ impl Posta {
                     );
                     missing = p.analytics_missing(&updated, &needed);
                     if updated != secrets {
-                        self.inner.secrets.set(channel_id, &updated)?;
+                        self.save_secret(channel_id, &updated)?;
                         self.changed();
                     }
                 }

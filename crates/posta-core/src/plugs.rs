@@ -1651,6 +1651,9 @@ impl Posta {
         };
         let secrets = match self.inner.secrets.get(&ch.id) {
             Ok(Some(s)) => s,
+            Ok(None) if self.sync_enabled().unwrap_or(false) => {
+                return Acted::Retry(Msg::SignInNotHereYet.to_string());
+            }
             Ok(None) => {
                 let _ = self.mark_reconnect(&ch.id);
                 return Acted::Failed(

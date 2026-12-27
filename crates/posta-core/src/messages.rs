@@ -508,6 +508,9 @@ messages! {
     ChannelDisabled = "channel_disabled" => "The channel is disabled";
     ChannelNeedsReconnect = "channel_needs_reconnect" => "The channel needs to be reconnected before it can post";
     SignInMissing = "sign_in_missing" => "The channel's sign-in is missing; reconnect it";
+    SignInNotHereYet = "sign_in_not_here_yet" => "The channel's sign-in hasn't reached this computer yet";
+    SignInBusyElsewhere = "sign_in_busy_elsewhere" => "Another computer is renewing this channel's sign-in; try again in a moment";
+    SignInRenewedElsewhere = "sign_in_renewed_elsewhere" => "Another computer renewed this channel's sign-in and hasn't shared it yet. Open Posta there, or reconnect the channel";
     SignInMissingChecking = "sign_in_missing_checking" => "the channel's sign-in is missing";
     SignInUnreadable { detail: Detail } = "sign_in_unreadable" => "could not read the sign-in: {detail}";
     PostUnreadable { detail: Detail } = "post_unreadable" => "could not read the post: {detail}";

@@ -657,7 +657,9 @@ impl Posta {
 
     async fn sync_records_alone(&self, sender: bool) -> Result<PullReport> {
         let _one = self.sync_locks().await;
-        self.sync_records(sender).await
+        let report = self.sync_records(sender).await?;
+        self.tell_renewed().await?;
+        Ok(report)
     }
 
     async fn run_sync_files(&self) {

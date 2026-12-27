@@ -625,7 +625,7 @@ impl Posta {
         for ch in leased {
             let _g = self.refresh_lock(&ch).lock_owned().await;
             let _f = self.refresh_file_lock(&ch).await;
-            self.relay_reclaim_lease(&ch)
+            self.relay_reclaim_lease(&ch, false)
                 .await
                 .map_err(Error::Invalid)?;
         }

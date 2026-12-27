@@ -1328,6 +1328,8 @@ impl Posta {
         }
         let secrets = match self.inner.secrets.get(channel_id) {
             Ok(Some(s)) => s,
+            // On its way from another computer.
+            Ok(None) if self.sync_enabled()? => return Ok(None),
             Ok(None) => {
                 let _ = self.mark_reconnect(channel_id);
                 return Ok(None);
@@ -1785,6 +1787,9 @@ impl Posta {
     ) -> std::result::Result<String, CommentError> {
         let secrets = match self.inner.secrets.get(&ch.id) {
             Ok(Some(s)) => s,
+            Ok(None) if self.sync_enabled().unwrap_or(false) => {
+                return Err(CommentError::Retry(Msg::SignInNotHereYet.to_string()));
+            }
             Ok(None) => return Err(CommentError::Disconnected("the sign-in is missing".into())),
             Err(e) => return Err(CommentError::Retry(e.to_string())),
         };

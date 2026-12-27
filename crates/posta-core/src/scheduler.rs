@@ -1161,6 +1161,9 @@ impl Posta {
         }
         match self.inner.secrets.get(&channel.id) {
             Ok(Some(s)) => Ok((channel, s)),
+            Ok(None) if self.sync_enabled().unwrap_or(false) => {
+                Err(Outcome::Retry(Msg::SignInNotHereYet.into()))
+            }
             Ok(None) => Err(Outcome::Disconnected(Msg::SignInMissing.into())),
             Err(e) => Err(Outcome::Retry(
                 Msg::SignInUnreadable {

@@ -62,6 +62,9 @@ const SYNC_CHUNK = 40;
 /** The sender role is free when its computer hasn't renewed it for this
  * long. */
 export const SENDER_MS = 3 * 60_000;
+/** A computer that was given a channel's sign-in to renew and hasn't said how
+ * it went for this long is not waited for. */
+export const LEASE_MS = 3 * 60_000;
 /** Claims of automatic actions are kept this long: longer than what they are
  * about (a feed's item, a comment) can come up again. */
 export const AUTO_KEEP_MS = 400 * 24 * 3600_000;
@@ -993,7 +996,7 @@ export class PostaRelay {
         out = await this.ack(payload);
         break;
       case "/v1/lease/take":
-        out = await this.takeLease(payload);
+        out = payload.syncId === undefined ? await this.takeLease(payload) : await this.sync("leaseTake", payload);
         break;
       case "/v1/run":
         await this.run();
@@ -1030,6 +1033,7 @@ export class PostaRelay {
   //   sync:<sid>:dead:<time>:<seq>  {rec}, a deletion, by when it came
   //   sync:<sid>:auto:<key>     {device, at}, an automatic action's claim
   //   sync:<sid>:done:<seq>     {id, state, sealed, at, by}, how a plan ended
+  //   sync:<sid>:lease:<channel>  {device, n, at, lost}, who renews a sign-in
   //
   // `store` names this store: another one means the relay was set up again
   // and has to be filled again. `floor` is the last change that was dropped
@@ -1183,6 +1187,55 @@ export class PostaRelay {
       }
       if (page.size < 20) return answer;
     }
+  }
+
+  /** Lets this computer renew a channel's sign-in, if no other one is doing
+   * so. `keep`: not when the relay has it; `idle`: not when it has a plan
+   * that needs it. `tokens` is the sign-in as it came
+   * from the relay, until the computer says that it is safe (`leaseDone`).
+   * `lost`: another computer may have renewed it and hasn't told anyone, so
+   * the one that is known may not work any more. */
+  async leaseTake(at        , p     )               {
+    const ch = p.channelId;
+    if (typeof ch !== "string" || !ch || ch.length > 200) return { refused: "bad channel" };
+    const { refused } = await this.syncDevice(at, p);
+    if (refused) return refused;
+    const key = `${at}lease:${ch}`;
+    const row = await this.storage.get(key);
+    const other = row && row.device && row.device !== p.deviceId ? row.device : null;
+    if (other && hooks.now() - row.at < LEASE_MS) return { result: "busy", by: other };
+    const old = await this.storage.get(`lease:${ch}`);
+    if (old && !old.taken) {
+      const stays = async ()                   => (await this.plans()).some((r) => r.channelId === ch && !FINISHED.includes(r.state));
+      if (p.keep === true || (p.idle === true && (await stays()))) return { result: "relay", gen: old.gen };
+    }
+    const got = await this.takeLease(p);
+    if (got.result === "busy") return { result: "busy", by: "relay" };
+    let lost = other || (row ? row.lost : null);
+    if (lost && !(await this.storage.get(`${at}dev:${lost}`))) lost = null;
+    // A time, so it only grows; also the number of the relay's lease when
+    // the sign-in goes there.
+    const n = Math.max(hooks.now(), (row ? row.n : 0) + 1, (old ? old.gen : 0) + 1);
+    await this.storage.put(key, { device: p.deviceId, n, at: hooks.now(), lost });
+    return { result: "granted", n, lost: lost !== null, ...(got.tokens ? { tokens: got.tokens } : {}) };
+  }
+
+  /** The computer is done with a sign-in. `ok`: every computer can get the
+   * one that works now. */
+  async leaseDone(at        , p     )               {
+    const key = `${at}lease:${p.channelId}`;
+    const row = await this.storage.get(key);
+    const mine = row && row.device === p.deviceId && row.n === p.n;
+    if (p.ok === true) {
+      const relays = `lease:${p.channelId}`;
+      const old = mine && (await this.storage.get(relays));
+      if (old && old.taken) await this.storage.delete(relays);
+    }
+    if (!row) return { ok: true };
+    const next = { ...row, device: mine ? null : row.device, lost: p.ok === true ? null : row.lost };
+    if (next.device === null && next.lost === null) await this.storage.delete(key);
+    else await this.storage.put(key, next);
+    return { ok: true };
   }
 
   /** The computer that sends what needs one and does the automatic work, or
@@ -1512,7 +1565,7 @@ export class PostaRelay {
         if (old.state !== "held") return { result: "refused", reason: "started" };
       }
       if (p.lease) {
-        const r = await this.giveLease(p.lease, id);
+        const r = await this.giveLease(p.lease, id, sync && { key: `${sync.at}lease:${p.lease.channelId}`, device: p.deviceId });
         if (r) return { result: "refused", reason: r };
       }
       const now = hooks.now();
@@ -1547,8 +1600,9 @@ export class PostaRelay {
   }
 
   /** Stores the lease a hold brings; `holding` is the plan being held (the
-   * caller has it in `inflight`). */
-          async giveLease(l     , holding        )                         {
+   * caller has it in `inflight`). In a synced workspace it comes from the
+   * computer that may renew the sign-in now. */
+          async giveLease(l     , holding        , from     )                         {
     if (!l || typeof l.channelId !== "string" || typeof l.gen !== "number" || !l.tokens) {
       return "bad lease";
     }
@@ -1562,6 +1616,10 @@ export class PostaRelay {
       const old = await this.storage.get(key);
       if (old && old.gen > l.gen) return "stale lease";
       if (old && old.gen === l.gen) return old.taken ? "stale lease" : null; // a repeated hold
+      if (from) {
+        const row = await this.storage.get(from.key);
+        if (!row || row.device !== from.device || row.n !== l.gen) return "stale lease";
+      }
       for (const r of await this.plans()) {
         if (r.id === holding && r.state === "held") continue;
         if (r.channelId === l.channelId && (r.state === "running" || this.inflight.has(r.id))) {
@@ -1570,6 +1628,7 @@ export class PostaRelay {
       }
       const sealed = await this.seal(l.tokens);
       await this.storage.put(key, { gen: l.gen, refreshed: false, sealed });
+      if (from) await this.storage.delete(from.key);
       return null;
     } finally {
       this.inflight.delete(key);
@@ -3052,6 +3111,7 @@ const SYNC_PATHS      = {
   "/v1/sync/pull": "syncPull",
   "/v1/claims/take": "claimTake",
   "/v1/claims/auto": "claimAuto",
+  "/v1/lease/done": "leaseDone",
 };
 const SYNC_ID = /^[0-9a-f]{12}$/;
 const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/;

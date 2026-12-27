@@ -1155,6 +1155,11 @@ fn write(
             if !is_synced_secret(id) {
                 return Ok(Wrote::AsSent);
             }
+            if id == crate::MEDIA_BUCKET_KEY {
+                // The other programs of this computer read it again.
+                let rev = uuid::Uuid::new_v4().to_string();
+                db::set_setting(tx, crate::MEDIA_BUCKET_REV_KEY, &rev)?;
+            }
             let to = alias(tx, Kind::Channel, id)?;
             match (body.and_then(|b| b.get("secrets")), &to) {
                 (Some(Value::Object(s)), None) => secrets.set(id, s)?,

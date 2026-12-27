@@ -45,7 +45,9 @@ function setup() {
       results: () => call("/v1/results", { syncId: sid, deviceId }),
       ack: (more) => call("/v1/ack", { syncId: sid, deviceId, ...more }),
       forget: (other) => call("/v1/devices/forget", { syncId: sid, deviceId: other }),
-      hold: (plan, posts) => call("/v1/hold", { plan, syncId: sid, deviceId, posts }),
+      hold: (plan, posts, lease) => call("/v1/hold", { plan, syncId: sid, deviceId, posts, ...(lease ? { lease } : {}) }),
+      lease: (more = {}) => call("/v1/lease/take", { syncId: sid, deviceId, channelId: "ch1", ...more }),
+      done: (n, ok) => call("/v1/lease/done", { syncId: sid, deviceId, channelId: "ch1", n, ok }),
     };
     await c.register();
     return c;
@@ -647,4 +649,96 @@ test("a comment on a channel the relay answers isn't given to a computer", async
   assert.equal((await a.auto("reply 2", { channelId: "ch2" })).result, "ok");
   await storage.put("watch:ch1", { gen: 1, taken: true });
   assert.equal((await a.auto("reply 3", { channelId: "ch1" })).result, "ok");
+});
+
+// ------------------------------------------------- who renews a sign-in
+
+const tokens = (n) => ({ accessToken: `at-${n}`, refreshToken: `rt-${n}`, expiresAt: Math.floor(T0 / 1000) + n });
+
+test("one computer renews a sign-in at a time", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  const got = await a.lease();
+  assert.deepEqual([got.result, got.lost, got.tokens], ["granted", false, undefined]);
+  assert.equal((await b.lease()).result, "busy");
+  // Another channel is another matter.
+  assert.equal((await b.lease({ channelId: "ch2" })).result, "granted");
+  // The answer was lost: asked again.
+  const again = await a.lease();
+  assert.deepEqual([again.result, again.n > got.n], ["granted", true]);
+  // Only the last answer counts.
+  await a.done(got.n, true);
+  assert.equal((await b.lease()).result, "busy");
+  await a.done(again.n, true);
+  now += 10;
+  const next = await b.lease();
+  assert.deepEqual([next.result, next.lost, next.n > again.n], ["granted", false, true]);
+});
+
+test("a renewal nobody heard the end of is told to the next computer", async () => {
+  const { computer } = setup();
+  const [a, b, c] = [await computer("a"), await computer("b"), await computer("c")];
+  const old = await a.lease();
+  now += 3 * MIN + 1;
+  const got = await b.lease();
+  assert.deepEqual([got.result, got.lost], ["granted", true]);
+  // It couldn't renew: still so for the next one.
+  await b.done(got.n, false);
+  const third = await c.lease();
+  assert.deepEqual([third.result, third.lost], ["granted", true]);
+  await c.done(third.n, false);
+  // The first one is back, and has shared what it got.
+  await a.done(old.n, true);
+  assert.equal((await c.lease()).lost, false);
+});
+
+test("a renewal by a computer that was removed isn't waited for", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  await a.lease();
+  await b.forget("a");
+  now += 3 * MIN + 1;
+  assert.equal((await b.lease()).lost, false);
+});
+
+const leasePlan = (id) => ({ ...plan(id), channelId: "ch1" });
+
+test("a sign-in goes to the relay with a plan, and to whichever computer needs it", async () => {
+  const { computer, storage } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  const mine = await a.lease({ keep: true });
+  assert.equal(mine.result, "granted");
+  const lease = { channelId: "ch1", gen: mine.n, tokens: tokens(1) };
+  const posts = (id) => [{ id, settled: 0, blob: "x" }];
+  assert.equal((await a.hold(leasePlan("p1"), posts("x"), lease)).result, "held");
+  // A computer that only wants to hand over a post leaves it there.
+  assert.deepEqual(await b.lease({ keep: true }), { result: "relay", gen: mine.n });
+  assert.equal((await b.hold(leasePlan("p2"), posts("y"), { ...lease, tokens: tokens(0) })).result, "held");
+  // Nor one that thinks that nothing there needs it.
+  assert.equal((await b.lease({ idle: true })).result, "relay");
+  // One that has to renew takes it, with the tokens; a lost answer changes
+  // nothing.
+  const got = await b.lease();
+  assert.deepEqual([got.result, got.tokens], ["granted", tokens(1)]);
+  assert.equal((await a.lease()).result, "busy");
+  const again = await b.lease();
+  assert.deepEqual(again.tokens, tokens(1));
+  await b.done(again.n, true);
+  assert.ok(![...storage.map.keys()].some((k) => k.includes("lease:")), "nothing is kept");
+  assert.equal((await a.lease()).tokens, undefined);
+});
+
+test("the relay takes a sign-in only from the computer that may renew it", async () => {
+  const { computer } = setup();
+  const [a, b] = [await computer("a"), await computer("b")];
+  const mine = await a.lease();
+  const posts = [{ id: "x", settled: 0, blob: "x" }];
+  const refused = async (c, gen) => {
+    const r = await c.hold(leasePlan("p1"), posts, { channelId: "ch1", gen, tokens: tokens(1) });
+    assert.deepEqual([r.result, r.reason], ["refused", "stale lease"]);
+  };
+  await refused(b, mine.n);
+  await refused(a, mine.n - 1);
+  // The post is still free.
+  assert.ok((await b.claim(posts, "t")).numbers);
 });

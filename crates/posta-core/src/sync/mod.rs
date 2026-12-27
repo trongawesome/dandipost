@@ -9,6 +9,7 @@ mod media;
 mod merge;
 mod records;
 pub(crate) mod schema;
+mod sign_ins;
 
 pub(crate) use claims::{
     CLAIMED_ELSEWHERE, plan_claimed, plan_ended, plan_heard_of, plan_released,
@@ -26,3 +27,4 @@ pub use records::{
     Kind, LOCAL_SECRETS, LOCAL_SETTINGS, SYNCED_SETTINGS, is_synced_secret, is_synced_setting,
 };
 pub use schema::{queue, start_tracking, stop_tracking};
+pub(crate) use sign_ins::ForRelay;

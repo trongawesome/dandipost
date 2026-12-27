@@ -34,6 +34,7 @@ use crate::automation::WebhookEvent;
 use crate::db::{self, ts};
 use crate::messages::Msg;
 use crate::scheduler::{descendants, needs_review_message};
+use crate::sync::ForRelay;
 use crate::{Error, PostStatus, Posta, Result};
 
 /// Secret-store entry of the relay: `url`, `authKey`, `dataKey` (base64).
@@ -737,6 +738,21 @@ impl Posta {
     /// hold again when the last one was not confirmed. `Ok(true)` when the
     /// relay confirmed it holds it.
     async fn relay_hand_over(&self, root_id: &str) -> Result<bool> {
+        let mut offer = None;
+        let handed = self.relay_hand_over_with(root_id, &mut offer).await;
+        if let Some(offer) = offer {
+            self.lease_offered(offer).await;
+        }
+        handed
+    }
+
+    /// `offer`: the channel's sign-in, when another computer could have it
+    /// too.
+    async fn relay_hand_over_with(
+        &self,
+        root_id: &str,
+        offer: &mut Option<ForRelay>,
+    ) -> Result<bool> {
         let compiled = match self.relay_compile(root_id, true).await {
             Ok(c) => c,
             Err(note) => {
@@ -754,6 +770,16 @@ impl Posta {
         } else {
             None
         };
+        if compiled.lease && self.sync_enabled()? {
+            match self.lease_for_relay(&channel_id).await {
+                Ok(Some(l)) => *offer = Some(l),
+                Ok(None) => return Ok(false),
+                Err(e) => {
+                    tracing::info!("relay: post {root_id} isn't handed over now: {e}");
+                    return Ok(false);
+                }
+            }
+        }
         let _relay = self.relay_locks().await;
         let mut plan = compiled.plan;
         let now = self.now();
@@ -812,6 +838,11 @@ impl Posta {
                     )
                     .optional()?;
                 gen_ = match cur {
+                    _ if offer.is_some() => {
+                        let offer = offer.as_ref().expect("checked");
+                        bumped = offer.is_new();
+                        offer.number
+                    }
                     Some((o, g)) if o == "relay" => g,
                     Some((_, g)) => {
                         bumped = true;
@@ -1190,10 +1221,12 @@ impl Posta {
     /// Brings the channel's sign-in back from the relay: its posts there
     /// are taken back first (refused while one is being sent), then the
     /// lease, whose tokens are saved here. The caller holds the channel's
-    /// refresh locks.
+    /// refresh locks. `idle`: only if the relay has no use for it (another
+    /// computer of the workspace may have handed over a post).
     pub(crate) async fn relay_reclaim_lease(
         &self,
         channel_id: &str,
+        idle: bool,
     ) -> std::result::Result<(), String> {
         let _relay = self.relay_locks().await;
         for p in self.relay_plans_of(channel_id).map_err(|e| e.to_string())? {
@@ -1204,6 +1237,9 @@ impl Posta {
                 }
                 Err(_) => return Err(Msg::RelayLeaseUnreachable.to_string()),
             }
+        }
+        if self.sync_enabled().map_err(|e| e.to_string())? {
+            return self.sync_reclaim_lease(channel_id, idle).await;
         }
         let gen_: Option<i64> = self
             .db(|c| {
@@ -1251,11 +1287,20 @@ impl Posta {
     }
 
     /// Saves tokens the relay renewed into the channel's sign-in.
-    fn relay_save_tokens(&self, channel_id: &str, tokens: &Value) -> Result<()> {
+    pub(crate) fn relay_save_tokens(&self, channel_id: &str, tokens: &Value) -> Result<()> {
         let Some(access) = tokens["accessToken"].as_str() else {
             return Ok(());
         };
         let mut s = self.inner.secrets.get(channel_id)?.unwrap_or_default();
+        // Another computer may have renewed it after the relay did.
+        let until = |v: Option<&Value>| v.and_then(Value::as_i64);
+        if let (Some(here), Some(there)) =
+            (until(s.get("expiresAt")), until(tokens.get("expiresAt")))
+            && self.sync_enabled()?
+            && there <= here
+        {
+            return Ok(());
+        }
         s.insert("accessToken".into(), json!(access));
         if let Some(r) = tokens["refreshToken"].as_str() {
             s.insert("refreshToken".into(), json!(r));
@@ -1268,8 +1313,7 @@ impl Posta {
                 s.remove("expiresAt");
             }
         }
-        self.inner.secrets.set(channel_id, &s)?;
-        Ok(())
+        self.save_secret(channel_id, &s)
     }
 
     // ------------------------------------------------------------ sync
@@ -1364,7 +1408,7 @@ impl Posta {
         for ch in idle {
             let _g = self.refresh_lock(&ch).lock_owned().await;
             let _f = self.refresh_file_lock(&ch).await;
-            if let Err(e) = self.relay_reclaim_lease(&ch).await {
+            if let Err(e) = self.relay_reclaim_lease(&ch, true).await {
                 tracing::info!("relay: the sign-in of {ch} stays at the relay for now: {e}");
             }
         }
@@ -1795,6 +1839,20 @@ impl Posta {
                 continue;
             };
             let ours: Option<i64> = self.db(|c| {
+                if c.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM sync_state WHERE key = 'sync_id') \
+                     AND EXISTS (SELECT 1 FROM channels WHERE id = ?1)",
+                    params![ch],
+                    |r| r.get(0),
+                )? {
+                    // Any computer can have handed it over.
+                    c.execute(
+                        "INSERT INTO relay_leases (channel_id, owner, gen, updated_at) \
+                         VALUES (?1, 'relay', ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET \
+                         owner = 'relay', gen = ?2, updated_at = ?3",
+                        params![ch, g, ts(self.now())],
+                    )?;
+                }
                 Ok(c.query_row(
                     "SELECT gen FROM relay_leases WHERE channel_id = ?1 AND owner = 'relay'",
                     params![ch],

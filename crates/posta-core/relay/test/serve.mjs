@@ -10,7 +10,8 @@
 //   POST /__stall {"path", "device"}  requests of that computer to the
 //                             path wait (it fell asleep while asking), until
 //                             the next /__stall. With "lost": true they are
-//                             done, and only the answer never arrives
+//                             done, and only the answer never arrives;
+//                             with "fail": true they get a 503
 //   PUT /__bucket/<key>       puts an object in the bound bucket (the
 //                             desktop's S3 upload to the same R2 bucket)
 //   DELETE /__bucket/<key>    deletes it
@@ -84,6 +85,10 @@ const server = createServer(async (req, res) => {
       return;
     }
     const stall = req.url === stalled.path && JSON.parse(body.toString()).deviceId === stalled.device;
+    if (stall && stalled.fail) {
+      res.writeHead(503).end();
+      return;
+    }
     if (stall && !stalled.lost) await new Promise((go) => waiting.push(go));
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);

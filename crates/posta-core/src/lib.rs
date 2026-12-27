@@ -535,7 +535,8 @@ impl Posta {
             tx.commit()?;
             Ok(id)
         })?;
-        self.inner.secrets.set(&id, &connected.secrets)?;
+        self.save_secret(&id, &connected.secrets)?;
+        self.sign_in_is_new(&id, 0)?;
         // A reconnect may add the statistics permission: ask again.
         self.forget_analytics(&id);
         self.changed();
@@ -1429,7 +1430,7 @@ impl Posta {
             Value::Object(m) => m,
             _ => unreachable!("struct serializes to an object"),
         };
-        self.inner.secrets.set(MEDIA_BUCKET_KEY, &map)?;
+        self.save_secret(MEDIA_BUCKET_KEY, &map)?;
         self.bucket_changed()?;
         Ok(self.media_bucket().await?.unwrap_or_default())
     }
@@ -1468,7 +1469,7 @@ impl Posta {
 
     /// Forgets the bucket settings.
     pub async fn clear_media_bucket(&self) -> Result<()> {
-        self.inner.secrets.delete(MEDIA_BUCKET_KEY)?;
+        self.drop_secret(MEDIA_BUCKET_KEY)?;
         self.bucket_changed()?;
         Ok(())
     }
