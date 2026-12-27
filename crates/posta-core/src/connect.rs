@@ -296,7 +296,7 @@ impl Posta {
             .prepare_server_sign_in(&ctx, &base, saved.as_ref())
             .await?;
         if saved.as_ref() != Some(&prepared.app.fields) {
-            self.inner.secrets.set(&key, &prepared.app.fields)?;
+            self.save_secret(&key, &prepared.app.fields)?;
         }
         self.start_session(
             provider,
@@ -577,7 +577,7 @@ impl Posta {
             // The server no longer knows Posta's registration (deleted
             // there): forget it, so the next sign-in registers again.
             Err(e @ ProviderError::Disconnected(_)) if per_server => {
-                let _ = self.inner.secrets.delete(&key);
+                let _ = self.drop_secret(&key);
                 return Err(e.into());
             }
             Err(e) => return Err(e.into()),
@@ -587,7 +587,7 @@ impl Posta {
             .secrets
             .entry(APP)
             .or_insert_with(|| Value::Object(app.fields.clone()));
-        self.inner.secrets.set(&key, &app.fields)?;
+        self.save_secret(&key, &app.fields)?;
         let declined = declined_options(p.as_ref(), &options, &connected.secrets);
 
         if p.needs_account_selection() {
@@ -729,7 +729,7 @@ impl Posta {
     /// Forgets the saved app credentials of `provider` (existing channels
     /// keep working: each keeps the credentials it was created with).
     pub async fn clear_oauth_app(&self, provider: &str) -> Result<()> {
-        self.inner.secrets.delete(&app_key(provider))
+        self.drop_secret(&app_key(provider))
     }
 
     // ------------------------------------------------------------ refresh
@@ -805,6 +805,12 @@ impl Posta {
         // And one per channel across processes (the app, `posta`, the MCP
         // server): the other one's new tokens are read below.
         let _file = self.refresh_file_lock(channel_id).await;
+        if self
+            .sync_enabled()
+            .map_err(|e| ProviderError::Retryable(e.to_string()))?
+        {
+            return self.sync_refreshed(p, channel_id, used).await;
+        }
         // The relay holds this sign-in (a platform whose refresh tokens are
         // used once): it comes back, with the tokens the relay renewed,
         // before this computer refreshes (`relay::sync`).
@@ -812,7 +818,7 @@ impl Posta {
             .relay_has_lease(channel_id)
             .map_err(|e| ProviderError::Retryable(e.to_string()))?
         {
-            self.relay_reclaim_lease(channel_id)
+            self.relay_reclaim_lease(channel_id, false)
                 .await
                 .map_err(ProviderError::Retryable)?;
         }
@@ -841,13 +847,23 @@ impl Posta {
             }
             Err(e) => return Err(e),
         };
+        self.save_sign_in(channel_id, &new).await?;
+        Ok(new)
+    }
+
+    /// Saves a renewed sign-in.
+    pub(crate) async fn save_sign_in(
+        &self,
+        channel_id: &str,
+        new: &Secrets,
+    ) -> std::result::Result<(), ProviderError> {
         // The platform may have retired the old refresh token already, so
         // the new sign-in is worth a few tries (a keychain that is briefly
         // locked or busy). If it still can't be saved, nothing is sent with
         // it: the error says so and the channel may need reconnecting.
         let mut tries = 0;
         loop {
-            match self.inner.secrets.set(channel_id, &new) {
+            match self.save_secret(channel_id, new) {
                 Ok(()) => break,
                 Err(e) if tries < SECRET_SAVE_WAITS.len() => {
                     tracing::warn!(
@@ -868,7 +884,7 @@ impl Posta {
             }
         }
         self.changed();
-        Ok(new)
+        Ok(())
     }
 
     /// Refreshes ahead of time when the stored token expires within five
@@ -891,6 +907,9 @@ impl Posta {
     /// end it (`Provider::renew_idle`). One that is refused marks the channel
     /// for reconnecting; other trouble waits for the next time.
     pub async fn renew_idle_sign_ins(&self) {
+        if !self.background_allowed().await.unwrap_or(false) {
+            return;
+        }
         let channels = match self.channels().await {
             Ok(c) => c,
             Err(e) => return tracing::warn!("sign-ins: {e}"),
@@ -904,7 +923,7 @@ impl Posta {
                 continue;
             };
             // The relay renews what it holds: taken back only once expired.
-            let left = match self.relay_has_lease(&ch.id) {
+            let left = match self.relay_uses_sign_in(&ch.id) {
                 Ok(false) => left,
                 _ => chrono::Duration::zero(),
             };

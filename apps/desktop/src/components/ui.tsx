@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Cancel01Icon, Loading03Icon, Tick02Icon, Video01Icon, ViewIcon, ViewOffSlashIcon } from "./icons";
+import { Cancel01Icon, Image01Icon, Loading03Icon, Tick02Icon, Video01Icon, ViewIcon, ViewOffSlashIcon } from "./icons";
 import type { Channel, PostStatus } from "../lib/types";
 import { PlatformMark } from "../lib/platforms";
 import { isTestArea } from "../lib/pinterest";
-import { mediaUrl } from "../lib/api";
+import { useMediaFile } from "../lib/mediaFile";
 import { t } from "../i18n";
 
 // ---------------------------------------------------------------- buttons
@@ -422,14 +422,28 @@ export function MediaThumb({
   controls = false,
   alt = "",
 }: {
-  media: { path: string; mime: string };
+  media: { id?: string; path: string; mime: string };
   className?: string;
   controls?: boolean;
   alt?: string;
 }) {
-  const [broken, setBroken] = useState(false);
+  const file = useMediaFile(media);
   const isVideo = media.mime.startsWith("video/");
-  if (isVideo && broken) {
+  if (file.state === "fetching") {
+    return (
+      <span className={`flex items-center justify-center bg-side text-muted ${className}`} role="img" aria-label={t("sync.media.fetching")} title={t("sync.media.fetching")}>
+        <Loading03Icon size={16} className="animate-spin" aria-hidden />
+      </span>
+    );
+  }
+  if (!isVideo && file.state === "missing") {
+    return (
+      <span className={`flex items-center justify-center bg-side text-muted ${className}`} role="img" aria-label={alt || t("sync.media.missing")} title={t("sync.media.missing")}>
+        <Image01Icon size={16} aria-hidden />
+      </span>
+    );
+  }
+  if (isVideo && file.state === "missing") {
     return (
       <span className={`flex flex-col items-center justify-center gap-1 bg-[#2b2b2b] text-[11px] text-white/80 ${className}`} role="img" aria-label={alt || t("media.video")}>
         <Video01Icon size={16} aria-hidden />
@@ -439,9 +453,10 @@ export function MediaThumb({
   }
   if (isVideo) {
     // "#t=0.1" asks for an early frame so the poster isn't black.
-    const src = mediaUrl(media);
+    const src = file.src ?? "";
     return (
       <video
+        key={file.attempt}
         src={src.startsWith("data:") ? src : `${src}#t=0.1`}
         className={`bg-[#2b2b2b] ${className}`}
         muted
@@ -449,11 +464,11 @@ export function MediaThumb({
         preload="metadata"
         controls={controls}
         aria-label={alt || t("media.video")}
-        onError={() => setBroken(true)}
+        onError={file.onError}
       />
     );
   }
-  return <img src={mediaUrl(media)} alt={alt} className={className} />;
+  return <img key={file.attempt} src={file.src ?? ""} alt={alt} className={className} onError={file.onError} />;
 }
 
 // ---------------------------------------------------------------- misc

@@ -1158,6 +1158,9 @@ impl Posta {
     pub async fn run_replies_once(&self) -> Result<ReplyRun> {
         let mut run = ReplyRun::default();
         self.replies_sweep()?;
+        if !self.background_allowed().await? {
+            return Ok(run);
+        }
         let channels: Vec<String> = self.db(|c| {
             let mut st = c.prepare(
                 "SELECT DISTINCT channel_id FROM reply_rules WHERE enabled = 1 \
@@ -1325,6 +1328,8 @@ impl Posta {
         }
         let secrets = match self.inner.secrets.get(channel_id) {
             Ok(Some(s)) => s,
+            // On its way from another computer.
+            Ok(None) if self.sync_enabled()? => return Ok(None),
             Ok(None) => {
                 let _ = self.mark_reconnect(channel_id);
                 return Ok(None);
@@ -1727,6 +1732,27 @@ impl Posta {
             Claim::Gone => return Ok(false),
         };
         self.changed();
+        let key = format!("reply/{comment_id}");
+        let asked = self.sync_claim_auto(&key, Some(&channel_id)).await;
+        if !matches!(asked, Ok(true)) {
+            // Answered by another computer or by the relay; or, when the
+            // relay can't be asked, it waits for the next run.
+            let (state, back, message) = match &asked {
+                Ok(_) => ("cancelled", 0, Some(Msg::SyncDoneElsewhere.to_string())),
+                Err(_) => ("waiting", 1, None),
+            };
+            self.db(|c| {
+                c.execute(
+                    "UPDATE reply_jobs SET state = ?2, attempts = attempts - ?3, \
+                     claimed_at = NULL, message = ?4, updated_at = ?5 \
+                     WHERE id = ?1 AND state = 'sending'",
+                    params![id, state, back, message, now],
+                )?;
+                Ok(())
+            })?;
+            self.changed();
+            return asked;
+        }
         let sent = self.post_reply(&p, &ch, &comment_id, &reply).await;
         self.record_reply(id, &channel_id, attempts, &platform, &p, &ch, sent)?;
         Ok(true)
@@ -1761,6 +1787,9 @@ impl Posta {
     ) -> std::result::Result<String, CommentError> {
         let secrets = match self.inner.secrets.get(&ch.id) {
             Ok(Some(s)) => s,
+            Ok(None) if self.sync_enabled().unwrap_or(false) => {
+                return Err(CommentError::Retry(Msg::SignInNotHereYet.to_string()));
+            }
             Ok(None) => return Err(CommentError::Disconnected("the sign-in is missing".into())),
             Err(e) => return Err(CommentError::Retry(e.to_string())),
         };

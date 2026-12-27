@@ -339,6 +339,9 @@ impl Posta {
         let _one = COLLECT.lock().await;
         let now = self.now();
         let stale = now - Duration::hours(STALE_AFTER_HOURS);
+        // What every computer of the workspace sees is told by one: the
+        // sender. Nobody knows who that is yet: told later.
+        let sender = self.sync_sender_known_or_alone()?;
         let saved: Option<State> = self
             .db(|c| db::get_setting(c, NOTICES_STATE_KEY))?
             .and_then(|s| serde_json::from_str(&s).ok());
@@ -440,7 +443,7 @@ impl Posta {
 
         // Late posts not reported yet.
         for p in &late_posts {
-            if state.late.contains(&p.id) {
+            if sender != Some(true) || state.late.contains(&p.id) {
                 continue;
             }
             let detail = Some(
@@ -450,11 +453,13 @@ impl Posta {
             let at = p.publish_at.unwrap_or(now);
             events.push(self.event_for(NoticeKind::Attention, p, detail, at).await);
         }
-        state.late = late_now;
+        if sender.is_some() {
+            state.late = late_now;
+        }
 
         // Channels that need reconnecting, newly.
         for c in &reconnect_now {
-            if state.reconnect.contains(&c.id) {
+            if sender != Some(true) || state.reconnect.contains(&c.id) {
                 continue;
             }
             events.push(NoticeEvent {
@@ -468,7 +473,9 @@ impl Posta {
                 at: now,
             });
         }
-        state.reconnect = reconnect_ids;
+        if sender.is_some() {
+            state.reconnect = reconnect_ids;
+        }
 
         if state != before {
             self.save_notice_state(&state)?;

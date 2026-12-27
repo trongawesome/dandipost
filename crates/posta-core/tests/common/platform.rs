@@ -360,6 +360,33 @@ impl Platform {
         self.state.lock().unwrap().posts.clone()
     }
 
+    /// The whole browser sign-in in `posta`, picking account `a1`.
+    pub async fn connect(&self, posta: &Posta) -> Channel {
+        let mut f = Fields::new();
+        f.insert("client_id".into(), json!("cid"));
+        let start = posta.begin_connect("mock-oauth", f).await.unwrap();
+        let p = posta.clone();
+        let sid = start.session_id.clone();
+        let waiting = tokio::spawn(async move { p.finish_connect(&sid).await });
+        let (_, status) = self.browse(&start.auth_url).await;
+        assert_eq!(status, 200);
+        match waiting.await.unwrap().unwrap() {
+            ConnectOutcome::ChooseAccount {
+                session_id,
+                accounts,
+                ..
+            } => {
+                assert_eq!(accounts.len(), 2);
+                posta
+                    .choose_accounts(&session_id, vec!["a1".into()])
+                    .await
+                    .unwrap()
+                    .remove(0)
+            }
+            other => panic!("expected account choice, got {other:?}"),
+        }
+    }
+
     /// Plays the browser: reads the authorize URL, issues a code for it (bound
     /// to its PKCE challenge), and follows the redirect to `redirect_uri` with
     /// `state`. Returns the authorize URL's query and the HTTP status the
@@ -494,29 +521,7 @@ impl OEnv {
 
     /// The whole browser sign-in, picking account `a1`.
     pub async fn connect(&self) -> Channel {
-        let mut f = Fields::new();
-        f.insert("client_id".into(), json!("cid"));
-        let start = self.posta.begin_connect("mock-oauth", f).await.unwrap();
-        let p = self.posta.clone();
-        let sid = start.session_id.clone();
-        let waiting = tokio::spawn(async move { p.finish_connect(&sid).await });
-        let (_, status) = self.platform.browse(&start.auth_url).await;
-        assert_eq!(status, 200);
-        match waiting.await.unwrap().unwrap() {
-            ConnectOutcome::ChooseAccount {
-                session_id,
-                accounts,
-                ..
-            } => {
-                assert_eq!(accounts.len(), 2);
-                self.posta
-                    .choose_accounts(&session_id, vec!["a1".into()])
-                    .await
-                    .unwrap()
-                    .remove(0)
-            }
-            other => panic!("expected account choice, got {other:?}"),
-        }
+        self.platform.connect(&self.posta).await
     }
 
     pub fn secrets(&self, channel: &str) -> serde_json::Map<String, Value> {

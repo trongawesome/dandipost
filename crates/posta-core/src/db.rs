@@ -55,6 +55,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     Migration::new("reply_relay", crate::relay::replies::REPLY_RELAY_MIGRATION),
     Migration::new("assistant", crate::assistant::ASSISTANT_MIGRATION),
     Migration::new("held_posts", crate::scheduler::HELD_POSTS_MIGRATION),
+    Migration::new("sync", crate::sync::schema::SYNC_MIGRATION),
 ];
 
 /// The first schema (0.1).
@@ -318,7 +319,8 @@ pub fn open(path: &Path) -> Result<Connection> {
             conn.pragma_update(None, "journal_mode", "WAL")?;
             conn.pragma_update(None, "synchronous", "FULL")?;
             conn.pragma_update(None, "foreign_keys", "ON")?;
-            migrate(&conn)
+            migrate(&conn)?;
+            crate::sync::schema::refresh_triggers(&conn)
         })();
         match setup {
             Err(Error::Db(e)) if is_busy(&e) && std::time::Instant::now() < deadline => {
@@ -431,7 +433,10 @@ pub fn register_functions(conn: &Connection) -> Result<()> {
     conn.create_scalar_function("posta_lower", 1, flags, |ctx| {
         Ok(ctx.get::<Option<String>>(0)?.map(|s| s.to_lowercase()))
     })?;
-    Ok(())
+    // `Posta::open_with` registers it again with its own clock.
+    let dir = conn.path().and_then(|p| Path::new(p).parent());
+    let media = dir.unwrap_or(Path::new("")).join("media");
+    crate::sync::register_stamp(conn, std::sync::Arc::new(crate::clock::SystemClock), &media)
 }
 
 /// Brings the schema up to date.
@@ -463,7 +468,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         return Err(Error::NewerData);
     }
     conn.execute_batch("BEGIN IMMEDIATE")?;
-    match migrate_locked(conn) {
+    match crate::sync::schema::without_triggers(conn, || migrate_locked(conn)) {
         Ok(()) => {
             conn.execute_batch("COMMIT")?;
             Ok(())
@@ -1254,6 +1259,7 @@ mod tests {
                 "reply_relay",
                 "assistant",
                 "held_posts",
+                "sync",
             ]
         );
         let unique: std::collections::HashSet<_> = names.iter().collect();

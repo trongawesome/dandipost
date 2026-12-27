@@ -222,7 +222,7 @@ impl Posta {
             Value::Object(m) => m,
             _ => unreachable!("an object"),
         };
-        self.inner.secrets.set(EMAIL_PASSWORD_KEY, &map)
+        self.save_secret(EMAIL_PASSWORD_KEY, &map)
     }
 
     /// The saved mail settings, password left out; `None` when not set up.
@@ -297,7 +297,7 @@ impl Posta {
     pub fn set_email_settings(&self, s: EmailSettings) -> Result<EmailSettings> {
         let s = self.complete_email(s)?;
         if s.password.is_empty() {
-            self.inner.secrets.delete(EMAIL_PASSWORD_KEY)?;
+            self.drop_secret(EMAIL_PASSWORD_KEY)?;
         } else {
             self.save_mail_secret(&s.password, &s.host, s.port)?;
         }
@@ -314,7 +314,7 @@ impl Posta {
 
     /// Forgets the mail settings and password.
     pub fn clear_email_settings(&self) -> Result<()> {
-        self.inner.secrets.delete(EMAIL_PASSWORD_KEY)?;
+        self.drop_secret(EMAIL_PASSWORD_KEY)?;
         self.db(|c| db::delete_setting(c, EMAIL_SETTINGS_KEY))?;
         self.changed();
         Ok(())

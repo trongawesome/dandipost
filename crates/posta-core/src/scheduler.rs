@@ -64,7 +64,7 @@ use crate::providers::{
 };
 use crate::types::{LateAction, MediaRef, Post, PostStatus, SchedulerStatus, SendFrom};
 
-const HEARTBEAT_KEY: &str = "scheduler_heartbeat";
+pub(crate) const HEARTBEAT_KEY: &str = "scheduler_heartbeat";
 
 /// Migration "claim_owner": who claimed a post that is being sent or
 /// checked, and when that claim was last confirmed. A claim another live
@@ -128,6 +128,9 @@ pub struct SchedulerConfig {
     pub release_checks: Vec<chrono::Duration>,
 }
 
+/// How long the loop waits, at least, with posts due that aren't sent from
+/// here now.
+const WAITS_FOR_OTHERS: Duration = Duration::from_secs(5);
 /// Bounds of a provider's `pending_check_after`.
 const MIN_CHECK_AFTER: Duration = Duration::from_secs(1);
 const MAX_CHECK_AFTER: Duration = Duration::from_secs(5 * 60);
@@ -251,6 +254,9 @@ pub(crate) enum Outcome {
     /// A held post's upload was still unfinished long after its time: it is
     /// stopped, and the person decides (as any late post).
     Late,
+    /// Nothing was sent: the relay gave the post's claim to someone else,
+    /// or couldn't be asked. The post is as it was before.
+    NotClaimed(String),
 }
 
 impl Outcome {
@@ -406,7 +412,9 @@ impl Posta {
             )?;
             let mut st = c.prepare(&format!(
                 "SELECT p.id, ch.name FROM posts p JOIN channels ch ON ch.id = p.channel_id \
-                 WHERE p.status = 'publishing' AND p.pending_data IS NULL AND {ABANDONED}"
+                 WHERE p.status = 'publishing' AND p.pending_data IS NULL AND {ABANDONED} \
+                 AND (p.claim_owner IS NOT NULL \
+                   OR NOT EXISTS (SELECT 1 FROM sync_state WHERE key = 'sync_id'))"
             ))?;
             let rows: Vec<(String, String)> = st
                 .query_map(params![now, me, stale], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -510,6 +518,11 @@ impl Posta {
                 }
             })
         };
+        // The other computers' changes come in, this one's go out (`sync`).
+        let sync = {
+            let this = self.clone();
+            tokio::spawn(async move { this.run_sync().await })
+        };
         // Channels nothing uses keep their sign-in.
         let idle = {
             let this = self.clone();
@@ -545,6 +558,7 @@ impl Posta {
         plugs.abort();
         replies.abort();
         relay.abort();
+        sync.abort();
         idle.abort();
         // Let sends in progress finish so they are not left unconfirmed.
         let _ = tokio::time::timeout(Duration::from_secs(30), async {
@@ -580,7 +594,14 @@ impl Posta {
         let until = (next.with_timezone(&Utc) - self.now())
             .to_std()
             .unwrap_or(Duration::ZERO);
-        Ok(until.clamp(Duration::from_millis(50), poll))
+        // Due and still there: another computer sends it, or the relay
+        // can't be asked. It isn't asked twenty times a second.
+        let least = if until.is_zero() && self.sync_enabled()? {
+            WAITS_FOR_OTHERS
+        } else {
+            Duration::from_millis(50)
+        };
+        Ok(until.clamp(least.min(poll), poll))
     }
 
     // -------------------------------------------------------------- internals
@@ -590,7 +611,7 @@ impl Posta {
     fn candidates(&self, now: Option<DateTime<Utc>>) -> Result<Vec<Candidate>> {
         let limit = now.map(ts).unwrap_or_else(|| "9999".into());
         self.db(|c| {
-            let mut st = c.prepare(
+            let mut st = c.prepare(&format!(
                 "SELECT p.id, ch.provider, COALESCE(p.retry_at, p.handoff_at, p.publish_at) AS due, \
                         COALESCE(p.retry_at, p.publish_at), p.late_ok \
                  FROM posts p \
@@ -600,8 +621,9 @@ impl Posta {
                    AND COALESCE(p.retry_at, p.handoff_at, p.publish_at) IS NOT NULL \
                    AND COALESCE(p.retry_at, p.handoff_at, p.publish_at) <= ?1 \
                    AND (p.parent_id IS NULL OR parent.status = 'published') \
-                 ORDER BY due",
-            )?;
+                   AND NOT {} ORDER BY due",
+                crate::sync::CLAIMED_ELSEWHERE
+            ))?;
             let rows = st.query_map(params![limit], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
@@ -645,8 +667,10 @@ impl Posta {
     pub async fn dispatch_due(&self) -> Result<Vec<JoinHandle<()>>> {
         // Results of earlier sends that the database refused to save.
         self.save_unsaved_results();
+        // Not in step with the other computers: nothing new goes out.
+        let may_send = self.sync_allows_sending()?;
         // Recurring posts whose turn came get their next occurrence first.
-        if let Err(e) = self.materialize_series().await {
+        if may_send && let Err(e) = self.materialize_series().await {
             tracing::error!("scheduler: recurring posts: {e}");
         }
         let now = self.now();
@@ -703,10 +727,34 @@ impl Posta {
                 this.inner.in_flight.lock().unwrap().remove(&id);
             }));
         }
-        for c in self.candidates(Some(now))? {
-            if !c.late_ok && c.late_ref < now - window {
-                continue; // late: waits for resolve_late
+        // Late ones wait for resolve_late.
+        let on_time = |c: &Candidate| c.late_ok || c.late_ref >= now - window;
+        let due = || -> Result<Vec<Candidate>> {
+            let mut due = self.candidates(Some(now))?;
+            due.retain(on_time);
+            Ok(due)
+        };
+        let due = if !may_send {
+            Vec::new()
+        } else if !self.sync_enabled()? {
+            due()?
+        } else {
+            // In step with the other computers first, which may change what
+            // is due.
+            match self.sync_before_sending(!due()?.is_empty()).await? {
+                None => Vec::new(),
+                Some(sender) => {
+                    let mut mine = Vec::new();
+                    for c in due()? {
+                        if sender || c.late_ok || self.sync_asked_here(&c.id, c.due)? {
+                            mine.push(c);
+                        }
+                    }
+                    mine
+                }
             }
+        };
+        for c in due {
             if !self.inner.in_flight.lock().unwrap().insert(c.id.clone()) {
                 continue;
             }
@@ -892,6 +940,14 @@ impl Posta {
             .publish_ctx(provider.as_ref(), id)
             .with_scheduled_for(scheduled_for);
 
+        // From here on it may go out, so only with the claim.
+        match self.sync_claim(id).await {
+            // Told now: if this computer stops here, the others know why
+            // the post is theirs to look at.
+            Ok(true) => self.inner.sync_soon.notify_one(),
+            Ok(false) => return Outcome::NotClaimed("sent from elsewhere".into()),
+            Err(e) => return Outcome::NotClaimed(e.to_string()),
+        }
         let mut refreshed = false;
         loop {
             let result = self
@@ -1044,6 +1100,14 @@ impl Posta {
     ) -> std::result::Result<OutgoingPost, Outcome> {
         let mut media = Vec::new();
         for m in &post.media {
+            let ids: Vec<&str> = [Some(&*m.id), m.thumbnail_id.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect();
+            if let Err(e) = self.sync_fetch_files(&ids).await {
+                let detail = e.to_string().into();
+                return Err(Outcome::Retry(Msg::PrepareFailed { detail }.into()));
+            }
             if !std::path::Path::new(&m.path).exists() {
                 return Err(Outcome::Failed(
                     Msg::MediaFileMissing {
@@ -1099,6 +1163,9 @@ impl Posta {
         }
         match self.inner.secrets.get(&channel.id) {
             Ok(Some(s)) => Ok((channel, s)),
+            Ok(None) if self.sync_enabled().unwrap_or(false) => {
+                Err(Outcome::Retry(Msg::SignInNotHereYet.into()))
+            }
             Ok(None) => Err(Outcome::Disconnected(Msg::SignInMissing.into())),
             Err(e) => Err(Outcome::Retry(
                 Msg::SignInUnreadable {
@@ -1737,6 +1804,26 @@ impl Posta {
                     )?;
                     ("late", None)
                 }
+                Outcome::NotClaimed(why) => {
+                    // No news for the other computers: the round stays.
+                    let round = "SELECT round, settled FROM sync_rounds WHERE post_id = ?1";
+                    let before: Option<(i64, i64)> = tx
+                        .query_row(round, [id], |r| Ok((r.get(0)?, r.get(1)?)))
+                        .optional()?;
+                    tx.execute(
+                        "UPDATE posts SET status = 'scheduled', attempts = MAX(attempts - 1, 0), \
+                         updated_at = COALESCE((SELECT claimed_at FROM posts WHERE id = ?1), ?2) \
+                         WHERE id = ?1",
+                        params![id, now],
+                    )?;
+                    if let Some((round, settled)) = before {
+                        tx.execute(
+                            "UPDATE sync_rounds SET round = ?2, settled = ?3 WHERE post_id = ?1",
+                            params![id, round, settled],
+                        )?;
+                    }
+                    ("not_claimed", Some(why))
+                }
                 Outcome::Pending(data, delay) => {
                     tx.execute(
                         "UPDATE posts SET pending_data = ?2, pending_checks = 0, pending_errors = 0, \
@@ -1854,6 +1941,9 @@ impl Posta {
         }
         self.changed();
         self.inner.notify.notify_one();
+        if !matches!(outcome, Outcome::NotClaimed(_)) {
+            self.inner.sync_soon.notify_one();
+        }
         if let Some(e) = event {
             self.post_event(id, e);
         }
@@ -1871,6 +1961,7 @@ fn outcome_word(o: &Outcome) -> &'static str {
         Outcome::Retry(_) => "retry",
         Outcome::NeedsReview(_) => "needs review",
         Outcome::Late => "late",
+        Outcome::NotClaimed(_) => "not claimed",
     }
 }
 
@@ -1910,7 +2001,7 @@ fn set_final(c: &Connection, id: &str, status: &str, msg: &str, now: &str) -> Re
     Ok(())
 }
 
-fn fail_rest_of_thread(c: &Connection, id: &str, msg: &str, now: &str) -> Result<()> {
+pub(crate) fn fail_rest_of_thread(c: &Connection, id: &str, msg: &str, now: &str) -> Result<()> {
     for d in descendants(c, id)? {
         c.execute(
             "UPDATE posts SET status = 'failed', error = ?2, updated_at = ?3 \

@@ -93,6 +93,8 @@ The token stays in your computer's keychain. Posta uses it only to set up, updat
 
 | Problem | Fix |
 |---|---|
+| "This Cloudflare account already has a Posta relay" | Another workspace or computer set it up. To use the same workspace on several computers, join it with a pairing code ([sync.md](sync.md)). For a second workspace, use another Cloudflare account. **Replace that relay** stops the one that is there. |
+| "This computer's clock is … minutes off" | Set the date and time in the system settings and try again. |
 | "Cloudflare did not accept this token" | Copy the token again, or create a new one with Posta's button. |
 | "this Cloudflare token is missing a permission Posta needs" | Create a new token with Posta's button, which fills in the permissions. |
 | "your relay is deployed but did not pass its test" | A new relay's address can take a minute to come up. Choose **Check relay** in a minute. |

@@ -1846,5 +1846,95 @@
         "fix": "The public address is wrong or public access is off. Check step 2 of the optional section, or clear the public address field."
       }
     ]
+  },
+  "sync-lost-computer": {
+    "limits": [
+      "You can: Lock the lost computer out. Posta has already changed your relay's key and your workspace's key, so it gets nothing new.",
+      "You can't: Delete what is on it. It keeps the posts, pictures and sign-ins it had, which is why the last steps are about those."
+    ],
+    "before": [
+      "Posta open on this computer.",
+      "Your Cloudflare sign-in."
+    ],
+    "steps": [
+      {
+        "title": "Open Cloudflare's token page.",
+        "part": "Change the Cloudflare token",
+        "body": "The lost computer has the token Posta used until now. This link fills in the permissions for a new one.",
+        "link": "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers%5Fscripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account%5Fsettings%22%2C%22type%22%3A%22read%22%7D%5D&accountId=*&zoneId=all&name=Posta%20Relay"
+      },
+      {
+        "title": "Check that the permissions read Workers Scripts: Edit and Account Settings: Read, then choose Continue to summary and Create Token.",
+        "part": "Change the Cloudflare token",
+        "body": "",
+        "link": null
+      },
+      {
+        "title": "Copy the token, paste it into Posta and choose Use this token.",
+        "part": "Change the Cloudflare token",
+        "check": "new_token",
+        "body": "Posta tries the token before it saves it.",
+        "link": null
+      },
+      {
+        "title": "Delete the old token in Cloudflare.",
+        "part": "Change the Cloudflare token",
+        "check": "old_token",
+        "body": "It is the older of the two named Posta Relay. Open the menu at the end of its row and choose Delete.",
+        "link": "https://dash.cloudflare.com/profile/api-tokens"
+      },
+      {
+        "title": "In Cloudflare, go to Storage & databases, then R2, then Overview. Under Account Details, click Manage next to API Tokens.",
+        "part": "Change the bucket's access key",
+        "body": "The lost computer also has the key of your bucket. The files for sync are encrypted, but the key can delete them.",
+        "link": "https://dash.cloudflare.com"
+      },
+      {
+        "title": "Create a token with Object Read and Write for your bucket, and enter its two keys in Posta under Settings, Media hosting.",
+        "part": "Change the bucket's access key",
+        "body": "",
+        "link": null
+      },
+      {
+        "title": "Delete the old R2 token.",
+        "part": "Change the bucket's access key",
+        "body": "",
+        "link": null
+      },
+      {
+        "title": "Choose Show the new pairing code and enter it on each of your other computers.",
+        "part": "Bring your other computers back",
+        "check": "computers_back",
+        "body": "There, it goes into Settings, Sync, Join a synced workspace. The workspace on that computer stays, with the changes you made meanwhile.",
+        "link": null
+      },
+      {
+        "title": "On each platform, sign out other sessions or remove your app's access, where the platform offers it.",
+        "part": "Reconnect your channels",
+        "body": "The lost computer has the sign-ins of your channels.",
+        "link": null
+      },
+      {
+        "title": "In Posta, open Channels and choose Reconnect for each channel.",
+        "part": "Reconnect your channels",
+        "body": "",
+        "link": null
+      }
+    ],
+    "fields": [],
+    "troubleshooting": [
+      {
+        "problem": "\"this Cloudflare token is missing a permission Posta needs\"",
+        "fix": "Create the token with the link in the first step and don't change the permissions it fills in."
+      },
+      {
+        "problem": "Posta says that the old token still works",
+        "fix": "The other token was deleted, or Cloudflare needs a minute. Look at the list of tokens again and check the dates."
+      },
+      {
+        "problem": "A computer says that its code doesn't work any more",
+        "fix": "It got the code from before. Show the new pairing code here and enter that one."
+      }
+    ]
   }
 }

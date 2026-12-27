@@ -91,9 +91,9 @@ A comment inbox is deliberately not planned.
 
 ## 6. One workspace on several computers
 
-Decided by the owner (2026-12-17): sync through the person's own relay is free and open source; sync on Posta's servers is the paid version. Design: `superpowers/specs/2026-12-17-multi-device-sync-design.md` (not built).
+Decided by the owner (2026-12-17): sync through the person's own relay is free and open source; sync on Posta's servers is the paid version. The free half is built (27 December 2026; what is proven: `STATUS.md`). Design: `superpowers/specs/2026-12-17-multi-device-sync-design.md`.
 
-| | Free (planned) | Paid |
+| | Free | Paid |
 |---|---|---|
 | Same workspace on work, home and travel computers | Through the person's own relay: a Cloudflare account, the relay and its R2 bucket, then one pairing code per computer. Everything is encrypted with a key Cloudflare never sees | Hosted sync (*proposal*): the same protocol on Posta's servers, end-to-end encrypted, nothing to set up |
 

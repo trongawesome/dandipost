@@ -18,6 +18,7 @@ use rusqlite::params;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::client::{self, RelayError};
 use super::sync::{AUTO_SETTING, LAST_CONTACT_SETTING, LAST_PROBLEM_SETTING, RELAY_KEY};
 use super::{RELAY_VERSION, WORKER_JS};
 use crate::db;
@@ -28,6 +29,8 @@ use crate::{Error, Posta, Result};
 pub const CF_API: &str = "https://api.cloudflare.com/client/v4";
 /// The Worker's name in the person's account.
 pub const SCRIPT: &str = "posta-relay";
+/// In the relay's secret: a key the relay is being given.
+const NEXT_KEY: &str = "nextAuthKey";
 /// Secret-store entry of the Cloudflare token: `token`, `accountId`, `api`.
 pub const CF_KEY: &str = "relay-cloudflare";
 /// Setting: what was deployed (JSON: version, accountName, bucket, at).
@@ -410,16 +413,7 @@ impl Cf {
             "uploading the relay",
         )
         .await?;
-        self.ok(
-            self.http
-                .put(format!(
-                    "{}/accounts/{account}/workers/scripts/{SCRIPT}/schedules",
-                    self.api
-                ))
-                .json(&json!([{ "cron": CRON }])),
-            "setting its schedule",
-        )
-        .await?;
+        self.set_schedule(account).await?;
         self.ok(
             self.http
                 .post(format!(
@@ -431,6 +425,36 @@ impl Cf {
         )
         .await?;
         Ok(())
+    }
+
+    async fn set_schedule(&self, account: &str) -> Result<()> {
+        self.ok(
+            self.http
+                .put(format!(
+                    "{}/accounts/{account}/workers/scripts/{SCRIPT}/schedules",
+                    self.api
+                ))
+                .json(&json!([{ "cron": CRON }])),
+            "setting its schedule",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Whether the token still works, if Cloudflare says so.
+    async fn works(&self, account: &str) -> Option<bool> {
+        let own = format!("/accounts/{account}/tokens/verify");
+        for path in ["/user/tokens/verify", &own] {
+            let (status, v) = self.get(path).await.ok()?;
+            if v["success"] == true {
+                return Some(v["result"]["status"] == "active");
+            }
+            // An account's token isn't a user's.
+            if !matches!(status, 400 | 401 | 403 | 404) {
+                return None;
+            }
+        }
+        Some(false)
     }
 
     async fn delete(&self, account: &str) -> Result<()> {
@@ -482,13 +506,16 @@ impl Posta {
 
     /// Sets up the relay with a Cloudflare API token: checks it, deploys
     /// the Worker with new keys, and tests it. `account_id` picks one when
-    /// the token can use several accounts.
+    /// the token can use several accounts. A relay that is there already and
+    /// isn't this workspace's is only replaced with `replace`: whoever uses
+    /// it can't any more.
     pub async fn relay_connect(
         &self,
         token: &str,
         account_id: Option<&str>,
+        replace: bool,
     ) -> Result<RelayStatus> {
-        self.relay_connect_with(CF_API, token, account_id, None)
+        self.relay_connect_with(CF_API, token, account_id, replace, None)
             .await
     }
 
@@ -500,10 +527,15 @@ impl Posta {
         api: &str,
         token: &str,
         account_id: Option<&str>,
+        replace: bool,
         relay_url: Option<&str>,
     ) -> Result<RelayStatus> {
         let cf = Cf::new(api, token);
         let (account, account_name) = cf.account(account_id).await?;
+        let there = cf.script_exists(&account).await?;
+        if there && !replace && !self.relay_is_ours(&account)? {
+            return Err(Msg::RelayInUse.into());
+        }
         let sub = cf.subdomain(&account).await?;
         // Keys: the ones already in use (setting up again keeps the posts
         // it holds readable), else new.
@@ -518,15 +550,10 @@ impl Posta {
             .and_then(Value::as_str)
             .map(String::from)
             .unwrap_or_else(new_key);
-        let first = !cf.script_exists(&account).await?;
         let bucket = self.relay_bucket(&account).await;
-        cf.upload(&account, first, (&auth, &data), bucket.as_deref())
+        cf.upload(&account, !there, (&auth, &data), bucket.as_deref())
             .await?;
-        let mut s = crate::providers::Secrets::new();
-        s.insert("token".into(), json!(token.trim()));
-        s.insert("accountId".into(), json!(account));
-        s.insert("api".into(), json!(api));
-        self.inner.secrets.set(CF_KEY, &s)?;
+        self.save_cloudflare(api, token, &account)?;
         let url = relay_url
             .map(String::from)
             .unwrap_or_else(|| format!("https://{SCRIPT}.{sub}.workers.dev"));
@@ -534,6 +561,227 @@ impl Posta {
         self.relay_record_deploy(&account_name, bucket.as_deref())?;
         self.relay_self_test().await?;
         self.relay_status().await
+    }
+
+    /// Whether this workspace has the keys of the relay in `account`.
+    fn relay_is_ours(&self, account: &str) -> Result<bool> {
+        let keys = self.inner.secrets.get(RELAY_KEY)?.unwrap_or_default();
+        let cf = self.inner.secrets.get(CF_KEY)?.unwrap_or_default();
+        let theirs = cf.get("accountId").and_then(Value::as_str);
+        Ok(keys.contains_key("authKey") && theirs.is_none_or(|a| a == account))
+    }
+
+    fn save_cloudflare(&self, api: &str, token: &str, account: &str) -> Result<()> {
+        let mut s = crate::providers::Secrets::new();
+        s.insert("token".into(), json!(token.trim()));
+        s.insert("accountId".into(), json!(account));
+        s.insert("api".into(), json!(api));
+        self.inner.secrets.set(CF_KEY, &s)
+    }
+
+    /// The token that came with a pairing code.
+    pub(crate) fn save_cloudflare_token(&self, token: &str, account: &str) -> Result<()> {
+        let saved = self.inner.secrets.get(CF_KEY)?.unwrap_or_default();
+        let api = saved.get("api").and_then(Value::as_str).unwrap_or(CF_API);
+        self.save_cloudflare(api, token, account)
+    }
+
+    /// Uses another token, after trying it. `keep_old`: whether the one
+    /// before still works is shown until [`Self::relay_forget_old_token`].
+    pub(crate) async fn relay_set_token(&self, token: &str, keep_old: bool) -> Result<()> {
+        let token = token.trim();
+        if token.is_empty() {
+            return Err(Msg::CloudflareTokenRejected.into());
+        }
+        let (now, account) = self.relay_cf()?;
+        if token == now.token {
+            return Err(Msg::CloudflareTokenSame.into());
+        }
+        let cf = Cf::new(&now.api, token);
+        cf.account(Some(&account)).await?;
+        // Whether it may change the relay: this changes nothing.
+        cf.set_schedule(&account).await?;
+        let mut s = self.inner.secrets.get(CF_KEY)?.unwrap_or_default();
+        s.insert("token".into(), json!(token));
+        if keep_old {
+            s.entry("old").or_insert_with(|| json!(now.token));
+        }
+        self.inner.secrets.set(CF_KEY, &s)?;
+        self.changed();
+        Ok(())
+    }
+
+    /// Whether there is a new token, and whether the one a lost computer
+    /// has still works (`None`: Cloudflare didn't say).
+    pub(crate) async fn relay_old_token(&self) -> Result<(bool, Option<bool>)> {
+        let Ok((mut cf, account)) = self.relay_cf() else {
+            return Ok((false, None));
+        };
+        let s = self.inner.secrets.get(CF_KEY)?.unwrap_or_default();
+        let old = s.get("old").and_then(Value::as_str);
+        if let Some(old) = old {
+            cf.token = old.to_string();
+        }
+        Ok((old.is_some(), cf.works(&account).await))
+    }
+
+    pub(crate) fn relay_forget_old_token(&self) -> Result<()> {
+        if let Some(mut s) = self.inner.secrets.get(CF_KEY)?
+            && s.remove("old").is_some()
+        {
+            self.inner.secrets.set(CF_KEY, &s)?;
+        }
+        Ok(())
+    }
+
+    /// Whether the relay at `url` takes this key.
+    pub(crate) async fn relay_check_key(&self, url: &str, auth_key: &str) -> Result<()> {
+        match self.relay_ping_with(url, auth_key).await {
+            Ok(_) => Ok(()),
+            Err(e) if e.is_refusal() => Err(Msg::PairingCodeOld.into()),
+            Err(e) => Err(Error::Invalid(e.to_string())),
+        }
+    }
+
+    async fn relay_ping_with(
+        &self,
+        url: &str,
+        auth_key: &str,
+    ) -> std::result::Result<Value, RelayError> {
+        let ep = client::RelayEndpoint {
+            url: url.trim_end_matches('/').to_string(),
+            auth_key: base64::engine::general_purpose::STANDARD
+                .decode(auth_key)
+                .unwrap_or_default(),
+        };
+        let http = client::http_client();
+        client::call(&http, &ep, "/v1/ping", &json!({}), self.now()).await
+    }
+
+    /// Gives the relay a new key: whoever has the one before can't use it
+    /// any more. The new one is saved first, so that it isn't lost if
+    /// anything stops here ([`Self::relay_adopt_next_key`]).
+    pub(crate) async fn relay_new_auth_key(&self) -> Result<()> {
+        let (cf, account) = self.relay_cf()?;
+        let (_, name) = cf.account(Some(&account)).await?;
+        let mut s = self
+            .inner
+            .secrets
+            .get(RELAY_KEY)?
+            .ok_or(Msg::RelayNotSetUp)?;
+        let part = |s: &crate::providers::Secrets, k: &str| {
+            s.get(k)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        let next = match part(&s, NEXT_KEY) {
+            n if n.is_empty() => new_key(),
+            n => n,
+        };
+        s.insert(NEXT_KEY.into(), json!(next));
+        self.inner.secrets.set(RELAY_KEY, &s)?;
+        let first = !cf.script_exists(&account).await?;
+        let bucket = self.relay_bucket(&account).await;
+        let data = part(&s, "dataKey");
+        let sent = cf
+            .upload(&account, first, (&next, &data), bucket.as_deref())
+            .await;
+        if sent.is_ok() {
+            self.relay_record_deploy(&name, bucket.as_deref())?;
+        }
+        // Cloudflare takes a few seconds to use it everywhere.
+        let waits: &[u64] = if sent.is_ok() {
+            &[0, 1, 2, 4, 8, 15]
+        } else {
+            &[0]
+        };
+        for wait in waits {
+            tokio::time::sleep(Duration::from_secs(*wait)).await;
+            if self.relay_adopt_next_key().await? {
+                return Ok(());
+            }
+        }
+        sent?;
+        Err(Msg::RelayKeyNotTaken.into())
+    }
+
+    /// Uses the key the relay was being given, if it has it by now.
+    pub(crate) async fn relay_adopt_next_key(&self) -> Result<bool> {
+        let secrets = &self.inner.secrets;
+        let Some(mut s) = secrets.get(RELAY_KEY)? else {
+            return Ok(false);
+        };
+        let (Some(url), Some(next)) = (
+            s.get("url").and_then(Value::as_str),
+            s.get(NEXT_KEY).and_then(Value::as_str).map(String::from),
+        ) else {
+            return Ok(false);
+        };
+        if self.relay_ping_with(url, &next).await.is_err() {
+            return Ok(false);
+        }
+        s.insert("authKey".into(), json!(next));
+        s.remove(NEXT_KEY);
+        secrets.set(RELAY_KEY, &s)?;
+        self.changed();
+        Ok(true)
+    }
+
+    /// Refuses to go on with a relay that a newer Posta deployed: this one
+    /// would put an older version in its place. One that doesn't answer may
+    /// need just that.
+    pub(crate) async fn relay_not_newer(&self) -> Result<()> {
+        match self.relay_call("/v1/ping", &json!({})).await {
+            Ok(v) if v["version"].as_u64() > Some(RELAY_VERSION.into()) => {
+                Err(Msg::RelayNewer.into())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Everything the relay holds comes back to this computer: posts,
+    /// comment replies and sign-ins. Refused while it is sending something.
+    pub(crate) async fn relay_all_home(&self) -> Result<()> {
+        // Results first, so nothing finished is lost.
+        self.relay_sync_results_only().await;
+        let started = self.relay_take_back_all().await?;
+        if started > 0 {
+            return Err(Msg::RelayStillRunning { count: started }.into());
+        }
+        let leased: Vec<String> = self.db(|c| {
+            let mut st = c.prepare("SELECT channel_id FROM relay_leases WHERE owner = 'relay'")?;
+            let v = st
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()?;
+            Ok(v)
+        })?;
+        for ch in leased {
+            let _g = self.refresh_lock(&ch).lock_owned().await;
+            let _f = self.refresh_file_lock(&ch).await;
+            self.relay_reclaim_lease(&ch, false)
+                .await
+                .map_err(Error::Invalid)?;
+        }
+        Ok(())
+    }
+
+    /// Whether something was handed over since. The caller holds the relay
+    /// lock.
+    pub(crate) fn relay_has_something(&self) -> Result<bool> {
+        self.db(|c| {
+            Ok(c.query_row(
+                "SELECT EXISTS (SELECT 1 FROM posts WHERE handed_off = 2) \
+                   OR EXISTS (SELECT 1 FROM relay_leases WHERE owner = 'relay')",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+    }
+
+    /// The relay of a workspace this computer joined.
+    pub(crate) fn relay_record_joined(&self, version: u32, bucket: Option<&str>) -> Result<()> {
+        self.relay_record_deploy_of(None, bucket, version)
     }
 
     /// Records a deploy of this Posta's Worker with `bucket` bound, without
@@ -551,16 +799,16 @@ impl Posta {
         bucket: Option<&str>,
         version: u32,
     ) -> Result<()> {
-        self.relay_record_deploy_of("test", bucket, version)
+        self.relay_record_deploy_of(Some("test"), bucket, version)
     }
 
     fn relay_record_deploy(&self, account_name: &str, bucket: Option<&str>) -> Result<()> {
-        self.relay_record_deploy_of(account_name, bucket, RELAY_VERSION)
+        self.relay_record_deploy_of(Some(account_name), bucket, RELAY_VERSION)
     }
 
     fn relay_record_deploy_of(
         &self,
-        account_name: &str,
+        account_name: Option<&str>,
         bucket: Option<&str>,
         version: u32,
     ) -> Result<()> {
@@ -578,6 +826,7 @@ impl Posta {
     /// Deploys the Worker this Posta carries (same keys, same storage).
     pub async fn relay_update(&self) -> Result<RelayStatus> {
         let (cf, account) = self.relay_cf()?;
+        self.relay_not_newer().await?;
         let s = self
             .inner
             .secrets
@@ -609,26 +858,10 @@ impl Posta {
     /// (nothing is deleted: it might still send what it holds).
     pub async fn relay_remove(&self) -> Result<()> {
         let (cf, account) = self.relay_cf()?;
-        // Results first, so nothing finished is lost.
-        self.relay_sync_results_only().await;
-        let started = self.relay_take_back_all().await?;
-        if started > 0 {
-            return Err(Msg::RelayStillRunning { count: started }.into());
+        if self.sync_enabled()? {
+            return Err(Msg::SyncTurnOffFirst.into());
         }
-        let leased: Vec<String> = self.db(|c| {
-            let mut st = c.prepare("SELECT channel_id FROM relay_leases WHERE owner = 'relay'")?;
-            let v = st
-                .query_map([], |r| r.get(0))?
-                .collect::<rusqlite::Result<Vec<String>>>()?;
-            Ok(v)
-        })?;
-        for ch in leased {
-            let _g = self.refresh_lock(&ch).lock_owned().await;
-            let _f = self.refresh_file_lock(&ch).await;
-            self.relay_reclaim_lease(&ch)
-                .await
-                .map_err(Error::Invalid)?;
-        }
+        self.relay_all_home().await?;
         cf.delete(&account).await?;
         self.inner.secrets.delete(RELAY_KEY)?;
         self.inner.secrets.delete(CF_KEY)?;
@@ -669,11 +902,17 @@ impl Posta {
     /// ([`Posta::relay_force_back`]: a post whose time has passed or comes
     /// within the hour needs review, a later one is scheduled here again;
     /// if the relay is in fact still running, it may still send what it
-    /// holds, and a post could go out twice).
+    /// holds, and a post could go out twice). Sync ends here with it: other
+    /// computers of the workspace keep their copies, and don't hear of each
+    /// other any more.
     pub async fn relay_forget(&self) -> Result<RelayForget> {
         let mut out = RelayForget::default();
         if self.relay_endpoint().is_some() && self.relay_cf().is_ok() {
-            match self.relay_remove().await {
+            let normal = async {
+                self.sync_turn_off().await?;
+                self.relay_remove().await
+            };
+            match normal.await {
                 Ok(()) => {
                     out.removed = true;
                     out.worker_deleted = true;
@@ -695,6 +934,10 @@ impl Posta {
             // From here on Posta does not talk to the relay.
             self.inner.secrets.delete(RELAY_KEY)?;
             self.inner.secrets.delete(CF_KEY)?;
+            {
+                let _one = self.sync_locks().await;
+                self.sync_end_here()?;
+            }
             let forced = self.relay_force_back()?;
             self.relay_clear_settings()?;
             forced
@@ -764,6 +1007,18 @@ impl Posta {
         let reply_channels = reply_channels.max(0) as u64;
         let checks =
             reply_channels * (24 * 60 / crate::comment_replies::CHECK_EVERY_MINUTES) as u64;
+        // Computers that sync: each asks for changes once a minute while it
+        // is on, and sends its own up to six times a minute (counted: an hour
+        // of steady editing a day). The others also exchange as this one does.
+        const DAY: u64 = 24 * 60;
+        let computers = match self.sync_enabled()? {
+            true => self.sync_devices()?.len().max(1) as u64,
+            false => 0,
+        };
+        let others = computers.saturating_sub(1);
+        let sync_requests = computers * (DAY + 6 * 60) + others * 2 * DAY;
+        // The nonce of each call, and when the computer was last seen.
+        let sync_rows = computers * 2 * (DAY + 6 * 60) + others * 2 * DAY;
         Ok(RelayStatus {
             set_up: ep.is_some(),
             url: ep.map(|e| e.url),
@@ -791,13 +1046,15 @@ impl Posta {
             // ranges). Polling a platform runs inside the cron runs: it
             // costs subrequests of a run (40 of the 50 allowed), not
             // requests of the day.
-            daily_requests_estimate: 24 * 60 * 3 + MEDIA_FETCHES_PER_FILE * files.max(0) as u64,
+            daily_requests_estimate: 3 * DAY
+                + MEDIA_FETCHES_PER_FILE * files.max(0) as u64
+                + sync_requests,
             free_requests_per_day: FREE_REQUESTS_PER_DAY,
             reply_channels,
             reply_checks_per_day: checks,
             // A record a cron run, the nonce of each of this computer's
             // calls (two a minute), and the comment checks.
-            daily_rows_written_estimate: 24 * 60 * 3 + ROWS_PER_REPLY_CHECK * checks,
+            daily_rows_written_estimate: 3 * DAY + ROWS_PER_REPLY_CHECK * checks + sync_rows,
             free_rows_written_per_day: FREE_ROWS_WRITTEN_PER_DAY,
         })
     }

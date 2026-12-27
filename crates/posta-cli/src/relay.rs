@@ -8,6 +8,7 @@ use std::io::Read as _;
 use anyhow::{Result, bail};
 use clap::Subcommand;
 use posta_core::Posta;
+use posta_core::messages::Msg;
 use posta_core::relay::{RelayStatus, setup_guide};
 
 use crate::Out;
@@ -26,6 +27,10 @@ pub enum RelayCmd {
         /// The account to use, when the token can use several.
         #[arg(long)]
         account: Option<String>,
+        /// Replace a relay that another workspace or computer set up in this
+        /// account: that one stops, and what it holds is lost.
+        #[arg(long)]
+        replace: bool,
     },
     /// Reach the relay, run its self-test and bring results home.
     Check,
@@ -107,7 +112,7 @@ fn status_lines(s: &RelayStatus) -> String {
     l.join("\n")
 }
 
-fn token(from_stdin: bool) -> Result<String> {
+pub fn token(from_stdin: bool) -> Result<String> {
     let t = if from_stdin {
         let mut s = String::new();
         std::io::stdin().read_to_string(&mut s)?;
@@ -152,10 +157,16 @@ pub async fn run(posta: &Posta, out: &Out, cmd: RelayCmd) -> Result<()> {
         RelayCmd::Setup {
             token_from_stdin,
             account,
+            replace,
         } => {
             let t = token(token_from_stdin)?;
             note!("Setting up your relay and testing it. This takes up to a minute.");
-            let s = posta.relay_connect(&t, account.as_deref()).await?;
+            let s = match posta.relay_connect(&t, account.as_deref(), replace).await {
+                Err(e) if e.to_string() == Msg::RelayInUse.to_string() => {
+                    bail!("{e}. To replace it anyway, run again with --replace")
+                }
+                r => r?,
+            };
             out.print(&s, || {
                 format!("Your relay is set up.\n{}", status_lines(&s))
             })
@@ -199,7 +210,11 @@ pub async fn run(posta: &Posta, out: &Out, cmd: RelayCmd) -> Result<()> {
         }
         RelayCmd::Forget { yes } => {
             if !yes {
-                bail!("{FORGET_EXPLAINS} Run again with --yes");
+                let sync = match posta.sync_uses_relay().await? {
+                    Some(uses) => format!(" {uses}"),
+                    None => String::new(),
+                };
+                bail!("{FORGET_EXPLAINS}{sync} Run again with --yes");
             }
             let f = posta.relay_forget().await?;
             out.print(&f, || {

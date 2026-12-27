@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Add01Icon } from "../../components/icons";
 import { Cover, PlatformStack, groupTime, shownStatus } from "../../components/Cover";
+import { SyncMark } from "../../components/SyncNotices";
 import { PostPreview } from "../../components/PostPreview";
 import { Button, StatusDot } from "../../components/ui";
 import type { FreeSlot } from "../../components/ChannelOrg";
@@ -143,6 +144,7 @@ export function GroupRow({ group, time, selected, onSelect }: { group: CoverGrou
         <span className="flex items-center gap-1.5 text-[12px] text-muted">
           <StatusDot status={shownStatus(group).status} />
           {shownStatus(group).label}
+          <SyncMark posts={group.posts} />
           <span className="ms-1.5">
             <PlatformStack posts={group.posts} size={12} />
           </span>

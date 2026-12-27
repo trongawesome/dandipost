@@ -22,8 +22,11 @@ export interface GuideStep {
    * "bucket_domain_done" (the same, only ticking the step off, for a step
    * before the one that says it),
    * "bucket_domain_copy" (that domain, ready to copy).
+   * In the guide for a lost computer (Settings, Sync): "new_token" (Posta has
+   * another Cloudflare token), "old_token" (the one before stopped working),
+   * "computers_back" (every other computer has the new pairing code).
    */
-  check?: "bucket" | "bucket_domain" | "bucket_domain_done" | "bucket_domain_copy";
+  check?: "bucket" | "bucket_domain" | "bucket_domain_done" | "bucket_domain_copy" | "new_token" | "old_token" | "computers_back";
   body: string;
   /** Something to copy as it is, such as a command, shown in a copy box. */
   copy?: string;

@@ -13,9 +13,13 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::media_host::hmac_sha256;
+use crate::messages::Msg;
 
 /// How long one request to the relay may take.
 pub const RELAY_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How far apart the clocks may be (`SKEW_SECONDS` in `relay/worker.ts`).
+const MAX_SKEW_SECONDS: i64 = 300;
 
 /// Where the relay is and the key that signs requests to it.
 #[derive(Clone)]
@@ -42,6 +46,17 @@ pub enum RelayError {
     /// The request may have been processed: a timeout after sending, an
     /// error status, an answer without the relay's signature.
     Unclear(String),
+}
+
+/// The relay has another key than the one this was signed with.
+const NOT_ACCEPTED: &str =
+    "the relay did not accept Posta's key (update the relay, or set it up again)";
+
+impl RelayError {
+    /// It answered that it doesn't know the key.
+    pub(crate) fn is_refusal(&self) -> bool {
+        matches!(self, Self::Unclear(m) if m == NOT_ACCEPTED)
+    }
 }
 
 impl std::fmt::Display for RelayError {
@@ -115,6 +130,10 @@ pub async fn call(
             }
         })?;
     let status = resp.status();
+    let their_time = resp
+        .headers()
+        .get("date")
+        .and_then(|v| DateTime::parse_from_rfc2822(v.to_str().ok()?).ok());
     let reply = resp
         .headers()
         .get("x-posta-reply")
@@ -125,10 +144,13 @@ pub async fn call(
         .await
         .map_err(|e| RelayError::Unclear(format!("the relay's answer was cut off: {e}")))?;
     if status.as_u16() == 401 {
-        return Err(RelayError::Unclear(
-            "the relay did not accept Posta's key (check the computer's clock, or update the relay)"
-                .into(),
-        ));
+        // It refuses a wrong time as it refuses a wrong key.
+        let off = their_time.map_or(0, |t| (now - t.with_timezone(&Utc)).num_seconds().abs());
+        if off > MAX_SKEW_SECONDS {
+            let minutes = (off + 30) as usize / 60;
+            return Err(RelayError::Unclear(Msg::ClockWrong { minutes }.to_string()));
+        }
+        return Err(RelayError::Unclear(NOT_ACCEPTED.into()));
     }
     let good = reply.is_some_and(|r| {
         ct_eq(

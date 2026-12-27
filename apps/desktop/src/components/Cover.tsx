@@ -15,6 +15,7 @@ import { zoned } from "../lib/zone";
 import { coverKind, failedCount, type CoverGroup } from "../lib/coverGroups";
 import { MediaThumb, StatusDot, statusLabel } from "./ui";
 import { UploadBar, uploadLabel } from "./Upload";
+import { SyncMark } from "./SyncNotices";
 import { t } from "../i18n";
 import { formatDate } from "../i18n/format";
 
@@ -222,6 +223,7 @@ export function TimeLine({
         ) : (
           <span className="shrink-0 tabular-nums">{time}</span>
         )}
+        <SyncMark posts={group.posts} />
         {group.status === "publishing" && uploadOf(group) && <span className="hidden min-w-0 truncate text-[12px] text-muted tabular-nums @[170px]/times:inline">{shown.label}</span>}
         {group.mixed && bad > 0 && <span className="hidden min-w-0 truncate text-[12px] text-danger-ink @[170px]/times:inline">{t("cover.failedCount", { count: bad })}</span>}
       </span>

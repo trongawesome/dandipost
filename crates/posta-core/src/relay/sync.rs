@@ -19,7 +19,7 @@
 //! plan never cross. Lock order: a channel's refresh locks, then the relay
 //! lock.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::Engine as _;
 use chrono::{DateTime, Duration, Utc};
@@ -34,6 +34,7 @@ use crate::automation::WebhookEvent;
 use crate::db::{self, ts};
 use crate::messages::Msg;
 use crate::scheduler::{descendants, needs_review_message};
+use crate::sync::ForRelay;
 use crate::{Error, PostStatus, Posta, Result};
 
 /// Secret-store entry of the relay: `url`, `authKey`, `dataKey` (base64).
@@ -737,6 +738,21 @@ impl Posta {
     /// hold again when the last one was not confirmed. `Ok(true)` when the
     /// relay confirmed it holds it.
     async fn relay_hand_over(&self, root_id: &str) -> Result<bool> {
+        let mut offer = None;
+        let handed = self.relay_hand_over_with(root_id, &mut offer).await;
+        if let Some(offer) = offer {
+            self.lease_offered(offer).await;
+        }
+        handed
+    }
+
+    /// `offer`: the channel's sign-in, when another computer could have it
+    /// too.
+    async fn relay_hand_over_with(
+        &self,
+        root_id: &str,
+        offer: &mut Option<ForRelay>,
+    ) -> Result<bool> {
         let compiled = match self.relay_compile(root_id, true).await {
             Ok(c) => c,
             Err(note) => {
@@ -754,6 +770,16 @@ impl Posta {
         } else {
             None
         };
+        if compiled.lease && self.sync_enabled()? {
+            match self.lease_for_relay(&channel_id).await {
+                Ok(Some(l)) => *offer = Some(l),
+                Ok(None) => return Ok(false),
+                Err(e) => {
+                    tracing::info!("relay: post {root_id} isn't handed over now: {e}");
+                    return Ok(false);
+                }
+            }
+        }
         let _relay = self.relay_locks().await;
         let mut plan = compiled.plan;
         let now = self.now();
@@ -812,6 +838,11 @@ impl Posta {
                     )
                     .optional()?;
                 gen_ = match cur {
+                    _ if offer.is_some() => {
+                        let offer = offer.as_ref().expect("checked");
+                        bumped = offer.is_new();
+                        offer.number
+                    }
                     Some((o, g)) if o == "relay" => g,
                     Some((_, g)) => {
                         bumped = true;
@@ -864,6 +895,7 @@ impl Posta {
                 },
             });
         }
+        let claims = self.sync_claims_for_hold(&compiled.thread, &mut body)?;
         crate::db::test_point("relay:before_hold");
         let plan_id = plan.plan_id.clone();
         let revert = |note: Option<String>| -> Result<()> {
@@ -905,6 +937,9 @@ impl Posta {
         match self.relay_call("/v1/hold", &body).await {
             Ok(v) if v["result"] == "held" => {
                 self.db(|c| {
+                    if let Some(claims) = &claims {
+                        self.sync_save_hold(c, claims, &plan_id, &v)?;
+                    }
                     c.execute(
                         "UPDATE posts SET relay_state = 'held' WHERE relay_plan = ?1 \
                          AND relay_state = 'handing'",
@@ -926,6 +961,15 @@ impl Posta {
                     Ok(())
                 })?;
                 Ok(true)
+            }
+            Ok(v) if v["reason"] == "claimed" => {
+                // Another computer sends it, or handed it over first.
+                revert(None)?;
+                if let Some(claims) = &claims {
+                    self.db(|c| self.sync_save_hold(c, claims, &plan_id, &v))?;
+                }
+                self.relay_drop_media(&compiled.thread).await;
+                Ok(false)
             }
             Ok(v) => {
                 // Refused: the relay holds nothing of it (and no new lease).
@@ -993,6 +1037,27 @@ impl Posta {
         self.relay_take_locked(&plan).await
     }
 
+    /// Takes a plan back whose posts may be gone from here.
+    pub(crate) async fn relay_take_back_plan(&self, plan_id: &str) -> Result<()> {
+        let _relay = self.relay_locks().await;
+        let shown = self.db(|c| {
+            let sql =
+                "SELECT EXISTS (SELECT 1 FROM posts WHERE relay_plan = ?1 AND handed_off = 2)";
+            Ok(c.query_row(sql, [plan_id], |r| r.get::<_, bool>(0))?)
+        })?;
+        if shown {
+            return self.relay_take_locked(plan_id).await;
+        }
+        let v = self
+            .relay_call("/v1/take", &json!({ "planIds": [plan_id] }))
+            .await
+            .map_err(|e| Error::Invalid(e.to_string()))?;
+        match v["results"][plan_id].as_str() {
+            Some("returned") => self.db(|c| crate::sync::plan_released(c, plan_id)),
+            _ => Err(Msg::RelayStartedChange.into()),
+        }
+    }
+
     /// Takes back a plan; the caller holds the relay lock.
     async fn relay_take_locked(&self, plan_id: &str) -> Result<()> {
         let prev: Option<String> = self.db(|c| {
@@ -1038,8 +1103,19 @@ impl Posta {
             .await
         {
             Ok(v) => match v["results"][plan_id].as_str() {
+                // Someone else took it back, or saw it end: their news says
+                // which.
+                Some("unknown_post") if self.db(|c| crate::sync::plan_claimed(c, plan_id))? => {
+                    restore("held")?;
+                    self.sync_pull().await?;
+                    if self.db(|c| crate::sync::plan_claimed(c, plan_id))? {
+                        return Err(Msg::RelayStartedChange.into());
+                    }
+                    Ok(())
+                }
                 Some("returned") | Some("unknown_post") => {
                     let ids = self.db(|c| {
+                        crate::sync::plan_released(c, plan_id)?;
                         let mut st = c.prepare(
                             "SELECT id FROM posts WHERE relay_plan = ?1 AND handed_off = 2",
                         )?;
@@ -1093,6 +1169,13 @@ impl Posta {
     /// Takes back every post the relay holds (before it is removed).
     pub(crate) async fn relay_take_back_all(&self) -> Result<usize> {
         self.relay_replies_take_back_all().await?;
+        let _relay = self.relay_locks().await;
+        self.relay_take_plans_back().await
+    }
+
+    /// The posts only; the caller holds the relay lock. Returns how many the
+    /// relay is sending already.
+    pub(crate) async fn relay_take_plans_back(&self) -> Result<usize> {
         let plans: Vec<String> = self.db(|c| {
             let mut st = c.prepare(
                 "SELECT DISTINCT relay_plan FROM posts WHERE handed_off = 2 AND relay_plan IS NOT NULL",
@@ -1102,7 +1185,6 @@ impl Posta {
                 .collect::<rusqlite::Result<Vec<String>>>()?;
             Ok(v)
         })?;
-        let _relay = self.relay_locks().await;
         let mut started = 0;
         for p in &plans {
             match self.relay_take_locked(p).await {
@@ -1145,10 +1227,12 @@ impl Posta {
     /// Brings the channel's sign-in back from the relay: its posts there
     /// are taken back first (refused while one is being sent), then the
     /// lease, whose tokens are saved here. The caller holds the channel's
-    /// refresh locks.
+    /// refresh locks. `idle`: only if the relay has no use for it (another
+    /// computer of the workspace may have handed over a post).
     pub(crate) async fn relay_reclaim_lease(
         &self,
         channel_id: &str,
+        idle: bool,
     ) -> std::result::Result<(), String> {
         let _relay = self.relay_locks().await;
         for p in self.relay_plans_of(channel_id).map_err(|e| e.to_string())? {
@@ -1159,6 +1243,9 @@ impl Posta {
                 }
                 Err(_) => return Err(Msg::RelayLeaseUnreachable.to_string()),
             }
+        }
+        if self.sync_enabled().map_err(|e| e.to_string())? {
+            return self.sync_reclaim_lease(channel_id, idle).await;
         }
         let gen_: Option<i64> = self
             .db(|c| {
@@ -1206,11 +1293,20 @@ impl Posta {
     }
 
     /// Saves tokens the relay renewed into the channel's sign-in.
-    fn relay_save_tokens(&self, channel_id: &str, tokens: &Value) -> Result<()> {
+    pub(crate) fn relay_save_tokens(&self, channel_id: &str, tokens: &Value) -> Result<()> {
         let Some(access) = tokens["accessToken"].as_str() else {
             return Ok(());
         };
         let mut s = self.inner.secrets.get(channel_id)?.unwrap_or_default();
+        // Another computer may have renewed it after the relay did.
+        let until = |v: Option<&Value>| v.and_then(Value::as_i64);
+        if let (Some(here), Some(there)) =
+            (until(s.get("expiresAt")), until(tokens.get("expiresAt")))
+            && self.sync_enabled()?
+            && there <= here
+        {
+            return Ok(());
+        }
         s.insert("accessToken".into(), json!(access));
         if let Some(r) = tokens["refreshToken"].as_str() {
             s.insert("refreshToken".into(), json!(r));
@@ -1223,8 +1319,7 @@ impl Posta {
                 s.remove("expiresAt");
             }
         }
-        self.inner.secrets.set(channel_id, &s)?;
-        Ok(())
+        self.save_secret(channel_id, &s)
     }
 
     // ------------------------------------------------------------ sync
@@ -1240,7 +1335,7 @@ impl Posta {
         }
         {
             let _relay = self.relay_locks().await;
-            match self.relay_call("/v1/results", &json!({})).await {
+            match self.relay_call("/v1/results", &self.sync_identity()?).await {
                 Ok(v) => self.relay_apply_results(&v, &mut report).await?,
                 Err(e) => report.problem = Some(e.to_string()),
             }
@@ -1249,6 +1344,10 @@ impl Posta {
         // relay lock).
         if report.problem.is_none() {
             self.relay_sync_replies().await?;
+        }
+        if report.problem.is_none() {
+            self.sync_take_back_outdated().await?;
+            self.sync_do_held_wishes().await?;
         }
         // Holds not confirmed, then new hand-overs.
         let handing = self.db(|c| {
@@ -1266,7 +1365,11 @@ impl Posta {
                 report.confirmed += 1;
             }
         }
-        if self.relay_auto().await? && report.problem.is_none() {
+        if self.relay_auto().await?
+            && report.problem.is_none()
+            && self.sync_allows_sending()?
+            && self.sync_ready().await? == Some(true)
+        {
             let lead = ts(self.now() + Duration::minutes(HAND_MIN_LEAD_MINUTES));
             let (candidates, soon): (Vec<String>, Vec<String>) = self.db(|c| {
                 let q = |sql: &str| -> Result<Vec<String>> {
@@ -1312,7 +1415,7 @@ impl Posta {
         for ch in idle {
             let _g = self.refresh_lock(&ch).lock_owned().await;
             let _f = self.refresh_file_lock(&ch).await;
-            if let Err(e) = self.relay_reclaim_lease(&ch).await {
+            if let Err(e) = self.relay_reclaim_lease(&ch, true).await {
                 tracing::info!("relay: the sign-in of {ch} stays at the relay for now: {e}");
             }
         }
@@ -1428,6 +1531,7 @@ impl Posta {
                  token_fp = NULL, message = NULL, updated_at = ?1",
                 params![now],
             )?;
+            super::replies::save_channels_at_relay(&tx, &Default::default())?;
             out.reply_channels = channels;
             tx.commit()?;
             Ok(out)
@@ -1443,12 +1547,45 @@ impl Posta {
     /// Brings results home and nothing else (before the relay is removed).
     pub(crate) async fn relay_sync_results_only(&self) {
         let _relay = self.relay_locks().await;
-        if let Ok(v) = self.relay_call("/v1/results", &json!({})).await {
+        let Ok(who) = self.sync_identity() else {
+            return;
+        };
+        if let Ok(v) = self.relay_call("/v1/results", &who).await {
             let mut report = SyncReport::default();
             if let Err(e) = self.relay_apply_results(&v, &mut report).await {
                 tracing::warn!("relay results: {e}");
             }
         }
+    }
+
+    /// Finished plans this computer can't tell yet which posts they are for,
+    /// because another one handed them over: they stay unread at the relay
+    /// until it can.
+    async fn relay_plans_unheard(&self, v: &Value) -> Result<HashSet<String>> {
+        if !self.sync_enabled()? {
+            return Ok(HashSet::new());
+        }
+        let plans = v["plans"].as_array().into_iter().flatten();
+        let mut unheard: HashSet<String> = plans
+            .filter_map(|p| p["planId"].as_str().map(String::from))
+            .collect();
+        self.db(|c| {
+            for id in unheard.clone() {
+                if crate::sync::plan_heard_of(c, &id)? {
+                    unheard.remove(&id);
+                }
+            }
+            Ok(())
+        })?;
+        if !unheard.is_empty() {
+            match self.sync_pull().await {
+                // What it hasn't heard of now is about nothing here.
+                Ok(_) if self.sync_allows_sending()? => unheard.clear(),
+                Ok(_) => {}
+                Err(e) => tracing::info!("relay: results wait for the next sync: {e}"),
+            }
+        }
+        Ok(unheard)
     }
 
     /// Applies what `/v1/results` returned; the caller holds the relay lock.
@@ -1457,10 +1594,14 @@ impl Posta {
         let now = ts(now_t);
         let mut acked: Vec<String> = Vec::new();
         let mut events: Vec<(String, WebhookEvent)> = Vec::new();
+        let unheard = self.relay_plans_unheard(v).await?;
         for plan in v["plans"].as_array().into_iter().flatten() {
             let Some(plan_id) = plan["planId"].as_str() else {
                 continue;
             };
+            if unheard.contains(plan_id) {
+                continue;
+            }
             let names: HashMap<String, String> = self.db(|c| {
                 let mut st = c.prepare(
                     "SELECT p.id, ch.name FROM posts p JOIN channels ch ON ch.id = p.channel_id \
@@ -1520,6 +1661,7 @@ impl Posta {
                                     now
                                 ],
                             )?;
+                            crate::sync::plan_ended(&tx, id, plan_id, false)?;
                             // A provisional id (TikTok before it names the
                             // public post) is looked up later, as after a
                             // local send.
@@ -1542,6 +1684,7 @@ impl Posta {
                                 ),
                                 params![id, Msg::RelayLate.to_string(), now],
                             )?;
+                            crate::sync::plan_ended(&tx, id, plan_id, true)?;
                         }
                         "failed" if error["kind"] == "lease_back" => {
                             tx.execute(
@@ -1551,6 +1694,7 @@ impl Posta {
                                 ),
                                 params![id, now],
                             )?;
+                            crate::sync::plan_ended(&tx, id, plan_id, true)?;
                         }
                         "failed" => {
                             let msg = Msg::RelayRefused {
@@ -1564,6 +1708,7 @@ impl Posta {
                                 ),
                                 params![id, msg, now],
                             )?;
+                            crate::sync::plan_ended(&tx, id, plan_id, false)?;
                             if error["kind"] == "disconnected" {
                                 tx.execute(
                                     "UPDATE channels SET needs_reconnect = 1 \
@@ -1586,6 +1731,7 @@ impl Posta {
                                 ),
                                 params![id, msg, now],
                             )?;
+                            crate::sync::plan_ended(&tx, id, plan_id, false)?;
                         }
                         _ => {
                             // `unknown`: it may be live. Never sent again
@@ -1608,6 +1754,7 @@ impl Posta {
                                 ),
                                 params![id, msg, now],
                             )?;
+                            crate::sync::plan_ended(&tx, id, plan_id, false)?;
                             events.push((id.to_string(), WebhookEvent::PostNeedsAttention));
                         }
                     }
@@ -1663,7 +1810,10 @@ impl Posta {
                     Ok(())
                 })?;
                 report.confirmed += 1;
-            } else if !known && state == "held" {
+            } else if !known
+                && state == "held"
+                && !self.db(|c| crate::sync::plan_claimed(c, &plan_id))?
+            {
                 // The relay lost it (removed and set up again).
                 let passed = at
                     .as_deref()
@@ -1696,6 +1846,20 @@ impl Posta {
                 continue;
             };
             let ours: Option<i64> = self.db(|c| {
+                if c.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM sync_state WHERE key = 'sync_id') \
+                     AND EXISTS (SELECT 1 FROM channels WHERE id = ?1)",
+                    params![ch],
+                    |r| r.get(0),
+                )? {
+                    // Any computer can have handed it over.
+                    c.execute(
+                        "INSERT INTO relay_leases (channel_id, owner, gen, updated_at) \
+                         VALUES (?1, 'relay', ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET \
+                         owner = 'relay', gen = ?2, updated_at = ?3",
+                        params![ch, g, ts(self.now())],
+                    )?;
+                }
                 Ok(c.query_row(
                     "SELECT gen FROM relay_leases WHERE channel_id = ?1 AND owner = 'relay'",
                     params![ch],
@@ -1710,15 +1874,16 @@ impl Posta {
         }
         // Comment replies the relay answered come home.
         let replies = self.relay_apply_reply_results(v).await?;
-        if !acked.is_empty() || !leases.is_empty() || !replies.is_empty() {
+        let read_to = v["doneNext"].as_i64().filter(|_| unheard.is_empty());
+        if !acked.is_empty() || !leases.is_empty() || !replies.is_empty() || read_to.is_some() {
             // Saved first, acknowledged after: a lost ack means the same
             // results again, which change nothing the second time.
-            let _ = self
-                .relay_call(
-                    "/v1/ack",
-                    &json!({ "planIds": acked, "leases": leases, "replies": replies }),
-                )
-                .await;
+            let mut body = self.sync_identity()?;
+            body["planIds"] = json!(acked);
+            body["leases"] = json!(leases);
+            body["replies"] = json!(replies);
+            body["doneNext"] = json!(read_to);
+            let _ = self.relay_call("/v1/ack", &body).await;
         }
         self.changed();
         self.inner.notify.notify_one();

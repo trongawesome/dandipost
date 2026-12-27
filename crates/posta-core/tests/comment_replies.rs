@@ -1266,3 +1266,153 @@ async fn forgetting_the_relay_gives_the_channel_back_primed_again() {
         .unwrap();
     e.posta.set_channel_disabled(&ch.id, true).await.unwrap();
 }
+
+/// Two computers of one workspace and the relay: the relay answers a channel
+/// whichever computer asked for it, each shows it so, and a computer that
+/// takes the channel back answers only what comes after.
+#[tokio::test]
+async fn two_computers_agree_on_who_answers() {
+    if !common::worker::node_ok() {
+        eprintln!("note: Node 18 or later is not installed; the relay end-to-end test is skipped");
+        return;
+    }
+    use base64::Engine;
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let (auth, data) = (b64(&[7u8; 32]), b64(&[8u8; 32]));
+    let w = common::worker::start(&auth, &data);
+    let key = posta_core::sync::SyncKey::generate();
+    let a = Env::new().await;
+    let ch = a.instagram().await;
+    a.fake.post("m1", a.now() - Duration::days(1));
+    a.rule(&ch, &["price"], "Sent you the price!").await;
+    // The other computer: the same platform, nothing of its own.
+    let dir = tempfile::tempdir().unwrap();
+    let clock = MockClock::new(t0());
+    let b = open(dir.path(), &clock, &a.fake);
+    let to = async |t: DateTime<Utc>| {
+        common::worker::worker_time(&w, t).await;
+        a.clock.set(t);
+        clock.set(t);
+        // Work stays the sender.
+        a.posta.sync_turn().await.unwrap();
+    };
+    to(a.now()).await;
+    for (posta, name, first) in [(&a.posta, "Work", true), (&b, "Home", false)] {
+        posta.relay_attach(&w.url, &auth, &data).await.unwrap();
+        posta
+            .relay_set_deployed_version(relay::RELAY_VERSION)
+            .unwrap();
+        let on = posta.sync_attach("0123456789ab", &key, name, first);
+        on.await.unwrap();
+        posta.sync_turn().await.unwrap();
+    }
+    a.run_and_wait().await; // seen by Work
+    let step = async |posta: &Posta| {
+        clock.advance(Duration::milliseconds(5));
+        a.clock.advance(Duration::milliseconds(5));
+        posta.sync_turn().await.unwrap();
+        posta.relay_sync().await.unwrap();
+        posta.sync_turn().await.unwrap();
+        posta.run_replies_once().await.unwrap();
+    };
+    let answerer = async |posta: &Posta| {
+        let r = posta.reply_relay(&ch.id).await.unwrap();
+        (r.wanted, r.answerer)
+    };
+    let relay = (true, "relay".to_string());
+    let desktop = (false, "desktop".to_string());
+
+    // Turned on at home, which isn't the sender: handed over all the same.
+    to(a.now() + Duration::minutes(1)).await;
+    step(&a.posta).await;
+    step(&b).await;
+    let r = b.set_reply_relay(&ch.id, true).await.unwrap();
+    assert_eq!((r.wanted, r.answerer), relay);
+    step(&b).await;
+    step(&a.posta).await;
+    assert_eq!(answerer(&a.posta).await, relay);
+
+    // Home hadn't seen the comments: the relay's first check answers none.
+    a.fake.comment("m1", "c-old", "ann", "price?", a.now());
+    common::worker::control(&w, "/__run", json!({})).await;
+    a.fake.comment("m1", "c-new", "bob", "price?", a.now());
+    to(a.now() + Duration::minutes(CHECK_EVERY)).await;
+    common::worker::control(&w, "/__run", json!({})).await;
+    let paths = || -> Vec<String> {
+        let posts = a.fake.reply_posts();
+        posts.iter().map(|p| p.path.clone()).collect()
+    };
+    assert_eq!(paths(), ["/v27.0/c-new/replies"]);
+    // Whichever hears it first, both show it.
+    step(&b).await;
+    step(&a.posta).await;
+    step(&b).await;
+    let query = ReplyQuery {
+        channel_id: Some(ch.id.clone()),
+        ..Default::default()
+    };
+    for posta in [&a.posta, &b] {
+        let acts = posta.reply_activity(&query).unwrap();
+        let got: Vec<_> = acts
+            .iter()
+            .map(|x| (x.comment_id.as_str(), x.state))
+            .collect();
+        assert_eq!(got, [("c-new", ReplyState::Done)]);
+    }
+
+    // Turned off at home: Work, the sender, answers what comes from now on.
+    let r = b.set_reply_relay(&ch.id, false).await.unwrap();
+    assert_eq!((r.wanted, r.answerer), desktop);
+    a.fake.comment("m1", "c-between", "cat", "price?", a.now());
+    step(&b).await;
+    step(&a.posta).await;
+    for posta in [&a.posta, &b] {
+        assert_eq!(answerer(posta).await, desktop);
+    }
+    a.fake.comment("m1", "c-last", "dan", "price?", a.now());
+    for _ in 0..2 {
+        to(a.now() + Duration::minutes(CHECK_EVERY)).await;
+        common::worker::control(&w, "/__run", json!({})).await;
+        step(&a.posta).await;
+        step(&b).await;
+    }
+    assert_eq!(paths(), ["/v27.0/c-new/replies", "/v27.0/c-last/replies"]);
+
+    // Asked for at Work, which can't reach the relay just now. Home hears of
+    // it, and leaves it to Work.
+    let away = "http://127.0.0.1:9";
+    a.posta.relay_attach(away, &auth, &data).await.unwrap();
+    a.fake.comment("m1", "c-gap", "eve", "price?", a.now());
+    a.posta.set_reply_relay(&ch.id, true).await.unwrap();
+    a.posta.relay_attach(&w.url, &auth, &data).await.unwrap();
+    a.posta.sync_turn().await.unwrap();
+    b.sync_turn().await.unwrap();
+    b.relay_sync().await.unwrap();
+    assert_eq!(answerer(&b).await, (true, "desktop".to_string()));
+    // Work had seen everything before that comment, so it is answered.
+    a.posta.relay_sync().await.unwrap();
+    common::worker::control(&w, "/__run", json!({})).await;
+    assert_eq!(paths().last().unwrap(), "/v27.0/c-gap/replies");
+    step(&b).await;
+    for posta in [&a.posta, &b] {
+        assert_eq!(answerer(posta).await, relay);
+    }
+
+    // Back at Work, which answers one and hasn't said so yet when Home hands
+    // the channel over again: Home asks the relay to count it as seen.
+    a.posta.set_reply_relay(&ch.id, false).await.unwrap();
+    to(a.now() + Duration::minutes(CHECK_EVERY)).await;
+    step(&a.posta).await;
+    step(&b).await;
+    let open = posta_core::db::open(&dir.path().join("posta.db")).unwrap();
+    open.execute("UPDATE reply_channels SET primed_at = checked_at", [])
+        .unwrap();
+    a.fake.comment("m1", "c-own", "fay", "price?", a.now());
+    to(a.now() + Duration::minutes(CHECK_EVERY)).await;
+    a.posta.run_replies_once().await.unwrap();
+    assert_eq!(paths().last().unwrap(), "/v27.0/c-own/replies");
+    let answered = paths().len();
+    b.set_reply_relay(&ch.id, true).await.unwrap();
+    common::worker::control(&w, "/__run", json!({})).await;
+    assert_eq!(paths().len(), answered);
+}

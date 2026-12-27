@@ -434,6 +434,9 @@ impl Posta {
             Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
         })?;
         let mut out = Vec::new();
+        if due.is_empty() || !self.background_allowed().await? {
+            return Ok(out);
+        }
         for feed in due {
             let id = feed.id.clone();
             match self.run_feed(feed).await {
@@ -533,6 +536,26 @@ impl Posta {
             (Some(x), Some(y)) => y.cmp(&x),
             _ => std::cmp::Ordering::Equal,
         });
+        // Added on another computer, and what that one saw isn't here: the
+        // items count as seen, as when a feed is added.
+        let unknown_here = self.sync_enabled()?
+            && self.db(|c| {
+                Ok(c.query_row(
+                    "SELECT checked_at IS NULL AND NOT EXISTS \
+                       (SELECT 1 FROM feed_items WHERE feed_id = ?1) FROM feeds WHERE id = ?1",
+                    params![feed.id],
+                    |r| r.get(0),
+                )?)
+            })?;
+        if unknown_here {
+            self.db(|c| {
+                for item in &fresh {
+                    mark_seen(c, &feed.id, item, None, &ts(now))?;
+                }
+                Ok(())
+            })?;
+            fresh.clear();
+        }
         let new_items = fresh.len();
         let to_post: Vec<FeedItem> = fresh.iter().take(MAX_FEED_POSTS_PER_RUN).cloned().collect();
         let skipped: Vec<FeedItem> = fresh.iter().skip(MAX_FEED_POSTS_PER_RUN).cloned().collect();
@@ -559,6 +582,13 @@ impl Posta {
         } else {
             // Oldest first, so time slots follow the feed's order.
             for item in to_post.iter().rev() {
+                // The relay can't be asked: the feed is read again, as if
+                // this check hadn't been.
+                let key = format!("feed/{}/{}", feed.id, item.key());
+                if !self.sync_claim_auto(&key, None).await? {
+                    self.db(|c| mark_seen(c, &feed.id, item, None, &now_s))?;
+                    continue;
+                }
                 match self.post_item(&feed, &channel_ids, item).await {
                     Ok((made, note)) => {
                         posts.extend(made);

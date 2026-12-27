@@ -81,6 +81,8 @@ impl Posta {
                 info.name
             )));
         }
+        self.sync_try_fetch(items.iter().flat_map(|t| t.media.clone()).collect())
+            .await;
         let media = items
             .iter()
             .map(|t| self.media_refs(&t.media))
@@ -423,7 +425,7 @@ impl Posta {
         if n == 0 {
             return Err(Error::NotFound(format!("channel {id}")));
         }
-        self.inner.secrets.delete(id)?;
+        self.drop_secret(id)?;
         self.changed();
         Ok(result)
     }

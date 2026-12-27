@@ -374,6 +374,7 @@ async fn every_tool_over_stdio() {
             "list_posts",
             "list_posts_needing_attention",
             "list_recurring_posts",
+            "list_replaced_versions",
             "list_webhooks",
             "list_workspaces",
             "mark_post_not_sent",
@@ -385,6 +386,7 @@ async fn every_tool_over_stdio() {
             "relay_update",
             "rename_channel",
             "resolve_late_post",
+            "restore_replaced_version",
             "save_plug_rule",
             "save_reply_rule",
             "scheduler_status",
@@ -395,6 +397,8 @@ async fn every_tool_over_stdio() {
             "set_post_tags",
             "set_time_slots",
             "stop_recurring_post",
+            "sync_now",
+            "sync_status",
             "terminal_command_status",
             "update_post",
             "update_recurring_post",
@@ -426,6 +430,8 @@ async fn every_tool_over_stdio() {
         "find_platform_posts",
         "relay_status",
         "relay_setup_guide",
+        "sync_status",
+        "list_replaced_versions",
         "terminal_command_status",
     ] {
         assert_eq!(

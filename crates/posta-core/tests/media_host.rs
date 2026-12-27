@@ -41,6 +41,46 @@ fn parse_amz(s: &str) -> DateTime<Utc> {
         .and_utc()
 }
 
+/// A signed GET of part of an object, as S3 answers it.
+fn ranged_get(req: &Request, host: &str, store: &Store) -> ResponseTemplate {
+    let hash = hex::encode(Sha256::digest(b""));
+    let expected = signer().authorization(
+        &SignRequest {
+            method: "GET",
+            path: req.url.path(),
+            query: vec![],
+            headers: vec![
+                ("host".into(), host.into()),
+                ("x-amz-content-sha256".into(), hash.clone()),
+                ("x-amz-date".into(), h(req, "x-amz-date")),
+            ],
+            payload_hash: &hash,
+        },
+        parse_amz(&h(req, "x-amz-date")),
+    );
+    if h(req, "authorization") != expected {
+        return ResponseTemplate::new(403)
+            .set_body_string("<Error><Code>SignatureDoesNotMatch</Code></Error>");
+    }
+    let store = store.lock().unwrap();
+    let Some((body, _)) = store.get(req.url.path()) else {
+        return ResponseTemplate::new(404).set_body_string("<Code>NoSuchKey</Code>");
+    };
+    let range = h(req, "range");
+    let (from, to) = range["bytes=".len()..].split_once('-').unwrap();
+    let from: usize = from.parse().unwrap();
+    if from >= body.len() {
+        return ResponseTemplate::new(416);
+    }
+    let to = (to.parse::<usize>().unwrap() + 1).min(body.len());
+    ResponseTemplate::new(206)
+        .insert_header(
+            "content-range",
+            format!("bytes {from}-{}/{}", to - 1, body.len()),
+        )
+        .set_body_bytes(&body[from..to])
+}
+
 /// A fake S3 that checks every signature with the same signer.
 async fn fake_s3() -> (MockServer, Store) {
     let server = MockServer::start().await;
@@ -88,6 +128,9 @@ async fn fake_s3() -> (MockServer, Store) {
     Mock::given(method("GET"))
         .and(path_regex("^/media/.+"))
         .respond_with(move |req: &Request| {
+            if req.headers.contains_key("range") {
+                return ranged_get(req, &hst, &st);
+            }
             let q: HashMap<String, String> = req.url.query_pairs().into_owned().collect();
             let expected = signer().presign_query(
                 "GET",
@@ -504,4 +547,30 @@ async fn a_part_that_fails_is_sent_again_and_an_upload_that_cannot_finish_is_abo
         3,
         "three sends of the failing part"
     );
+}
+
+#[tokio::test]
+async fn a_file_comes_back_from_the_bucket_in_parts() {
+    let (server, store) = fake_s3().await;
+    let dir = tempfile::tempdir().unwrap();
+    let host = S3Host::new(cfg(&server), Arc::new(MockClock::new(t0())))
+        .unwrap()
+        .with_parts(1000, 1000);
+    let to = dir.path().join("back");
+    for n in [0, 1, 1000, 2500] {
+        let (_, bytes) = file_of(dir.path(), n);
+        let object = (bytes.clone(), "video/mp4".to_string());
+        let key = "/media/posta/sync/a/b".to_string();
+        store.lock().unwrap().insert(key, object);
+        assert_eq!(
+            host.download("posta/sync/a/b", &to).await.unwrap(),
+            n as u64
+        );
+        assert!(std::fs::read(&to).unwrap() == bytes, "{n} bytes");
+    }
+    let e = host.download("posta/sync/a/other", &to).await.unwrap_err();
+    assert!(!e.to_string().is_empty());
+    let gets = server.received_requests().await.unwrap();
+    // 1 (empty) + 1 + 1 + 3, and one for the missing file: not asked again.
+    assert_eq!(gets.len(), 7);
 }

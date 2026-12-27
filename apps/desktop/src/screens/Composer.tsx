@@ -1,5 +1,5 @@
 import { ThreadStatusList } from "../components/ThreadStatus";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { coreMessage, coreText, errorText, t, tr } from "../i18n";
 import { formatDate, formatNumber } from "../i18n/format";
 import { defaultPostTime, isTodayZoned, isTomorrowZoned, nowZoned, unzoned, zoned } from "../lib/zone";
@@ -30,6 +30,8 @@ import { EditLivePost, PlatformPostsPanel } from "../components/PlatformPosts";
 import { shortWhen } from "../components/MovePost";
 import { UploadStatus, uploadLabel } from "../components/Upload";
 import { VideoKindLine } from "../components/VideoKind";
+import { ChangedElsewhere, SendingFrom } from "../components/SyncNotices";
+import { threadChanged } from "../lib/sync";
 import { isLocked } from "../lib/uploads";
 import { MAX_TAGS, tagsLength, uploadNote } from "../lib/youtube";
 import type { Editor } from "@tiptap/react";
@@ -75,7 +77,7 @@ function initialSettings(fields: SettingField[]): Settings {
 }
 
 export function Composer({ request, onClose, onOpen }: { request: ComposerRequest; onClose: () => void; onOpen?: (r: ComposerRequest) => void }) {
-  const { channels, providers, provider, postsChanged, postsVersion, inGroup, land } = useStore();
+  const { channels, providers, provider, postsChanged, postsVersion, inGroup, land, sync } = useStore();
   const toast = useToast();
   const editing = !!request.postId;
 
@@ -120,13 +122,17 @@ export function Composer({ request, onClose, onOpen }: { request: ComposerReques
   /** Closing was asked for with unsaved changes that can't be kept as a draft; runs `after` on Discard. */
   const [confirmClose, setConfirmClose] = useState<{ after?: () => void } | null>(null);
 
+  // The post and its replies as they were loaded, to see changes from elsewhere.
+  const [opened, setOpened] = useState<Post[]>([]);
+
   // Load an existing post, with the rest of its thread.
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!request.postId) return;
     api
       .threadOf(request.postId)
       .then((chain) => {
         const p = chain[0];
+        setOpened(chain);
         setExisting(p);
         setSelected([p.channelId]);
         setContent(p.content);
@@ -155,6 +161,7 @@ export function Composer({ request, onClose, onOpen }: { request: ComposerReques
       })
       .catch((e: Error) => setLoadError(errorText(e)));
   }, [request.postId]);
+  useEffect(load, [load]);
 
   // Statuses move while the window is open (a reply goes out after the post before it).
   useEffect(() => {
@@ -601,6 +608,12 @@ export function Composer({ request, onClose, onOpen }: { request: ComposerReques
   // draft, anything else asks first. `after` runs once the composer is closed.
   const snapshot = snapshotOf(content, overrides, media.map((m) => m.id), replies, tags);
   const dirty = !readOnly && !loading && snapshot !== (baseline.current ?? snapshotOf("", {}, [], [], []));
+  // Changed on another computer, or by an assistant: an untouched editor shows
+  // the new version, one with changes says so.
+  const changedElsewhere = !saving && threadChanged(opened, chain);
+  useEffect(() => {
+    if (changedElsewhere && !dirty) load();
+  }, [changedElsewhere, dirty, load]);
   const keepsDraft = !editing && selected.length > 0;
   const requestClose = (after?: () => void) => {
     if (saving) return;
@@ -691,6 +704,16 @@ export function Composer({ request, onClose, onOpen }: { request: ComposerReques
                     {coreMessage(current.note, current.noteCoded)}
                   </p>
                 )}
+                {existing && <SendingFrom posts={chain} sync={sync} />}
+                {changedElsewhere && dirty && (
+                  <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-btn border border-line bg-side px-3 py-2.5">
+                    <p className="min-w-[200px] flex-1 text-ink-soft">{t("sync.changedOpen")}</p>
+                    <Button size="sm" onClick={load}>
+                      {t("sync.changedOpenLoad")}
+                    </Button>
+                  </div>
+                )}
+                {current && <ChangedElsewhere post={current} sync={sync} />}
                 {existing && (existing.status === "failed" || existing.status === "needs_review") && <ProblemPanel post={existing} />}
                 {existing && ["needs_review", "failed", "draft", "scheduled"].includes(existing.status) && <PlatformPostsPanel post={existing} onChanged={platformChanged} />}
                 {readOnly && (
@@ -1020,7 +1043,7 @@ export function Composer({ request, onClose, onOpen }: { request: ComposerReques
               {/* Where the post is sent from, on its own line above the buttons so it can be read whole. */}
               {mode !== "draft" && selectedChannels.length > 0 && (
                 <div className="anim-fade order-first min-w-0 basis-full">
-                  <SendFromLine channels={selectedChannels} settings={settings} existing={current} held={!!held && media[0]?.id === existing?.media[0]?.id} predicted={predicted} mode={mode} when={when} repeating={!!repeat || !!series} tooSoon={tooSoon} empty={empty} />
+                  <SendFromLine channels={selectedChannels} settings={settings} existing={current} held={!!held && media[0]?.id === existing?.media[0]?.id} predicted={predicted} mode={mode} when={when} repeating={!!repeat || !!series} tooSoon={tooSoon} empty={empty} shared={sync.shared} />
                 </div>
               )}
               {!readOnly && (
@@ -2002,8 +2025,11 @@ function SendFromLine({
   tooSoon = [],
   empty,
   held = false,
+  shared = false,
 }: {
   channels: Channel[];
+  /** Several computers have this workspace: one of them is enough. */
+  shared?: boolean;
   /** Each channel's settings, as they are in the editor. */
   settings: Record<string, Record<string, unknown>>;
   /** Nothing written or attached yet. The relay can't plan an empty post, so the
@@ -2060,7 +2086,7 @@ function SendFromLine({
         <p className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
           <LaptopIcon size={14} aria-hidden className="shrink-0" />
           <span className="line-clamp-2 leading-[1.35]">
-            {t("composer.sendFrom.needsComputer", { platforms: names, when: whenLabel(when) })}
+            {t(shared ? "sync.oneComputerOn" : "composer.sendFrom.needsComputer", { platforms: names, when: whenLabel(when) })}
             {tooSoon.length > 0 && t("composer.sendFrom.tooSoon", {
               minutes: Math.max(...tooSoon.map((c) => provider(c.provider)?.platformScheduling?.minLeadMinutes ?? 0)),
               platforms: [...new Set(tooSoon.map((c) => provider(c.provider)?.name ?? c.provider))].join(", "),

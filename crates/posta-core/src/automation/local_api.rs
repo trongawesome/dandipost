@@ -66,8 +66,8 @@ use crate::{Error, Posta, Result};
 pub const DEFAULT_LOCAL_API_PORT: u16 = 8765;
 /// Secret-store key of the access key.
 pub const LOCAL_API_TOKEN_KEY: &str = "local-api-token";
-const ENABLED_KEY: &str = "local_api_enabled";
-const PORT_KEY: &str = "local_api_port";
+pub(crate) const ENABLED_KEY: &str = "local_api_enabled";
+pub(crate) const PORT_KEY: &str = "local_api_port";
 const MAX_JSON: usize = 1024 * 1024;
 const MAX_CONNECTIONS: usize = 32;
 /// Connections over the limit being answered `503` at once; past this they

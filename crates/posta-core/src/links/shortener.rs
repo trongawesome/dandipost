@@ -493,7 +493,7 @@ impl Posta {
         let (service, stored) = self.shortener_from(&input)?;
         let mut secret = serde_json::Map::new();
         secret.insert("apiKey".into(), json!(service.key));
-        self.inner.secrets.set(SECRET_KEY, &secret)?;
+        self.save_secret(SECRET_KEY, &secret)?;
         let text = serde_json::to_string(&stored)?;
         self.db(|c| db::set_setting(c, SETTINGS_KEY, &text))?;
         self.changed();
@@ -504,7 +504,7 @@ impl Posta {
     /// Forgets the service and its key. Short links already made stay.
     pub fn clear_link_shortener(&self) -> Result<()> {
         self.db(|c| db::delete_setting(c, SETTINGS_KEY))?;
-        self.inner.secrets.delete(SECRET_KEY)?;
+        self.drop_secret(SECRET_KEY)?;
         self.changed();
         Ok(())
     }

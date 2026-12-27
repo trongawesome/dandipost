@@ -12,11 +12,12 @@ import { NotificationSettings } from "./NotificationSettings";
 import { Automation } from "./AutomationSettings";
 import { LinkSettings } from "./LinkSettings";
 import { RelaySettings } from "./RelaySettings";
+import { SyncSettings } from "./SyncSettings";
 import { WorkspaceSettings, useWorkspaceScope } from "./WorkspaceSettings";
 import { Button, ErrorNote, PageHeader, Spinner, TextField, Toggle, useToast } from "../components/ui";
 import { errorText, t, tr } from "../i18n";
 
-const TABS: Tab[] = ["general", "recurring", "library", "media-hosting", "relay", "ai", "automation", "links", "assistants", "appearance", "notifications", "workspaces", "about"];
+const TABS: Tab[] = ["general", "recurring", "library", "media-hosting", "relay", "sync", "ai", "automation", "links", "assistants", "appearance", "notifications", "workspaces", "about"];
 
 /** A tab's name in the side list. */
 const tabLabel = (tab: Tab): string => t(`settings.tab.${tab}`);
@@ -48,6 +49,7 @@ export function Settings({ tab }: { tab: Tab }) {
             {tab === "library" && <Library />}
             {tab === "media-hosting" && <MediaHosting />}
             {tab === "relay" && <RelaySettings />}
+            {tab === "sync" && <SyncSettings />}
             {tab === "ai" && <AiSettingsTab />}
             {tab === "automation" && <Automation />}
             {tab === "links" && <LinkSettings />}

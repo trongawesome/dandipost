@@ -40,6 +40,7 @@ pub mod scheduler;
 pub mod scheduler_state;
 pub mod secrets;
 pub mod series;
+pub mod sync;
 pub mod terminal_command;
 pub mod text;
 pub mod types;
@@ -161,6 +162,8 @@ pub(crate) struct Inner {
     pub(crate) semaphores: Mutex<HashMap<String, Arc<Semaphore>>>,
     pub(crate) in_flight: Mutex<HashSet<String>>,
     pub(crate) notify: Notify,
+    /// Something the other computers should hear now, not at the next turn.
+    pub(crate) sync_soon: Notify,
     pub(crate) running: AtomicBool,
     pub(crate) http: providers::http::HttpClient,
     pub(crate) oauth_sessions: Mutex<HashMap<String, connect::Session>>,
@@ -190,6 +193,8 @@ pub(crate) struct Inner {
     /// Replaces the Apple Intelligence helper (tests; `ai_apple`).
     pub(crate) apple_bridge: Mutex<Option<Arc<dyn ai_apple::AppleBridge>>>,
     pub(crate) cli_env: Mutex<Option<Arc<ai_cli::CliEnv>>>,
+    /// Sync between computers (`sync`).
+    pub(crate) sync: sync::State,
 }
 
 /// Secret-store key of the media bucket settings.
@@ -265,6 +270,7 @@ impl Posta {
         std::fs::create_dir_all(&media_dir)?;
         clean_temp_dir(&d.join(TEMP_DIR));
         let conn = db::open(&d.join("posta.db"))?;
+        sync::register_stamp(&conn, opts.clock.clone(), &media_dir)?;
         let posta = Self {
             inner: Arc::new(Inner {
                 conn: Mutex::new(conn),
@@ -276,6 +282,7 @@ impl Posta {
                 semaphores: Mutex::new(HashMap::new()),
                 in_flight: Mutex::new(HashSet::new()),
                 notify: Notify::new(),
+                sync_soon: Notify::new(),
                 running: AtomicBool::new(false),
                 http: providers::http::HttpClient::default(),
                 oauth_sessions: Mutex::new(HashMap::new()),
@@ -292,10 +299,31 @@ impl Posta {
                 unsaved_results: Mutex::new(Vec::new()),
                 apple_bridge: Mutex::new(None),
                 cli_env: Mutex::new(None),
+                sync: sync::State::default(),
             }),
         };
         posta.load_licence();
         Ok(posta)
+    }
+
+    /// Lets go of the database's files, for a workspace that is about to be
+    /// deleted while its [`Posta`] is still around: Windows doesn't delete
+    /// open files. Every call that needs data fails from now on, until
+    /// [`Posta::reopen_database`].
+    pub fn close_database(&self) -> Result<()> {
+        let empty = Connection::open_in_memory()?;
+        *self.inner.conn.lock().unwrap_or_else(|e| e.into_inner()) = empty;
+        Ok(())
+    }
+
+    /// Opens the database again after [`Posta::close_database`]: the
+    /// workspace stays after all.
+    pub fn reopen_database(&self) -> Result<()> {
+        let dir = self.data_dir();
+        let conn = db::open(&dir.join("posta.db"))?;
+        sync::register_stamp(&conn, self.inner.clock.clone(), &self.inner.media_dir)?;
+        *self.inner.conn.lock().unwrap_or_else(|e| e.into_inner()) = conn;
+        Ok(())
     }
 
     pub(crate) fn now(&self) -> DateTime<Utc> {
@@ -530,7 +558,8 @@ impl Posta {
             tx.commit()?;
             Ok(id)
         })?;
-        self.inner.secrets.set(&id, &connected.secrets)?;
+        self.save_secret(&id, &connected.secrets)?;
+        self.sign_in_is_new(&id, 0)?;
         // A reconnect may add the statistics permission: ask again.
         self.forget_analytics(&id);
         self.changed();
@@ -727,6 +756,24 @@ impl Posta {
         plans: &[Plan],
         after: impl FnOnce(&Connection, &str) -> Result<bool>,
     ) -> Result<Option<(String, Vec<String>)>> {
+        self.insert_named(None, new, status, publish_at, plans, after)
+    }
+
+    /// As [`Self::insert_planned`]; with a `name`, the ids follow from it, so
+    /// they are the same wherever these posts are made.
+    pub(crate) fn insert_named(
+        &self,
+        name: Option<&str>,
+        new: &NewPost,
+        status: PostStatus,
+        publish_at: Option<DateTime<Utc>>,
+        plans: &[Plan],
+        after: impl FnOnce(&Connection, &str) -> Result<bool>,
+    ) -> Result<Option<(String, Vec<String>)>> {
+        let post_id = |channel: &str, index: usize| match name {
+            Some(n) => named_id(&format!("{n}/{channel}/{index}")),
+            None => Uuid::new_v4().to_string(),
+        };
         let now = self.now();
         let root_media = self.media_refs(&new.media)?;
         let thread_media = new
@@ -735,12 +782,12 @@ impl Posta {
             .map(|t| self.media_refs(&t.media))
             .collect::<Result<Vec<_>>>()?;
 
-        let group_id = Uuid::new_v4().to_string();
+        let group_id = name.map_or_else(|| Uuid::new_v4().to_string(), named_id);
         let mut ids = Vec::new();
         let kept = self.db(|c| {
             let tx = crate::db::write_tx(c)?;
             for plan in plans {
-                let root_id = Uuid::new_v4().to_string();
+                let root_id = post_id(&plan.channel_id, 0);
                 insert_post(
                     &tx,
                     &PostInsert {
@@ -764,7 +811,7 @@ impl Posta {
                 let mut prev = root_id;
                 let mut at = publish_at;
                 for (i, (t, m)) in new.thread.iter().zip(&thread_media).enumerate() {
-                    let id = Uuid::new_v4().to_string();
+                    let id = post_id(&plan.channel_id, i + 1);
                     let delay = t.delay_minutes.unwrap_or(0);
                     at = at.map(|a| a + chrono::Duration::minutes(delay as i64));
                     insert_post(
@@ -893,6 +940,11 @@ impl Posta {
         publish_at: Option<DateTime<Utc>>,
     ) -> Result<Vec<Plan>> {
         let now = self.now();
+        // Checks look at the files; one that can't be had now is checked
+        // when the post is sent.
+        let mut ids = new.media.clone();
+        ids.extend(new.thread.iter().flat_map(|t| t.media.clone()));
+        self.sync_try_fetch(ids).await;
         let root_media = self.media_refs(&new.media)?;
         let thread_media = new
             .thread
@@ -989,6 +1041,9 @@ impl Posta {
                 "status can only be set to draft or scheduled".into(),
             ));
         }
+        let ids = patch.media.clone();
+        let ids = ids.unwrap_or_else(|| post.media.iter().map(|m| m.id.clone()).collect());
+        self.sync_try_fetch(ids).await;
         let media = patch
             .media
             .as_ref()
@@ -1398,7 +1453,7 @@ impl Posta {
             Value::Object(m) => m,
             _ => unreachable!("struct serializes to an object"),
         };
-        self.inner.secrets.set(MEDIA_BUCKET_KEY, &map)?;
+        self.save_secret(MEDIA_BUCKET_KEY, &map)?;
         self.bucket_changed()?;
         Ok(self.media_bucket().await?.unwrap_or_default())
     }
@@ -1437,7 +1492,7 @@ impl Posta {
 
     /// Forgets the bucket settings.
     pub async fn clear_media_bucket(&self) -> Result<()> {
-        self.inner.secrets.delete(MEDIA_BUCKET_KEY)?;
+        self.drop_secret(MEDIA_BUCKET_KEY)?;
         self.bucket_changed()?;
         Ok(())
     }
@@ -1566,6 +1621,24 @@ pub fn check_settings(
         }
     }
     Ok(())
+}
+
+/// An id that follows from `name`.
+pub(crate) fn named_id(name: &str) -> String {
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(name.as_bytes());
+    let bytes: [u8; 16] = std::array::from_fn(|i| hash[i]);
+    uuid::Builder::from_random_bytes(bytes)
+        .into_uuid()
+        .to_string()
+}
+
+pub(crate) fn group_exists(c: &Connection, id: &str) -> Result<bool> {
+    Ok(c.query_row(
+        "SELECT EXISTS (SELECT 1 FROM posts WHERE group_id = ?1)",
+        params![id],
+        |r| r.get(0),
+    )?)
 }
 
 fn insert_post(c: &Connection, p: &PostInsert) -> Result<()> {

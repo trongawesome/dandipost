@@ -31,6 +31,7 @@ mod posts;
 mod relay;
 mod replies;
 mod settings;
+mod sync;
 mod terminal_command;
 mod workspaces;
 
@@ -107,6 +108,10 @@ enum Cmd {
     /// account (status, guide, setup, check, update, remove).
     #[command(subcommand)]
     Relay(relay::RelayCmd),
+    /// One workspace on several computers, through your relay (status, on,
+    /// code, join, now, versions, remove, leave, off).
+    #[command(subcommand)]
+    Sync(sync::SyncCmd),
     /// Post new items of RSS and Atom feeds.
     #[command(subcommand)]
     Feeds(automation::FeedsCmd),
@@ -720,7 +725,18 @@ async fn run(cli: Cli) -> Result<()> {
     if let Cmd::Command(cmd) = cli.cmd {
         return terminal_command::run(&out, cmd).await;
     }
+    if let Cmd::Sync(sync::SyncCmd::Join {
+        code_from_stdin,
+        name,
+    }) = &cli.cmd
+    {
+        let root = cli.data_dir.unwrap_or_else(default_data_dir);
+        return sync::join(&root, &out, *code_from_stdin, name).await;
+    }
     let dir = workspaces::data_dir(cli.data_dir, cli.workspace.as_deref())?;
+    if let Cmd::Sync(sync::SyncCmd::Leave { yes }) = cli.cmd {
+        return sync::leave(&dir, &out, yes).await;
+    }
     let posta = match Posta::open(&dir) {
         Ok(p) => p,
         // Said as it is: nothing to add about the folder.
@@ -1393,6 +1409,7 @@ async fn run(cli: Cli) -> Result<()> {
         Cmd::Ai(cmd) => ai::run(&posta, &out, cmd).await?,
         Cmd::Settings(cmd) => settings::run(&posta, &out, cmd).await?,
         Cmd::Relay(cmd) => relay::run(&posta, &out, cmd).await?,
+        Cmd::Sync(cmd) => sync::run(&posta, &out, cmd).await?,
         Cmd::Feeds(cmd) => automation::run_feeds(&posta, &out, cmd).await?,
         Cmd::Webhooks(cmd) => automation::run_webhooks(&posta, &out, cmd).await?,
         Cmd::Workspaces(_) | Cmd::Command(_) => unreachable!("handled above"),

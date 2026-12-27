@@ -5,6 +5,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Image01Icon } from "./icons";
 import * as api from "../lib/api";
+import { useMediaFile } from "../lib/mediaFile";
 import { mediaSupport, setMediaDetails } from "../lib/composerApi";
 import type { MediaSupport } from "../lib/composerTypes";
 import type { Media, MediaRef } from "../lib/types";
@@ -36,6 +37,7 @@ export function MediaDetails({
 }) {
   const altId = useId();
   const isVideo = media.mime.startsWith("video/");
+  const file = useMediaFile(isVideo ? media : null);
   const [table, setTable] = useState<MediaSupport[] | null>(null);
   const [alt, setAlt] = useState(media.alt ?? "");
   const [cover, setCover] = useState<Cover>(media.thumbnailId ? "picture" : media.thumbnailMs != null ? "frame" : "none");
@@ -169,8 +171,10 @@ export function MediaDetails({
               <div className="flex flex-col gap-2">
                 {cover === "picture" && <p className="text-[12px] text-muted">{t("mediaDetails.frameForPlatforms")}</p>}
                 <video
+                  key={file.attempt}
                   ref={video}
-                  src={api.mediaUrl(media)}
+                  src={file.src ?? ""}
+                  onError={file.onError}
                   muted
                   playsInline
                   preload="auto"

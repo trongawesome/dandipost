@@ -849,9 +849,9 @@ Worker tests: `crates/posta-core/relay/test/` (run by `pnpm test` in `apps/deskt
 
 ### Interfaces
 
-- Core (`Posta`): `relay_status() -> RelayStatus` (no network: set up, version deployed and carried, update available, account name, bound bucket, last contact, last problem, posts held, next post, daily request estimate), `relay::setup_guide() -> SetupGuide` (privacy text, steps, `tokenUrl`, permissions, free-plan note), `relay_connect(token, account_id?) -> RelayStatus` (verifies the token, finds the account (several: refused with their names, choose one), finds or makes the workers.dev subdomain, keeps existing keys or makes new ones, uploads, sets the cron and the workers.dev address, saves the token in the keychain, runs the self-test), `relay_update() -> RelayStatus` (same keys, same storage), `relay_remove()` (brings results home, takes back every held post and every lease, then deletes with `force=true`; refused with "still sending N post(s)" while one has started, and nothing is deleted when the relay can't be reached), `relay_check() -> RelayCheck` (signed ping, the self-test, then a sync), `relay_sync() -> SyncReport`, `relay_auto()` / `set_relay_auto(bool)` ("Use the relay when possible", default on), `relay_route(post_id) -> (SendFrom, reason?)`, `relay_take_back(post_id)`.
+- Core (`Posta`): `relay_status() -> RelayStatus` (no network: set up, version deployed and carried, update available, account name, bound bucket, last contact, last problem, posts held, next post, daily request estimate), `relay::setup_guide() -> SetupGuide` (privacy text, steps, `tokenUrl`, permissions, free-plan note), `relay_connect(token, account_id?, replace) -> RelayStatus` (a relay in the account that isn't this workspace's is refused with `relay_in_use` unless `replace`; verifies the token, finds the account (several: refused with their names, choose one), finds or makes the workers.dev subdomain, keeps existing keys or makes new ones, uploads, sets the cron and the workers.dev address, saves the token in the keychain, runs the self-test), `relay_update() -> RelayStatus` (same keys, same storage), `relay_remove()` (brings results home, takes back every held post and every lease, then deletes with `force=true`; refused with "still sending N post(s)" while one has started, and nothing is deleted when the relay can't be reached), `relay_check() -> RelayCheck` (signed ping, the self-test, then a sync), `relay_sync() -> SyncReport`, `relay_auto()` / `set_relay_auto(bool)` ("Use the relay when possible", default on), `relay_route(post_id) -> (SendFrom, reason?)`, `relay_take_back(post_id)`.
 - Self-test: a plan whose one step has method `NOOP` (the interpreter answers it without a request) is held, run with `/v1/run`, read from `/v1/results` as `done`, and acknowledged; tried four times over about 14 s while a new workers.dev address comes up.
-- Desktop commands: `relay_status`, `relay_setup_guide`, `relay_connect {token, accountId?}`, `relay_update`, `relay_check`, `relay_remove`, `set_relay_auto {on}`, `relay_route {id} -> {sendFrom, reason?}`. CLI: `posta relay status | guide | setup --token-from-stdin [--account] | check | update | remove --yes | auto on|off | route <post>`; the token is read from stdin or `POSTA_CLOUDFLARE_TOKEN`, never a flag. MCP: `relay_status`, `relay_setup_guide`, `relay_check` (no confirmation), `relay_update` and `relay_remove` (always confirmed). No MCP tool takes the Cloudflare token: the person pastes it into the app or the CLI.
+- Desktop commands: `relay_status`, `relay_setup_guide`, `relay_connect {token, accountId?, replace?}`, `relay_update`, `relay_check`, `relay_remove`, `set_relay_auto {on}`, `relay_route {id} -> {sendFrom, reason?}`. CLI: `posta relay status | guide | setup --token-from-stdin [--account] [--replace] | check | update | remove --yes | auto on|off | route <post>`; the token is read from stdin or `POSTA_CLOUDFLARE_TOKEN`, never a flag. MCP: `relay_status`, `relay_setup_guide`, `relay_check` (no confirmation), `relay_update` and `relay_remove` (always confirmed). No MCP tool takes the Cloudflare token: the person pastes it into the app or the CLI.
 - `Post.sendFrom` gains `relay`; `Post.relayState` (`handing` | `held` | `taking`) and `Post.relayNote` are added (absent otherwise).
 - Migration `relay` (appended): `posts.relay_state`, `posts.relay_plan`, `posts.relay_handed_at`, `posts.relay_note`, index `posts_relay_plan`, table `relay_leases(channel_id, owner, gen, updated_at)`.
 - Settings kept: `relay.auto`, `relay.last_contact`, `relay.last_problem`, `relay.deployed` (version, account name, bucket, time). Keychain: `relay` (`url`, `authKey`, `dataKey`) and `relay-cloudflare` (`token`, `accountId`, `api`).
@@ -938,7 +938,7 @@ The way out when the relay can't be reached any more (deleted in Cloudflare's da
   - Reply channels the relay answered or was being handed: `answerer = desktop`, `wanted = 0`, and `reply_channels.primed_at` cleared, so the next check marks every comment there seen and answers none (comments made while the relay may have been answering are never answered here). Replies here that were `waiting`/`sending` for the relay become `unknown` (`plug_unconfirmed` with `relay_forgotten_reply`).
   - The relay's settings are cleared as after a removal; copies of media in the bucket for those posts are deleted.
 - **What it can't prevent.** If the relay is in fact still running, it may still send what it holds: a post could go out twice, a reply could be sent twice. Every surface says so before it is done, and offers forgetting only after removing failed (or when the person insists).
-- **Interfaces.** `relay_forget() -> RelayForget { removed, problem?, workerDeleted, scheduled, needsReview, replyChannels, repliesUnknown }`. Tauri: `relay_forget`. Desktop: Settings → Computer off, "Forget this relay", shown once "Remove relay" failed, with the explanation and a confirm step; if the Worker could not be deleted, it says to delete `posta-relay` in Cloudflare's dashboard. CLI: `posta relay forget` explains and refuses; `--yes` does it; a failed `posta relay remove` points to it. MCP: `relay_forget` (always needs the confirmation token; the confirmation text says the relay does not confirm and a post could go out twice).
+- **Interfaces.** `relay_forget() -> RelayForget { removed, problem?, workerDeleted, scheduled, needsReview, replyChannels, repliesUnknown }`. Tauri: `relay_forget`. Desktop: Settings → Computer off, "Forget this relay", shown once "Remove relay" failed, with the explanation and a confirm step; if the Worker could not be deleted, it says to delete `posta-relay` in Cloudflare's dashboard. CLI: `posta relay forget` explains and refuses; `--yes` does it; a failed `posta relay remove` points to it. MCP: `relay_forget` (always needs the confirmation token; the confirmation text says the relay does not confirm and a post could go out twice). While other computers sync through the relay, all three say so and name what it means for them; the CLI and MCP name the computers.
 - **New message codes.** `relay_forgotten`, `relay_forgotten_back`, `relay_forgotten_reply`.
 
 Tests (stand-ins only): `relay_cloudflare.rs` `forgetting_a_reachable_relay_removes_it_the_normal_way`, `forgetting_a_relay_that_is_gone_takes_everything_back_without_it` (a thread due in 50 minutes needs review and is never sent, one due in 70 minutes is scheduled here, can be edited and is sent once; the Worker is deleted through the fake Cloudflare; the relay is no longer set up), `forgetting_when_the_relay_is_sending_and_cloudflare_refuses` (the relay answered `started`, the token is revoked: forced, Worker not deleted, nothing sent to the relay afterwards); `comment_replies.rs` `forgetting_the_relay_gives_the_channel_back_primed_again`; `posta-cli/tests/relay_forget.rs`; `posta-mcp/tests/stdio.rs` (the tool is listed and refused without a token).
@@ -1045,3 +1045,84 @@ No change to the core.
 - MCP: tool `set_media_details {id, alt?, coverMediaId?, coverAtSeconds?, removeCover?}`. `list_media` and `get_post` show `alt`, `coverMediaId` and `coverAtSeconds` when set.
 
 Tests: `crates/posta-cli/tests/platform_settings.rs`, `crates/posta-mcp/tests/stdio.rs` (`youtube_and_pinterest_posts`).
+
+## Sync: one workspace on several computers (0.29)
+
+The same workspace on each of a person's computers, through their own relay (0.19) and media bucket, encrypted before it leaves a computer. Code: `crates/posta-core/src/sync/`, and the sync part of `relay/worker.ts` (relay version 9). Tests: `crates/posta-core/tests/sync.rs` (one database), `tests/sync_records.rs` (merging, two databases), `tests/sync_e2e.rs` (two or three computers against the real Worker code under Node; skipped with a note when `node` is missing), `relay/test/sync.test.mjs` (the Worker). Without sync nothing changes: no triggers, no requests. [`without_sync_nothing_changes`, `nothing_is_tracked_until_sync_is_turned_on`]
+
+### What syncs
+
+- The kinds of records and what is in them: the table at the top of `sync/records.rs`. Every setting is on one of two lists, synced or of this computer. [`every_setting_is_marked_as_synced_or_local`, `only_workspace_settings_are_queued`]
+- Sign-ins, app keys, webhook secrets, the link shortener's key, the email password and the bucket's keys sync. The relay's keys, the Cloudflare token, AI keys, the local API's token, the licence and the sync key do not: the first two travel in the pairing code. [`secrets_reach_the_other_computer_encrypted`]
+- Work in progress stays where it is: jobs, claims of a program, uploads, retries. [`bookkeeping_is_never_queued`, `a_posts_sending_bookkeeping_stays_here`]
+
+### Changes and stamps
+
+- Triggers queue every change to a synced record in `sync_outbox`, whichever program made it. A program from before the update can't write past them. [`editing_a_post_queues_its_content_record`, `a_program_from_before_the_update_cannot_write_past_the_queue`]
+- A stamp is `<13-digit ms>-<6-digit counter>-<computer>`: a hybrid logical clock whose state is in the database. An edit made after seeing another computer's change is later than it, whatever the clocks say. [`an_edit_after_a_remote_stamp_is_later_than_it`, `a_clock_never_goes_backwards`]
+- The scheduler looks for changes to send every 10 seconds and pulls every 60; when it starts, it syncs first. That a post is going out, and how it ended, is sent at once. [`the_scheduler_syncs_when_it_starts`, `sending_is_told_at_once`, `a_sender_that_wakes_takes_the_others_changes_first`]
+
+### Merging
+
+- **The later change wins.** If its author had not seen the other one, that one is kept for 30 days as a replaced version (`sync_previous`). [`offline_edits_on_both_keep_the_later_and_save_the_earlier`, `every_replaced_version_is_listed_and_can_be_let_go`] One whose channel is gone can't be put back, and stays in the list. [`a_version_whose_channel_is_gone_stays_in_the_list`]
+- **Text and sending are two records** (`post_content`, `post_sending`). The sending state only moves forward within a round (`sync_rounds`), and published is final. Only taking a post back on purpose starts a new round. [`publishing_queues_only_the_sending_record`, `only_going_back_starts_a_new_round_of_sending`]
+- **What went out stays as it went out.** An edit made without knowing it is kept where it was typed, not applied, and never sent. [`a_post_edited_on_b_while_a_sends_it_is_not_resent`, `an_edit_that_came_too_late_is_kept_where_it_was_typed`]
+- **What the platform holds is what is shown.** A change to a post the platform holds (0.28), made by someone who didn't know that yet, is not just taken over: it becomes a wish (`sync_held_wishes`, `sync/wishes.rs`), and one computer makes it at the platform, as an ordinary edit, deletion or move to draft. If the platform refuses, it is tried again every 5 minutes, 5 times; an edit that never got there stays in the list of replaced versions. A platform that can't change what it holds, and an edit whose time has passed, aren't asked. Putting a version back changes the post at the platform first. [`an_edit_made_without_knowing_the_platform_holds_the_post_changes_it_there`, `a_post_deleted_without_knowing_the_platform_holds_it_is_removed_there`, `a_post_unscheduled_without_knowing_the_platform_holds_it_is_removed_there`, `a_change_the_platform_refuses_stays_in_the_list`, `a_held_post_that_cant_be_changed_there_shows_what_will_go_out`, `putting_a_version_of_a_held_post_back_changes_it_there`]
+- **Order doesn't matter.** A record that comes before something it needs waits in `sync_waiting`. The same account, tag, group or like rule made on two computers becomes one (`sync_alias`).
+- **A newer Posta.** A record in a newer format (`SYNC_FORMAT`) pauses syncing on the older one, with a sentence saying to update. [`a_newer_posta_pauses_the_older_one`]
+
+### At the relay
+
+Every request is signed as in 0.19, and carries the workspace's `syncId` (12 hex characters) and the computer's `deviceId`. Requests for one `syncId` run one after another.
+
+| Request | What it does |
+|---|---|
+| `/v1/devices/register`, `/forget` | Add or take out a computer; the answer lists them |
+| `/v1/sync/push` | Up to 200 records or about 1 MB. An older stamp is `stale`; the same one again is accepted |
+| `/v1/sync/pull` | Everything after a position, in order, in pages of at most 200 records or about 1 MB; also the computers, the sender and how plans ended |
+| `/v1/sync/clear` | For new keys: drops what was sealed and every computer, keeps claims. `all: true`: sync is turned off, nothing stays |
+| `/v1/claims/take` | Who sends these posts (all of a thread, or none) |
+| `/v1/claims/auto` | Who does one automatic action |
+| `/v1/lease/take` with `syncId`, `/v1/lease/done` | Who renews a channel's sign-in |
+
+- Of a record the relay sees its kind, a keyed hash of its id, its stamp, whether it is a deletion, its size, and which computer sent it. The rest, computers' names included, is sealed. [`nothing_readable_reaches_the_relay`]
+- Deletions are kept 90 days. A computer that was away longer fetches everything again. [`a_computer_away_longer_than_90_days_resyncs`; Worker `a tombstone older than 90 days asks for a resync`]
+- A relay that was set up again is another store and is filled again. [`a_relay_set_up_again_is_filled_again`]
+
+### Who sends
+
+- **A post goes out only from whoever has its claim**: the relay for a plan it holds, or a computer, which claims right before it asks the platform. Without an answer from the relay, a computer sends nothing. [`a_post_goes_out_once_with_two_computers_running`, `a_post_both_were_asked_to_send_goes_out_once`, `an_offline_computer_sends_nothing`; Worker `claims taken at the same moment go to one`]
+- **Claims are numbered, and never dropped.** A new one is given only to who knows that the last one is over without the post being out (`settled`), or after a plan was taken back. The number only grows, also at a relay that was set up again. [Worker `a claim known to be over makes room for the next`, `a relay set up again never numbers a claim lower`]
+- **A send that began and was never heard of again needs review.** It isn't sent again. The same goes for a post whose claim another computer has, once that computer wasn't seen for 10 minutes or was removed, even if it never said that it began. One that never began is taken over. [`a_claimed_post_whose_computer_vanished_needs_review`, `a_removed_computers_unreported_send_needs_review`, `a_claim_whose_send_started_becomes_needs_review_not_a_resend`, `a_send_that_never_began_goes_out_from_the_next_sender`]
+- **One computer is the sender**: it sends what the relay can't, hands posts over, and does the automatic work (feeds, like rules, webhooks, comment replies, recurring posts, notices). Pulling renews the role; after 3 minutes without, another computer takes it. "Post now" goes out from the computer where it was asked. [`only_the_sender_hands_posts_over`, `only_the_sender_reads_feeds_and_fires_webhooks`, `post_now_goes_out_from_the_computer_where_it_was_asked`; Worker `the sender role moves after 3 minutes without renewal`]
+- **Automatic actions are claimed too**, each once, for 400 days. A recurring post's next occurrence has ids that follow from the series and the time. [`a_new_sender_does_not_repeat_what_the_old_one_did`, `a_recurring_post_gets_one_next_occurrence`]
+- **Results of the relay are read by every computer** before they go. [`a_relay_result_reaches_both_computers`]
+
+### Sign-ins
+
+- One computer, or the relay, renews a channel's sign-in at a time, with a lease of at most 3 minutes that ends as soon as the new sign-in is shared. [`two_computers_never_renew_the_same_channel`, `a_sign_in_renewed_on_one_computer_works_on_the_other`]
+- When a renewal's end was never heard of, a refused sign-in is tried again later instead of asking the person to reconnect. [`a_sign_in_renewed_by_a_computer_that_went_quiet_isnt_given_up`]
+
+### Pictures and videos
+
+- Each file is once in the bucket, at `posta/sync/<sync id>/…`, sealed, under a keyed hash of its contents. A media record waits until its file is up. [`the_same_file_twice_is_stored_once`, `media_in_the_bucket_is_not_readable`, `without_the_bucket_only_files_wait`]
+- Fetched when opened, or ahead of time for a scheduled post. [`a_picture_added_on_one_computer_opens_on_the_other`, `a_scheduled_posts_media_is_fetched_without_opening_it`]
+- A file nothing uses leaves the bucket after 30 days. [`unused_media_is_deleted_after_30_days`]
+
+### Keys, and a computer that is lost
+
+- The sync key is random, kept in each computer's keychain (`sync-key`), and has two halves. One seals (AES-256-GCM, bound to the kind and the record). The other names records and files, and stays when the keys change, so a claim can't be made twice. [`sealed_data_opens_only_as_what_it_was_sealed_for`, `new_keys_never_send_a_post_twice`]
+- The pairing code (`posta-sync-<version>:…`) holds the relay's address and keys, the sync key, the Cloudflare token and the workspace's name. **Whoever has it has the workspace.** It never appears in a log or an MCP answer; the CLI prints it only for `posta sync code`. Joining always makes a new workspace. [`a_truncated_or_mistyped_code_is_refused_clearly`, `a_pairing_code_never_shows_up_in_a_log`, `joining_never_touches_existing_workspaces`]
+- Removing a lost computer gives the relay new keys, clears the store and seals everything again. The other computers enter a new pairing code. An interrupted removal says so and is done again. The Cloudflare token is the person's to replace; Posta tries the new one with a harmless write before saving it. [`the_old_sync_key_opens_nothing_after_rotation`, `a_removal_that_was_interrupted_can_be_done_again`, `a_new_cloudflare_token_is_verified_before_it_is_saved`]
+- Not protected: a lost computer keeps the posts, files and sign-ins it already had. Someone with the Cloudflare account can delete the data or see how much there is and when it changes, but not read it. While the relay holds a post it can read that post, as before (0.19).
+- Removing this computer deletes the workspace here once everything was sent. It is refused when it is the only computer; then sync is turned off instead, which keeps the workspace and empties the relay and the bucket. [`removing_this_computer_deletes_the_workspace_here_and_nothing_else`, `turning_sync_off_keeps_everything_here_and_nothing_at_the_relay`]
+
+### Interfaces
+
+- Core: `sync_turn_on(name)`, `sync_turn_off()`, `sync_now()`, `sync_status() -> SyncStatus`, `sync_pairing_code()`, `Workspaces::join_synced(code, name)`, `Workspaces::remove_this_computer(id)`, `sync_remove_lost(device)`, `sync_lost_computer()`, `sync_lost_computer_done()`, `sync_set_cloudflare_token(token)`, `sync_kept_versions()`, `sync_restore_previous(seq)`, `sync_discard_previous(seq)`, `sync_sending_from()`, `sync_fetch_media(id)`.
+- Lock order: a channel's sign-in, the relay's lock, the sync lock.
+- Desktop commands: `sync_*` in `src-tauri/src/sync_commands.rs`.
+- CLI: `posta sync status | on --name | code | join --code-from-stdin --name | now | fetch <media> | versions | restore <n> | discard <n> | remove <computer> --yes | steps [--done] | token --token-from-stdin | leave --yes | off`. The code can also come from `POSTA_PAIRING_CODE`; neither it nor the token is ever a flag. [`crates/posta-cli/tests/sync.rs`]
+- MCP: `sync_status`, `sync_now`, `list_replaced_versions`, `restore_replaced_version` (always confirmed). Turning on, joining, removing and the pairing code are not there: the code would pass through the assistant's provider. [`crates/posta-mcp/tests/sync.rs`]
+
+Not verified, because nothing was deployed: the relay's sync part on the real Cloudflare (storage limits and the free plan's daily counts included), the bucket on the real R2, and two physical computers.

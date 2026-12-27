@@ -107,6 +107,7 @@ mod automation;
 mod plugs;
 mod relay;
 mod replies;
+mod sync;
 mod terminal_command;
 mod workspaces;
 
@@ -802,6 +803,7 @@ impl PostaServer {
                 + plugs::router()
                 + replies::router()
                 + relay::router()
+                + sync::router()
                 + terminal_command::router(),
             confirmations: Arc::new(Confirmations::default()),
             imports: Arc::new(imports),

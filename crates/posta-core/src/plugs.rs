@@ -946,6 +946,9 @@ impl Posta {
     pub async fn run_plugs_once(&self) -> Result<PlugRun> {
         let mut run = PlugRun::default();
         self.plug_sweep()?;
+        if !self.background_allowed().await? {
+            return Ok(run);
+        }
         self.plug_materialize()?;
         let now = ts(self.now());
         let posts: Vec<String> = self.db(|c| {
@@ -975,8 +978,9 @@ impl Posta {
             Ok(rows.collect::<rusqlite::Result<_>>()?)
         })?;
         for id in retries {
-            if self.fire_watch(&id, "retry", None).await? {
-                run.sent += 1;
+            match self.fire_watch(&id, "retry", None).await {
+                Ok(sent) => run.sent += sent as usize,
+                Err(e) => tracing::warn!("plugs: action {id}: {e}"),
             }
         }
         let jobs: Vec<String> = self.db(|c| {
@@ -1402,6 +1406,10 @@ impl Posta {
             )?)
         })?;
         let (post_id, plug, channel_id, attempts, text) = row;
+        let key = format!("plug_watch/{post_id}/{plug}/{channel_id}");
+        if !self.may_act("plug_watch", id, &key).await? {
+            return Ok(false);
+        }
         let action = match kind_of(&plug) {
             PlugKind::Repost => Some(Action::Repost),
             _ => text.map(Action::Reply),
@@ -1459,6 +1467,10 @@ impl Posta {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )?)
         })?;
+        let key = format!("plug_jobs/{post_id}/{plug}/{channel_id}");
+        if !self.may_act("plug_jobs", id, &key).await? {
+            return Ok(false);
+        }
         let action = match kind_of(&plug) {
             PlugKind::Repost => Some(Action::Repost),
             _ => text.map(Action::Reply),
@@ -1472,6 +1484,43 @@ impl Posta {
         };
         self.record("plug_jobs", id, attempts, acted)?;
         Ok(true)
+    }
+
+    /// Whether an action marked `sending` is this computer's to do. If not,
+    /// it is over here; if the relay can't be asked, it waits for the next
+    /// run.
+    async fn may_act(&self, table: &str, id: &str, key: &str) -> Result<bool> {
+        let asked = self.sync_claim_auto(key, None).await;
+        if matches!(asked, Ok(true)) {
+            return Ok(true);
+        }
+        let now = ts(self.now());
+        let (waiting, time_col) = if table == "plug_jobs" {
+            ("waiting", "due_at")
+        } else {
+            ("retry", "next_at")
+        };
+        self.db(|c| {
+            Ok(match &asked {
+                Ok(_) => c.execute(
+                    &format!(
+                        "UPDATE {table} SET state = 'cancelled', message = ?2, updated_at = ?3 \
+                         WHERE id = ?1 AND state = 'sending'"
+                    ),
+                    params![id, Msg::SyncDoneElsewhere.to_string(), now],
+                )?,
+                Err(_) => c.execute(
+                    &format!(
+                        "UPDATE {table} SET state = '{waiting}', attempts = attempts - 1, \
+                         {time_col} = COALESCE({time_col}, ?2), updated_at = ?2 \
+                         WHERE id = ?1 AND state = 'sending'"
+                    ),
+                    params![id, now],
+                )?,
+            })
+        })?;
+        self.changed();
+        asked
     }
 
     /// Saves an action's outcome.
@@ -1602,6 +1651,9 @@ impl Posta {
         };
         let secrets = match self.inner.secrets.get(&ch.id) {
             Ok(Some(s)) => s,
+            Ok(None) if self.sync_enabled().unwrap_or(false) => {
+                return Acted::Retry(Msg::SignInNotHereYet.to_string());
+            }
             Ok(None) => {
                 let _ = self.mark_reconnect(&ch.id);
                 return Acted::Failed(

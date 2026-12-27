@@ -15,11 +15,11 @@ pub mod notifier;
 pub mod plug_commands;
 pub mod relay_commands;
 pub mod reply_commands;
+pub mod sync_commands;
 pub mod terminal_command_commands;
 pub mod workspace_commands;
 
 use std::sync::Mutex;
-use std::time::Duration;
 
 use posta_core::Posta;
 use tauri::async_runtime::JoinHandle;
@@ -32,9 +32,52 @@ use tokio::sync::watch;
 /// watcher and the local API. Both stop when `stop` is set to true. The
 /// schedulers and notifications of every workspace are in
 /// [`workspace_commands::Runners`].
-struct Background {
+#[derive(Default)]
+pub struct Background(Mutex<Option<Running>>);
+
+struct Running {
     stop: watch::Sender<bool>,
-    tasks: Mutex<Vec<JoinHandle<()>>>,
+    tasks: Vec<JoinHandle<()>>,
+}
+
+impl Background {
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<Running>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn start<R: tauri::Runtime>(&self, app: &AppHandle<R>, posta: &Posta) {
+        let (stop, rx) = watch::channel(false);
+        let local_api = tauri::async_runtime::spawn(automation_commands::run_local_api(
+            posta.clone(),
+            rx.clone(),
+        ));
+        let handle = app.clone();
+        let watcher = tauri::async_runtime::spawn(changes::watch_changes(
+            posta.clone(),
+            rx,
+            changes::POLL_EVERY,
+            move || {
+                let _ = handle.emit(changes::CHANGED_EVENT, ());
+            },
+        ));
+        *self.slot() = Some(Running {
+            stop,
+            tasks: vec![watcher, local_api],
+        });
+    }
+
+    /// Tells both to stop, and returns them to wait for.
+    fn stopping(&self) -> Vec<JoinHandle<()>> {
+        let running = self.slot().take();
+        running.map_or_else(Vec::new, |r| {
+            let _ = r.stop.send(true);
+            r.tasks
+        })
+    }
+
+    async fn stop(&self) {
+        workspace_commands::finish(self.stopping()).await;
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -97,25 +140,8 @@ pub fn run() {
             let media = media.canonicalize().unwrap_or(media);
             app.asset_protocol_scope().allow_directory(&media, true)?;
 
-            let (stop, stop_rx) = watch::channel(false);
-
-            let local_api = tauri::async_runtime::spawn(automation_commands::run_local_api(
-                posta.clone(),
-                stop_rx.clone(),
-            ));
-
-            let watcher = {
-                let posta = posta.clone();
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(changes::watch_changes(
-                    posta,
-                    stop_rx,
-                    changes::POLL_EVERY,
-                    move || {
-                        let _ = handle.emit(changes::CHANGED_EVENT, ());
-                    },
-                ))
-            };
+            let background = Background::default();
+            background.start(app.handle(), &posta);
 
             // Every workspace's scheduler, desktop and email notifications;
             // a click opens what it is about.
@@ -145,10 +171,7 @@ pub fn run() {
             app.manage(agent_commands::AgentState::new(dir.clone()));
             app.manage(posta);
             app.manage(runners);
-            app.manage(Background {
-                stop,
-                tasks: Mutex::new(vec![watcher, local_api]),
-            });
+            app.manage(background);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -325,6 +348,23 @@ pub fn run() {
             reply_commands::reply_status,
             reply_commands::run_replies,
             reply_commands::set_reply_relay,
+            sync_commands::sync_status,
+            sync_commands::sync_computer_name,
+            sync_commands::sync_turn_on,
+            sync_commands::sync_turn_off,
+            sync_commands::sync_now,
+            sync_commands::sync_pairing_code,
+            sync_commands::sync_join,
+            sync_commands::sync_remove_this_computer,
+            sync_commands::sync_remove_lost,
+            sync_commands::sync_lost_computer,
+            sync_commands::sync_lost_computer_done,
+            sync_commands::sync_set_cloudflare_token,
+            sync_commands::sync_kept_versions,
+            sync_commands::sync_restore_previous,
+            sync_commands::sync_discard_previous,
+            sync_commands::sync_sending_from,
+            sync_commands::sync_fetch_media,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Posta");
@@ -387,21 +427,9 @@ fn shutdown(handle: &tauri::AppHandle) {
     let Some(bg) = handle.try_state::<Background>() else {
         return;
     };
-    let _ = bg.stop.send(true);
-    let mut tasks: Vec<_> = bg
-        .tasks
-        .lock()
-        .map(|mut t| t.drain(..).collect())
-        .unwrap_or_default();
+    let mut tasks = bg.stopping();
     if let Some(runners) = handle.try_state::<workspace_commands::Runners>() {
         tasks.extend(runners.stop_all());
     }
-    tauri::async_runtime::block_on(async move {
-        let _ = tokio::time::timeout(Duration::from_secs(35), async move {
-            for t in tasks {
-                let _ = t.await;
-            }
-        })
-        .await;
-    });
+    tauri::async_runtime::block_on(workspace_commands::finish(tasks));
 }

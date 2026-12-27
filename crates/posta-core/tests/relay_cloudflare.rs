@@ -82,7 +82,8 @@ impl FakeCf {
                     .and_then(|v| v.to_str().ok())
                     .unwrap_or_default()
                     .to_string();
-                let path = req.url.path().to_string();
+                // Every account has the same things in it.
+                let path = req.url.path().replace("/acc2/", "/acc1/");
                 let method = req.method.to_string();
                 let mut s = st.lock().unwrap();
                 s.requests.push(format!("{method} {path} {auth}"));
@@ -197,6 +198,7 @@ impl Env {
                 &self.cf.server.uri(),
                 token,
                 account,
+                false,
                 Some(&self.relay.server.uri()),
             )
             .await
@@ -294,6 +296,42 @@ async fn a_token_for_several_accounts_needs_a_choice() {
     assert!(e.to_string().contains("My account (acc1)"), "{e}");
     assert!(e.to_string().contains("Work (acc2)"), "{e}");
     t.connect(TOKEN, Some("acc1")).await.unwrap();
+}
+
+/// Its keys are another workspace's, or another computer's: with new ones
+/// nothing of theirs would send or sync any more.
+#[tokio::test]
+async fn a_relay_that_is_in_use_is_not_replaced_unasked() {
+    let t = env().await;
+    t.connect(TOKEN, None).await.unwrap();
+    // Setting it up again where it was set up changes nothing.
+    t.connect(TOKEN, None).await.unwrap();
+    let before = t.cf.s().uploads.len();
+    let other = OEnv::new().await;
+    let connect = async |replace: bool| {
+        other
+            .posta
+            .relay_connect_with(
+                &t.cf.server.uri(),
+                TOKEN,
+                None,
+                replace,
+                Some(&t.relay.server.uri()),
+            )
+            .await
+    };
+    let e = connect(false).await.unwrap_err();
+    assert!(e.to_string().contains("already has a Posta relay"), "{e}");
+    assert_eq!(t.cf.s().uploads.len(), before);
+    assert!(!other.posta.relay_status().await.unwrap().set_up);
+    assert!(t.e.posta.relay_check().await.unwrap().ok);
+    // Asked for, it is.
+    assert!(connect(true).await.unwrap().set_up);
+    // Having a relay in one account says nothing about another account's.
+    t.cf.s().accounts.push(("acc2".into(), "Other".into()));
+    t.connect(TOKEN, Some("acc1")).await.unwrap();
+    let e = t.connect(TOKEN, Some("acc2")).await.unwrap_err();
+    assert!(e.to_string().contains("already has a Posta relay"), "{e}");
 }
 
 #[tokio::test]
@@ -547,4 +585,16 @@ fn the_token_link_asks_for_exactly_these_permissions() {
     let g = relay::setup_guide();
     assert_eq!(g.token_url, url);
     assert_eq!(g.permissions.len(), 2);
+}
+
+/// The guide for a lost computer opens the same page.
+#[test]
+fn the_guides_token_link_is_the_one_posta_makes() {
+    let guides = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guides/steps.json"),
+    )
+    .unwrap();
+    let guides: serde_json::Value = serde_json::from_str(&guides).unwrap();
+    let first = &guides["sync-lost-computer"]["steps"][0];
+    assert_eq!(first["link"], relay::token_url());
 }

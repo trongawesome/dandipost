@@ -96,12 +96,16 @@ export class FakeStorage {
     await this.gate("delete", k);
     return this.map.delete(k);
   }
-  async list({ prefix }) {
+  /** `list({prefix, start, startAfter, end, limit})`, in key order: `start`
+   * is included, `startAfter` and `end` are not. */
+  async list({ prefix = "", start, startAfter, end, limit = Infinity }) {
     await this.gate("list", prefix);
     return new Map(
       [...this.map]
         .filter(([k]) => k.startsWith(prefix))
+        .filter(([k]) => (start === undefined || k >= start) && (startAfter === undefined || k > startAfter) && (end === undefined || k < end))
         .sort(([a], [b]) => (a < b ? -1 : 1))
+        .slice(0, limit)
         .map(([k, v]) => [k, structuredClone(v)]),
     );
   }

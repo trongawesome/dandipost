@@ -217,6 +217,17 @@ fn start_runner(
     }
 }
 
+/// Waits for tasks that were told to stop, a little longer than a scheduler
+/// waits for its sends.
+pub async fn finish(tasks: Vec<JoinHandle<()>>) {
+    let _ = tokio::time::timeout(Duration::from_secs(35), async move {
+        for t in tasks {
+            let _ = t.await;
+        }
+    })
+    .await;
+}
+
 /// Starts the scheduler and notifications of every workspace: `shown` with
 /// the window's `Posta`, the others with their own.
 pub fn start_all(
@@ -277,7 +288,7 @@ impl Runners {
 
     /// Starts workspace `id`'s loops (a new workspace, or after a failed
     /// delete).
-    fn start(&self, id: &str, posta: Posta) {
+    pub fn start(&self, id: &str, posta: Posta) {
         let r = start_runner(
             posta,
             id,
@@ -288,6 +299,19 @@ impl Runners {
         );
         if let Some(old) = self.lock().insert(id.to_string(), r) {
             old.stop();
+        }
+    }
+
+    /// Whether workspace `id`'s loops were started.
+    pub fn runs(&self, id: &str) -> bool {
+        self.lock().contains_key(id)
+    }
+
+    /// Stops workspace `id`'s loops; a send in progress finishes first.
+    pub async fn stop(&self, id: &str) {
+        let runner = self.lock().remove(id);
+        if let Some(r) = runner {
+            finish(r.stop()).await;
         }
     }
 
@@ -495,16 +519,7 @@ pub async fn delete_workspace(
     ops::check_delete(&runners.workspaces, &runners.shown_id, &args, sending)?;
     // Stop its loops (a send in progress finishes first), then delete; the
     // core checks again with the lock held.
-    let runner = runners.lock().remove(&args.id);
-    if let Some(r) = runner {
-        let tasks = r.stop();
-        let _ = tokio::time::timeout(Duration::from_secs(35), async move {
-            for t in tasks {
-                let _ = t.await;
-            }
-        })
-        .await;
-    }
+    runners.stop(&args.id).await;
     match ops::delete(&runners.workspaces, &args.id).await {
         Ok(w) => Ok(w),
         Err(e) => {
