@@ -44,6 +44,17 @@ pub enum RelayError {
     Unclear(String),
 }
 
+/// The relay has another key than the one this was signed with.
+const NOT_ACCEPTED: &str =
+    "the relay did not accept Posta's key (check the computer's clock, or update the relay)";
+
+impl RelayError {
+    /// It answered that it doesn't know the key.
+    pub(crate) fn is_refusal(&self) -> bool {
+        matches!(self, Self::Unclear(m) if m == NOT_ACCEPTED)
+    }
+}
+
 impl std::fmt::Display for RelayError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -125,10 +136,7 @@ pub async fn call(
         .await
         .map_err(|e| RelayError::Unclear(format!("the relay's answer was cut off: {e}")))?;
     if status.as_u16() == 401 {
-        return Err(RelayError::Unclear(
-            "the relay did not accept Posta's key (check the computer's clock, or update the relay)"
-                .into(),
-        ));
+        return Err(RelayError::Unclear(NOT_ACCEPTED.into()));
     }
     let good = reply.is_some_and(|r| {
         ct_eq(

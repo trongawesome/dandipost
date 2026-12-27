@@ -882,6 +882,17 @@ messages! {
     // ------------------------------------------------------------ sync between computers (sync/)
     SyncNeedsNewerPosta = "sync_needs_newer_posta" => "Update Posta on this computer to keep syncing.";
     SyncDoneElsewhere = "sync_done_elsewhere" => "Another computer of this workspace did this.";
+    SyncIsOff = "sync_is_off" => "Sync isn't on for this workspace";
+    SyncNeedsRelay = "sync_needs_relay" => "Set up your relay first: your computers sync through it";
+    SyncNeedsBucket = "sync_needs_bucket" => "Connect a Cloudflare R2 bucket first: pictures and videos sync through it";
+    SyncNeedsRelayUpdate = "sync_needs_relay_update" => "Update your relay first, so that it can sync and use your bucket";
+    SyncWhileSending = "sync_while_sending" => "A post is being sent right now. Turn sync on again in a few minutes";
+    PairingCodeOther = "pairing_code_other" => "This isn't a pairing code. It starts with posta-sync-1:";
+    PairingCodeNewer = "pairing_code_newer" => "This code was made by a newer Posta. Update Posta on this computer first";
+    PairingCodeCutOff = "pairing_code_cut_off" => "The end of this code is cut off. Copy all of it";
+    PairingCodeMistyped = "pairing_code_mistyped" => "A letter of this code was typed wrong. Copy it again";
+    PairingCodeOld = "pairing_code_old" => "This code doesn't work any more. Show a new one on a computer that has the workspace";
+    AlreadyJoined { name: String } = "already_joined" => "This workspace is on this computer already: {name}";
     SyncRemoved = "sync_removed" => "This computer was removed from sync.";
     SyncUnreadable = "sync_unreadable" => "Your relay sent a change that can't be opened with this workspace's sync key, so syncing stopped before it.";
     SyncFilesWait { detail: Detail } = "sync_files_wait" => "Some pictures or videos couldn't be synced yet: {detail}";

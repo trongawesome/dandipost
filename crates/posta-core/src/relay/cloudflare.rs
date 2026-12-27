@@ -522,11 +522,7 @@ impl Posta {
         let bucket = self.relay_bucket(&account).await;
         cf.upload(&account, first, (&auth, &data), bucket.as_deref())
             .await?;
-        let mut s = crate::providers::Secrets::new();
-        s.insert("token".into(), json!(token.trim()));
-        s.insert("accountId".into(), json!(account));
-        s.insert("api".into(), json!(api));
-        self.inner.secrets.set(CF_KEY, &s)?;
+        self.save_cloudflare(api, token, &account)?;
         let url = relay_url
             .map(String::from)
             .unwrap_or_else(|| format!("https://{SCRIPT}.{sub}.workers.dev"));
@@ -534,6 +530,24 @@ impl Posta {
         self.relay_record_deploy(&account_name, bucket.as_deref())?;
         self.relay_self_test().await?;
         self.relay_status().await
+    }
+
+    fn save_cloudflare(&self, api: &str, token: &str, account: &str) -> Result<()> {
+        let mut s = crate::providers::Secrets::new();
+        s.insert("token".into(), json!(token.trim()));
+        s.insert("accountId".into(), json!(account));
+        s.insert("api".into(), json!(api));
+        self.inner.secrets.set(CF_KEY, &s)
+    }
+
+    /// The token that came with a pairing code.
+    pub(crate) fn save_cloudflare_token(&self, token: &str, account: &str) -> Result<()> {
+        self.save_cloudflare(CF_API, token, account)
+    }
+
+    /// The relay of a workspace this computer joined.
+    pub(crate) fn relay_record_joined(&self, version: u32, bucket: Option<&str>) -> Result<()> {
+        self.relay_record_deploy_of(None, bucket, version)
     }
 
     /// Records a deploy of this Posta's Worker with `bucket` bound, without
@@ -551,16 +565,16 @@ impl Posta {
         bucket: Option<&str>,
         version: u32,
     ) -> Result<()> {
-        self.relay_record_deploy_of("test", bucket, version)
+        self.relay_record_deploy_of(Some("test"), bucket, version)
     }
 
     fn relay_record_deploy(&self, account_name: &str, bucket: Option<&str>) -> Result<()> {
-        self.relay_record_deploy_of(account_name, bucket, RELAY_VERSION)
+        self.relay_record_deploy_of(Some(account_name), bucket, RELAY_VERSION)
     }
 
     fn relay_record_deploy_of(
         &self,
-        account_name: &str,
+        account_name: Option<&str>,
         bucket: Option<&str>,
         version: u32,
     ) -> Result<()> {

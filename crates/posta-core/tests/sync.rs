@@ -2,7 +2,7 @@
 //! outbox and the merge rules (`docs/CONTRACT.md`, "Sync"). Several computers
 //! against the real relay Worker: `sync_e2e.rs`.
 
-use posta_core::sync::{Stamp, SyncKey};
+use posta_core::sync::{PairingCode, Stamp, SyncKey};
 
 fn stamp(ms: i64, counter: u32, device: &str) -> Stamp {
     Stamp {
@@ -670,4 +670,73 @@ fn opening_leaves_tracking_off_when_it_is_off() {
     stop_tracking(&d.c).unwrap();
     drop(posta_core::db::open(&d._dir.path().join("posta.db")).unwrap());
     assert_eq!(trigger_count(&d.c), 0);
+}
+
+// ------------------------------------------------------------- pairing code
+
+fn code() -> PairingCode {
+    PairingCode {
+        relay_url: "https://posta-relay.example.workers.dev".into(),
+        auth_key: "YXV0aA==".into(),
+        data_key: "ZGF0YQ==".into(),
+        cf_token: "cloudflare-token".into(),
+        cf_account_id: "account".into(),
+        sync_id: "0123456789ab".into(),
+        sync_key: SyncKey::generate(),
+        workspace: "Bakery ü".into(),
+    }
+}
+
+fn refusal(text: &str) -> String {
+    PairingCode::decode(text).unwrap_err().to_string()
+}
+
+#[test]
+fn a_pairing_code_round_trips() {
+    let c = code();
+    let text = c.encode();
+    assert!(text.starts_with("posta-sync-1:"), "{text}");
+    assert_eq!(PairingCode::decode(&text).unwrap(), c);
+    // As it comes out of a chat or a terminal.
+    let (a, b) = text.split_at(70);
+    let wrapped = format!("  {a}\n   {b}\r\n");
+    assert_eq!(PairingCode::decode(&wrapped).unwrap(), c);
+}
+
+#[test]
+fn a_truncated_or_mistyped_code_is_refused_clearly() {
+    let text = code().encode();
+    for cut in [14, 40, text.len() / 2, text.len() - 5, text.len() - 1] {
+        assert!(refusal(&text[..cut]).contains("cut off"), "{cut}");
+    }
+    // One letter other than it was, anywhere behind the start.
+    for at in [13, 14, 60, text.len() - 5, text.len() - 1] {
+        let mut wrong = text.clone().into_bytes();
+        wrong[at] = if wrong[at] == b'A' { b'B' } else { b'A' };
+        let wrong = String::from_utf8(wrong).unwrap();
+        assert!(PairingCode::decode(&wrong).is_err(), "{at}");
+    }
+    let mut wrong = text.clone().into_bytes();
+    wrong[60] = if wrong[60] == b'A' { b'B' } else { b'A' };
+    let wrong = refusal(&String::from_utf8(wrong).unwrap());
+    assert!(wrong.contains("typed wrong"), "{wrong}");
+    for other in ["", "hello", "https://example.com/", "posta-sync"] {
+        assert!(refusal(other).contains("isn't a pairing code"), "{other}");
+    }
+}
+
+#[test]
+fn a_code_for_a_newer_version_is_refused() {
+    let text = code().encode().replace("posta-sync-1:", "posta-sync-2:");
+    let why = refusal(&text);
+    assert!(why.contains("newer Posta"), "{why}");
+}
+
+#[test]
+fn a_pairing_code_never_shows_up_in_a_log() {
+    let c = code();
+    let shown = format!("{c:?}");
+    for secret in [&c.auth_key, &c.data_key, &c.cf_token, &c.sync_key.to_text()] {
+        assert!(!shown.contains(secret.as_str()), "{shown}");
+    }
 }

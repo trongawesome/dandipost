@@ -1169,6 +1169,13 @@ impl Posta {
     /// Takes back every post the relay holds (before it is removed).
     pub(crate) async fn relay_take_back_all(&self) -> Result<usize> {
         self.relay_replies_take_back_all().await?;
+        let _relay = self.relay_locks().await;
+        self.relay_take_plans_back().await
+    }
+
+    /// The posts only; the caller holds the relay lock. Returns how many the
+    /// relay is sending already.
+    pub(crate) async fn relay_take_plans_back(&self) -> Result<usize> {
         let plans: Vec<String> = self.db(|c| {
             let mut st = c.prepare(
                 "SELECT DISTINCT relay_plan FROM posts WHERE handed_off = 2 AND relay_plan IS NOT NULL",
@@ -1178,7 +1185,6 @@ impl Posta {
                 .collect::<rusqlite::Result<Vec<String>>>()?;
             Ok(v)
         })?;
-        let _relay = self.relay_locks().await;
         let mut started = 0;
         for p in &plans {
             match self.relay_take_locked(p).await {

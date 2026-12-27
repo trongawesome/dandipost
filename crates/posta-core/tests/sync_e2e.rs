@@ -2809,3 +2809,255 @@ async fn automatic_work_waits_for_a_sign_in_too() {
     automatic(&b).await;
     assert_eq!(crowd.lock().unwrap().reposts, 1);
 }
+
+// ------------------------------------------------- turning on and joining
+
+/// A computer with a relay and a bucket, ready to turn sync on.
+async fn ready(net: &Net) -> Env {
+    let e = env();
+    set_up(net, &e).await;
+    let mut cf = providers::Secrets::new();
+    cf.insert("token".into(), json!("cloudflare-token"));
+    cf.insert("accountId".into(), json!("acc"));
+    FileSecretStore::new(e.dir.path().join("secrets.json"))
+        .set("relay-cloudflare", &cf)
+        .unwrap();
+    e
+}
+
+async fn set_up(net: &Net, e: &Env) {
+    let bucket = common::worker::r2_bucket();
+    e.posta.set_media_bucket(bucket.clone()).await.unwrap();
+    net.reach(e).await;
+    e.posta
+        .relay_record_deploy_for_tests(Some(&bucket.bucket))
+        .unwrap();
+}
+
+fn options(dir: &std::path::Path) -> PostaOptions {
+    let mut registry = ProviderRegistry::new();
+    registry.register(std::sync::Arc::new(
+        posta_core::providers::mock::MockProvider::new(),
+    ));
+    PostaOptions {
+        clock: std::sync::Arc::new(MockClock::new(t0() + Duration::seconds(1))),
+        secrets: Box::new(FileSecretStore::new(dir.join("secrets.json"))),
+        registry,
+        config: SchedulerConfig::default(),
+    }
+}
+
+#[tokio::test]
+async fn joining_creates_a_new_workspace_with_everything() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let ch = a.channel("Shop").await;
+    let p = a.schedule(&ch.id, "hello", t0() + Duration::hours(1)).await;
+    let code = a.posta.sync_turn_on(" Work  MacBook ").await.unwrap();
+    // Asking again shows the same code.
+    assert_eq!(a.posta.sync_turn_on("x").await.unwrap(), code);
+    assert_eq!(a.posta.sync_pairing_code().await.unwrap(), code);
+
+    let home = tempfile::tempdir().unwrap();
+    let there = Workspaces::at(home.path());
+    let code = posta_core::sync::PairingCode::decode(&code.encode()).unwrap();
+    let w = there
+        .join_synced_with(&code, "Home", options)
+        .await
+        .unwrap();
+    assert_eq!(w.name(), "Synced workspace");
+    assert!(!w.current && !w.is_default);
+    let b = Posta::open_with(&w.path, options(&w.path)).unwrap();
+    assert_eq!(b.get_post(&p.id).await.unwrap().content, "hello");
+    assert_eq!(b.channels().await.unwrap()[0].name, ch.name);
+    let bucket = b.media_bucket().await.unwrap().unwrap().bucket;
+    let relay = b.relay_status().await.unwrap();
+    assert!(relay.set_up && !relay.update_available);
+    assert_eq!(relay.bucket, Some(bucket));
+    let s = b.sync_status().await.unwrap();
+    assert_eq!((s.enabled, s.problem, s.waiting), (true, None, 0));
+    let mut names: Vec<_> = s.devices.iter().map(|d| d.name.as_str()).collect();
+    names.sort();
+    assert_eq!(names, ["Home", "Work MacBook"]);
+    // A third can join from the second, and either can update the relay.
+    assert!(!code.cf_token.is_empty() && !code.data_key.is_empty());
+    let mut again = b.sync_pairing_code().await.unwrap();
+    again.workspace = code.workspace.clone();
+    assert_eq!(again, code);
+}
+
+#[tokio::test]
+async fn joining_never_touches_existing_workspaces() {
+    need_node!();
+    let net = Net::new().await;
+    let work = tempfile::tempdir().unwrap();
+    let there = Workspaces::at(work.path());
+    let named = |name: &str| WorkspaceInput {
+        name: name.into(),
+        color: None,
+        emoji: None,
+    };
+    let bakery = there.create(named("Bakery")).unwrap();
+    let a = Posta::open_with(&bakery.path, options(&bakery.path)).unwrap();
+    a.set_media_bucket(common::worker::r2_bucket())
+        .await
+        .unwrap();
+    a.relay_attach(&net.w.url, &b64(&[3u8; 32]), &b64(&[4u8; 32]))
+        .await
+        .unwrap();
+    a.relay_record_deploy_for_tests(Some("posta-media"))
+        .unwrap();
+    let code = a.sync_turn_on("Work").await.unwrap();
+    assert_eq!(code.workspace, "Bakery");
+
+    // The other computer has its own Bakery.
+    let home = tempfile::tempdir().unwrap();
+    let there = Workspaces::at(home.path());
+    let own = there.create(named("bakery")).unwrap();
+    let mine = Posta::open_with(&own.path, options(&own.path)).unwrap();
+    let mut f = Fields::new();
+    f.insert("name".into(), json!("My own"));
+    mine.add_channel("mock", f).await.unwrap();
+    let w = there
+        .join_synced_with(&code, "Home", options)
+        .await
+        .unwrap();
+    assert_eq!(w.name(), "Bakery 2");
+    assert_ne!(w.path, own.path);
+    assert_eq!(mine.channels().await.unwrap().len(), 1);
+    assert!(!mine.sync_enabled().unwrap());
+    assert_eq!(there.current().unwrap().name(), "Default");
+
+    // Once is enough.
+    let again = there.join_synced_with(&code, "Home", options).await;
+    let again = again.unwrap_err().to_string();
+    assert!(again.contains("Bakery 2"), "{again}");
+    assert_eq!(there.list().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn a_join_that_fails_leaves_nothing_behind() {
+    need_node!();
+    let net = Net::new().await;
+    let a = ready(&net).await;
+    let good = a.posta.sync_turn_on("Work").await.unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let there = Workspaces::at(home.path());
+    let fails = async |code: &posta_core::sync::PairingCode| {
+        let e = there.join_synced_with(code, "Home", options).await;
+        let folders = std::fs::read_dir(home.path().join("workspaces"));
+        assert_eq!(folders.map_or(0, |f| f.count()), 0);
+        assert_eq!(there.list().unwrap().len(), 1);
+        e.unwrap_err().to_string()
+    };
+    // The relay has other keys by now.
+    let mut old = good.clone();
+    old.auth_key = b64(&[9u8; 32]);
+    assert!(fails(&old).await.contains("doesn't work any more"));
+    // The relay is the same one, the workspace is gone from it.
+    let mut gone = good.clone();
+    gone.sync_id = "ffffffffffff".into();
+    assert!(fails(&gone).await.contains("doesn't work any more"));
+    // Nobody is there.
+    let mut away = good.clone();
+    away.relay_url = "http://127.0.0.1:1".into();
+    assert!(fails(&away).await.contains("reach the relay"));
+    // The key isn't the one it was sealed with.
+    let mut other = good.clone();
+    other.sync_key = SyncKey::generate();
+    fails(&other).await;
+    // The computers there never hear of any of it.
+    turn(&a).await;
+    let s = a.posta.sync_status().await.unwrap();
+    assert_eq!(s.devices.len(), 1, "{:?}", s.devices);
+    there
+        .join_synced_with(&good, "Home", options)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn turning_on_without_a_bound_bucket_names_the_missing_step() {
+    need_node!();
+    let net = Net::new().await;
+    let e = env();
+    let refused = async || {
+        let why = e.posta.sync_turn_on("Work").await.unwrap_err().to_string();
+        assert!(!e.posta.sync_enabled().unwrap());
+        why
+    };
+    assert!(refused().await.contains("Set up your relay"));
+    net.reach(&e).await;
+    assert!(refused().await.contains("bucket first"));
+    let bucket = common::worker::r2_bucket();
+    e.posta.set_media_bucket(bucket.clone()).await.unwrap();
+    // Set up before the bucket: the relay can't use it yet.
+    e.posta.relay_record_deploy_for_tests(None).unwrap();
+    assert!(refused().await.contains("Update your relay"));
+    e.posta
+        .relay_record_deploy_for_tests(Some(&bucket.bucket))
+        .unwrap();
+    e.posta.sync_turn_on("Work").await.unwrap();
+    assert!(e.posta.sync_enabled().unwrap());
+}
+
+#[tokio::test]
+async fn posts_the_relay_held_before_are_handed_over_again_under_a_claim() {
+    need_node!();
+    let net = Net::new().await;
+    let e = OEnv::new().await;
+    let ch = e.connect().await.id;
+    let bucket = common::worker::r2_bucket();
+    e.posta.set_media_bucket(bucket.clone()).await.unwrap();
+    e.posta
+        .relay_attach(&net.w.url, &b64(&[3u8; 32]), &b64(&[4u8; 32]))
+        .await
+        .unwrap();
+    e.posta
+        .relay_record_deploy_for_tests(Some(&bucket.bucket))
+        .unwrap();
+    let a = Pc {
+        posta: e.posta,
+        clock: e.clock,
+        dir: e.dir,
+    };
+    let post = thread_at(&a, &ch, "hello", t0() + Duration::hours(1)).await;
+    a.posta.relay_sync().await.unwrap();
+    assert_eq!(a.at(&post).await, held());
+    a.posta.sync_turn_on("Work").await.unwrap();
+    a.turn().await;
+    a.posta.relay_sync().await.unwrap();
+    assert_eq!(a.at(&post).await, held());
+    let claims = stored(&net.w).await;
+    assert!(
+        claims.contains("rec:claim:"),
+        "the relay holds it under a claim"
+    );
+    worker_time(&net.w, due()).await;
+    a.clock.set(due());
+    control(&net.w, "/__run", json!({})).await;
+    a.posta.relay_sync().await.unwrap();
+    assert_eq!(e.platform.posts().len(), 2);
+    assert_eq!(a.at(&post).await.1, PostStatus::Published);
+}
+
+#[tokio::test]
+async fn sync_isnt_turned_on_while_a_post_is_going_out() {
+    need_node!();
+    let net = Net::new().await;
+    let e = ready(&net).await;
+    let wait = std::time::Duration::from_millis(400);
+    e.mock.push(providers::mock::MockBehavior::Delay(wait));
+    let ch = e.channel("Shop").await;
+    let p = e
+        .schedule(&ch.id, "hello", t0() + Duration::seconds(1))
+        .await;
+    e.clock.set(t0() + Duration::seconds(2));
+    let sending = starts_sending(&e, &p.id, |e| e.mock.attempts() == 1).await;
+    let why = e.posta.sync_turn_on("Work").await.unwrap_err().to_string();
+    assert!(why.contains("being sent right now"), "{why}");
+    assert!(!e.posta.sync_enabled().unwrap());
+    sending.await.unwrap().unwrap();
+    e.posta.sync_turn_on("Work").await.unwrap();
+}
