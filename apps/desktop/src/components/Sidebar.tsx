@@ -12,7 +12,6 @@ import { Avatar, TestAreaTag } from "./ui";
 import { isTestArea, platformLabel } from "../lib/pinterest";
 import { GroupFilter, byGroup } from "./ChannelOrg";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
-import { WindowColourButton } from "./WindowColour";
 
 /** On a Mac the window has no native title bar (tauri.macos.conf.json): the page draws it, with room for the traffic lights. */
 export const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
@@ -38,7 +37,6 @@ export function TitleBar({ title, onNewPost }: { title: string; onNewPost?: () =
       <p data-tauri-drag-region className="ms-2 min-w-0 flex-1 truncate text-[13px] font-medium text-ink-soft">
         {title}
       </p>
-      <WindowColourButton />
     </div>
   );
 }

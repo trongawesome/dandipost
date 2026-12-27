@@ -22,7 +22,7 @@
         "transparent": true,
         "windowEffects": {
           "effects": [
-            "popover"
+            "menu"
           ],
           "state": "active"
         }

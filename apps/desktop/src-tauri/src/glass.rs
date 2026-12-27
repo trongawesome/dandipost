@@ -1,5 +1,5 @@
 //! The glass of macOS behind the page. The window is see-through there, with the
-//! system's popover material at the back (`tauri.macos.conf.json`). Between that
+//! system's menu material at the back (`tauri.macos.conf.json`). Between that
 //! material and the page this puts a wash of the window colour over the whole
 //! window, and above the wash a pane of the system's Liquid Glass wherever the
 //! page says one of its glass buttons is (`src/lib/glass.ts`). Liquid Glass is
@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(mac.remove("transparent"), Some(json!(true)));
         assert_eq!(
             mac.remove("windowEffects"),
-            Some(json!({ "effects": ["popover"], "state": "active" }))
+            Some(json!({ "effects": ["menu"], "state": "active" }))
         );
         for key in ["titleBarStyle", "hiddenTitle", "trafficLightPosition"] {
             assert!(mac.remove(key).is_some(), "{key}");

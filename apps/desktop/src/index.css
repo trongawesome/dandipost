@@ -4,8 +4,8 @@
  * Design system. The frame follows Pond (github.com/raphaelsalaja/pond, MIT):
  * hairlines instead of boxes, 13px type, a white "sheet" floating on the
  * window. Colour, rounding and depth follow Dia: its 12-step greys, an
- * indigo accent, rounder corners, soft cool-tinted shadows, and a window
- * that takes a colour (src/lib/tint.ts). See docs/DESIGN.md.
+ * indigo accent, rounder corners, and soft cool-tinted shadows.
+ * See docs/DESIGN.md.
  *
  * Fonts: Allo (Josh Puckett) and Inter, both SIL Open Font License
  * (public/fonts/OFL.txt). Inter covers what Allo lacks (Greek, Cyrillic,
@@ -36,12 +36,10 @@
    * (bg-surface, text-ink, border-line ...) rather than fixed colours, so
    * both themes follow from this file.
    *
-   * window  the window itself (rail, title bar), behind the sheet; takes
-   *         the window colour (src/lib/tint.ts sets it and window-bg)
+   * window  the window itself (rail, title bar), behind the sheet
    * side    a quiet grey fill for notes, wells and the preview pane; stays
-   *         neutral whatever the window colour
-   * surface the sheet and everything on it; the window colour shows
-   *         through it a little
+   *         neutral
+   * surface the sheet and everything on it
    * field   inputs, selects and other form controls; always neutral, so
    *         what you type sits on plain white
    * hover / selected are translucent, so they read on both side and surface
@@ -66,7 +64,6 @@
   --color-ink-disabled: #c7c7c7;
   --color-scrim: rgb(21 28 50 / 0.25);
 
-  /* The accent and the window colour follow the window colour preset; these are the "None" values. */
   --color-accent: #3138f9;
   --color-accent-hover: #393ecc;
   --color-accent-ink: #3438b3;
@@ -74,7 +71,6 @@
   --color-accent-shadow: rgb(52 56 178 / 0.55);
   --color-on-accent: #ffffff;
   --color-window: #f2f2f2;
-  --window-bg: var(--color-window);
 
   --color-danger: #e62431;
   --color-danger-bg: #fff1f0;
@@ -218,7 +214,7 @@
 
 /*
  * Platform previews keep each platform's own look: white, whatever the
- * window colour, and the light tokens again on a dark page.
+ * theme, and the light tokens again on a dark page.
  */
 .light-scope {
   --color-surface: #ffffff;
@@ -256,7 +252,7 @@
     background: var(--color-window);
   }
   body {
-    background: var(--window-bg);
+    background: var(--color-window);
     @apply font-sans text-[13px] leading-[20px] text-ink antialiased;
     /* Allo's roundness axis and its alternates (single-storey a, straight l), as Pond sets them. */
     font-variation-settings: "ROND" 25;
@@ -503,58 +499,6 @@
   border-radius: inherit;
   background: var(--color-surface);
   clip-path: var(--glass-openings, none);
-}
-
-/* ---------------------------------------------------------------- window colour dial */
-/* After Dia's intensity knob: a panel washed in the colour, a well, a brushed knob and a small LCD. */
-.dial-panel {
-  --dial-tick-off: rgb(0 0 0 / 0.14);
-  background: radial-gradient(120% 90% at 50% 0%, var(--dial-panel-top), var(--dial-panel));
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.6),
-    0 0 0 0.5px rgb(0 0 0 / 0.06),
-    0 1px 2px rgb(0 0 0 / 0.06),
-    0 10px 24px -10px color-mix(in oklab, var(--dial) 60%, transparent);
-}
-.dial-well {
-  background: color-mix(in oklab, var(--dial) 42%, white);
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.2), inset 0 -1px 0 rgb(255 255 255 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.35);
-}
-.dial-knob {
-  background:
-    conic-gradient(from 20deg, transparent, rgb(255 255 255 / 0.55) 10%, rgb(0 0 0 / 0.035) 25%, rgb(255 255 255 / 0.5) 50%, rgb(0 0 0 / 0.035) 75%, rgb(255 255 255 / 0.55) 90%, transparent),
-    radial-gradient(circle at 50% 28%, #ffffff, #f0f0f0 58%, #e2e2e2);
-  box-shadow:
-    0 0 0 0.5px rgb(0 0 0 / 0.1),
-    0 2px 3px rgb(0 0 0 / 0.12),
-    0 12px 22px -8px rgb(21 28 50 / 0.4),
-    inset 0 1px 0 #ffffff,
-    inset 0 -2px 4px rgb(0 0 0 / 0.06);
-}
-.dial-readout {
-  color: #2b2d24;
-  background: #d9dbcd;
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25), 0 1px 0 rgb(255 255 255 / 0.6);
-}
-.dark .dial-panel {
-  --dial-tick-off: rgb(255 255 255 / 0.14);
-  background: radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, var(--dial) 24%, #202022), color-mix(in oklab, var(--dial) 14%, #161618));
-  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.4);
-}
-.dark .dial-well {
-  background: color-mix(in oklab, var(--dial) 30%, #101012);
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.05);
-}
-.dark .dial-knob {
-  background:
-    conic-gradient(from 20deg, transparent, rgb(255 255 255 / 0.08) 10%, rgb(0 0 0 / 0.1) 25%, rgb(255 255 255 / 0.07) 50%, rgb(0 0 0 / 0.1) 75%, rgb(255 255 255 / 0.08) 90%, transparent),
-    radial-gradient(circle at 50% 28%, #4a4a4d, #343436 58%, #29292b);
-  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 20px -8px rgb(0 0 0 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.12);
-}
-.dark .dial-readout {
-  color: #d4dbbd;
-  background: #26281f;
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.6), 0 1px 0 rgb(255 255 255 / 0.05);
 }
 
 /* ---------------------------------------------------------------- post editor */
