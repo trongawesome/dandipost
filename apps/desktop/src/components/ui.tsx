@@ -11,11 +11,11 @@ import { t } from "../i18n";
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 const variants: Record<Variant, string> = {
-  // After Pond: a blue pill for the one main action, a white pill with a hairline edge for the rest.
-  primary: "bg-accent text-on-accent shadow-accent hover:bg-accent-hover disabled:bg-ink-disabled disabled:shadow-none",
-  secondary: "bg-transparent text-ink shadow-control hover:bg-hover disabled:text-faint",
+  // Pills of glass (index.css): in the accent for the one main action, clear for the rest.
+  primary: "glass-accent",
+  secondary: "glass-clear",
   ghost: "text-ink hover:bg-hover disabled:text-faint",
-  danger: "bg-danger text-on-accent shadow-accent hover:brightness-95 disabled:opacity-50",
+  danger: "glass-danger",
 };
 
 export function Button({
@@ -25,14 +25,14 @@ export function Button({
   className = "",
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md"; busy?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md"; busy?: boolean; "data-glass-button"?: "" | "accent" }) {
   const sizing = size === "sm" ? "h-7 px-3 text-[12px]" : "h-8 px-3.5 text-[13px]";
   return (
     <button
       type="button"
       {...rest}
       disabled={rest.disabled || busy}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-[background-color,filter,color] duration-150 ${sizing} ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-[background-color,box-shadow,filter,color] duration-150 ${sizing} ${variants[variant]} ${className}`}
     >
       {busy && <Loading03Icon size={14} className="animate-spin" aria-hidden />}
       {children}
@@ -505,7 +505,7 @@ export function Segmented<T extends string>({
       {pill && (
         <span
           aria-hidden
-          className={`absolute top-0.5 bottom-0.5 left-0 rounded-full bg-elevated shadow-control motion-reduce:transition-none ${pill.ready ? "transition-[transform,width] duration-200 ease-snap" : ""}`}
+          className={`absolute top-0.5 bottom-0.5 left-0 rounded-full bg-elevated shadow-(--shadow-glass-clear) motion-reduce:transition-none ${pill.ready ? "transition-[transform,width] duration-200 ease-snap" : ""}`}
           style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
         />
       )}
@@ -516,7 +516,7 @@ export function Segmented<T extends string>({
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`relative h-full whitespace-nowrap rounded-full px-3 text-[12px] font-medium transition-colors duration-200 ${value === o.value ? `text-ink ${pill ? "" : "bg-elevated shadow-control"}` : "text-muted hover:text-ink"}`}
+          className={`relative h-full whitespace-nowrap rounded-full px-3 text-[12px] font-medium transition-colors duration-200 ${value === o.value ? `text-ink ${pill ? "" : "bg-elevated shadow-(--shadow-glass-clear)"}` : "text-muted hover:text-ink"}`}
         >
           {o.label}
         </button>

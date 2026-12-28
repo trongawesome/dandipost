@@ -3871,6 +3871,7 @@ name = "posta-desktop"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "objc2",
  "posta-agent",
  "posta-core",
  "reqwest",

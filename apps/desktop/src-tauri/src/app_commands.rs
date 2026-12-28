@@ -96,7 +96,9 @@ pub mod ops {
 }
 
 /// Window colours for a theme, so the window does not flash white before
-/// the page paints in dark mode. `System` leaves it to the computer.
+/// the page paints in dark mode. `System` leaves it to the computer. On macOS
+/// the window is see-through (`glass.rs`) and a background colour would cover
+/// the system's material, so there only the theme is set.
 pub fn apply_theme<R: Runtime>(app: &AppHandle<R>, theme: Theme) {
     let Some(w) = app.get_webview_window("main") else {
         return;
@@ -113,7 +115,7 @@ pub fn apply_theme<R: Runtime>(app: &AppHandle<R>, theme: Theme) {
         ),
     };
     let _ = w.set_theme(native);
-    if bg.is_some() {
+    if bg.is_some() && cfg!(not(target_os = "macos")) {
         let _ = w.set_background_color(bg);
     }
 }

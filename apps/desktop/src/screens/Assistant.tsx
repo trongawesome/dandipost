@@ -440,7 +440,7 @@ function Conversation({
             className="max-h-40 min-h-8 flex-1 resize-none bg-transparent py-1.5 leading-[20px] outline-none [field-sizing:content] placeholder:text-faint disabled:opacity-50"
           />
           {busy ? (
-            <button type="button" onClick={stop} aria-label={t("assistant.stop")} title={t("assistant.stop")} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-on-ink">
+            <button type="button" onClick={stop} aria-label={t("assistant.stop")} title={t("assistant.stop")} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full glass-ink">
               <SquareIcon size={12} fill="currentColor" />
             </button>
           ) : (
@@ -449,7 +449,7 @@ function Conversation({
               disabled={(!draft.trim() && !attached.length) || !info?.ready}
               aria-label={t("assistant.send")}
               title={t("assistant.send")}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover disabled:bg-ink-disabled"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full glass-accent transition-colors"
             >
               <ArrowUp02Icon size={16} />
             </button>

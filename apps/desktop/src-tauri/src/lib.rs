@@ -10,6 +10,7 @@ pub mod changes;
 pub mod channel_commands;
 pub mod commands;
 pub mod composer_commands;
+pub mod glass;
 pub mod lang;
 pub mod notifier;
 pub mod plug_commands;
@@ -365,6 +366,7 @@ pub fn run() {
             sync_commands::sync_discard_previous,
             sync_commands::sync_sending_from,
             sync_commands::sync_fetch_media,
+            glass::glass_lay_out,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Posta");

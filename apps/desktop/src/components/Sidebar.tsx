@@ -12,7 +12,6 @@ import { Avatar, TestAreaTag } from "./ui";
 import { isTestArea, platformLabel } from "../lib/pinterest";
 import { GroupFilter, byGroup } from "./ChannelOrg";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
-import { WindowColourButton } from "./WindowColour";
 
 /** On a Mac the window has no native title bar (tauri.macos.conf.json): the page draws it, with room for the traffic lights. */
 export const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
@@ -22,14 +21,15 @@ export const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.u
 export function TitleBar({ title, onNewPost }: { title: string; onNewPost?: () => void }) {
   if (!IS_MAC) return <div className="h-frame shrink-0" />;
   return (
-    <div data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-1 ps-[84px] pe-3 select-none">
+    <div data-tauri-drag-region data-glass-frame="" className="flex h-12 shrink-0 items-center gap-1 ps-[92px] pe-3 select-none">
       {onNewPost && (
         <button
           type="button"
           onClick={onNewPost}
+          data-glass-button="accent"
           aria-label={t("titleBar.newPost")}
           title={t("titleBar.newPostShortcut")}
-          className="flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-hover hover:text-ink"
+          className="flex h-7 w-7 items-center justify-center rounded-full glass-accent transition-colors"
         >
           <Add01Icon size={20} />
         </button>
@@ -37,14 +37,13 @@ export function TitleBar({ title, onNewPost }: { title: string; onNewPost?: () =
       <p data-tauri-drag-region className="ms-2 min-w-0 flex-1 truncate text-[13px] font-medium text-ink-soft">
         {title}
       </p>
-      <WindowColourButton />
     </div>
   );
 }
 
 // ---------------------------------------------------------------- rail
 
-function RailItem({ href, active, label, icon, onClick, dot }: { href: string; active: boolean; label: string; icon: ReactNode; onClick?: () => void; dot?: boolean }) {
+function RailItem({ href, active, label, icon, onClick, dot, glass }: { href: string; active: boolean; label: string; icon: ReactNode; onClick?: () => void; dot?: boolean; glass?: boolean }) {
   return (
     <a
       href={href}
@@ -52,6 +51,7 @@ function RailItem({ href, active, label, icon, onClick, dot }: { href: string; a
       aria-label={label}
       title={label}
       aria-current={active ? "page" : undefined}
+      data-glass-button={glass ? "" : undefined}
       className={`relative flex h-9 w-9 items-center justify-center rounded-item transition-colors ${active ? "bg-surface text-ink shadow-raised" : "text-muted hover:bg-hover hover:text-ink"}`}
     >
       {icon}
@@ -72,7 +72,7 @@ export function Rail({ route, onCalendar }: { route: Route; onCalendar: () => vo
   const reconnect = !!channels?.some((c) => c.needsReconnect);
   const channelsActive = route.name === "channels" || route.name === "channel-setup";
   return (
-    <nav aria-label={t("sidebar.navLabel")} className="flex w-[60px] shrink-0 flex-col items-center gap-1 pb-3">
+    <nav aria-label={t("sidebar.navLabel")} data-glass-frame="" className="flex w-[60px] shrink-0 flex-col items-center gap-1 pb-3">
       <div className="mb-2">
         <WorkspaceSwitcher />
       </div>
@@ -82,7 +82,7 @@ export function Rail({ route, onCalendar }: { route: Route; onCalendar: () => vo
       <RailItem href={routeHref({ name: "analytics" })} active={route.name === "analytics"} label={t("nav.analytics")} icon={<ChartLineData01Icon size={20} />} />
       <RailItem href={routeHref({ name: "channels" })} active={channelsActive} label={reconnect ? `${t("nav.channels")}: ${t("sidebar.needsReconnecting")}` : t("nav.channels")} icon={<AtIcon size={20} />} dot={reconnect} />
       <div className="flex-1" />
-      <RailItem href={routeHref({ name: "settings", tab: "general" })} active={route.name === "settings"} label={t("nav.settings")} icon={<Settings02Icon size={20} />} />
+      <RailItem href={routeHref({ name: "settings", tab: "general" })} active={route.name === "settings"} label={t("nav.settings")} icon={<Settings02Icon size={20} />} glass />
     </nav>
   );
 }
