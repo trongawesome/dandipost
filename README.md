@@ -8,7 +8,16 @@ Dandipost also has a command-line program (`dandipost`) and an MCP server (`dand
 
 ## Status
 
-Dandipost is in early development. There is no released version and no installer to download yet; to try it you have to build it from source (below). Expect missing features and breaking changes.
+Version 0.1.0 is the first release. Download it from [Releases](https://github.com/trongawesome/dandipost/releases/latest), or build it from source (below). It is early: expect missing features and rough edges.
+
+| Computer | File | Good to know |
+|---|---|---|
+| Mac with Apple silicon | `Dandipost_0.1.0_aarch64.dmg` | Signed and notarised by Apple. Used every day |
+| Mac with Intel | `Dandipost_0.1.0_x64.dmg` | Signed and notarised by Apple. Not tried by a person yet |
+| Windows 10 or 11 | `Dandipost_0.1.0_x64-setup.exe` | Not signed: if Windows shows "Windows protected your PC", click **More info**, then **Run anyway**. Not tried by a person yet |
+| Linux | `.deb`, `.rpm` or `.AppImage` | Not tried by a person yet |
+
+There is no automatic update yet: to update, download the new version and install it over the old one. Your posts and channels stay.
 
 Ten platforms have code in Dandipost:
 
@@ -25,7 +34,7 @@ Ten platforms have code in Dandipost:
 | Bluesky | Your handle and an app password |
 | Mastodon | Your server's address and an access token |
 
-Every platform is tested against stand-in servers that imitate its documented API. Facebook Pages, Instagram, Threads and LinkedIn have also published real posts from real accounts (by hand, December 2026); X, TikTok, YouTube, Pinterest, Bluesky and Mastodon haven't been tried live yet, so expect problems the first time you use one of those. A one-page summary of what's built and tested is in [`docs/STATUS.md`](docs/STATUS.md). Per-platform state, limits and what is still missing are in [`docs/PLATFORM-STATUS.md`](docs/PLATFORM-STATUS.md). Step-by-step setup for each platform is in [`docs/guides/`](docs/guides/).
+Every platform is tested against stand-in servers that imitate its documented API. Facebook Pages, Instagram, Threads, LinkedIn, X and TikTok have also published real posts from real accounts (by hand, December 2026); YouTube, Pinterest, Bluesky and Mastodon haven't been tried live yet, so expect problems the first time you use one of those. A one-page summary of what's built and tested is in [`docs/STATUS.md`](docs/STATUS.md). Per-platform state, limits and what is still missing are in [`docs/PLATFORM-STATUS.md`](docs/PLATFORM-STATUS.md). Step-by-step setup for each platform is in [`docs/guides/`](docs/guides/).
 
 Other things to know:
 
@@ -42,8 +51,8 @@ Other things to know:
   | Pinterest | Pictures, carousels, and videos up to 40 MB |
   | LinkedIn | Text posts; not pictures, video, documents or links |
   | TikTok | Videos; photo posts if your media bucket's own domain is verified with TikTok |
-- The same workspace can be on several of your computers (Settings → Sync). It goes through your own relay and a Cloudflare R2 bucket, encrypted with a key only your computers have, and each post still goes out once. This is new and hasn't been tried on a real Cloudflare account yet.
-- On Linux, account sign-ins are kept by the Secret Service (GNOME Keyring, KWallet or another provider), which must be installed and running. Dandipost has not been built or tested on Linux yet.
+- The same workspace can be on several of your computers (Settings → Sync). It goes through your own relay and a Cloudflare R2 bucket, encrypted with a key only your computers have, and each post still goes out once. This is new; so far it has run between two Macs.
+- On Linux, account sign-ins are kept by the Secret Service (GNOME Keyring, KWallet or another provider), which must be installed and running. The Linux version is built and tested automatically, but no person has tried it yet.
 
 ## Build and run from source
 
