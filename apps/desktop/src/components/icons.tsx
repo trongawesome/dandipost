@@ -1,4 +1,4 @@
-// Posta's icons: Hugeicons Stroke Rounded (MIT), drawn with a 2px stroke.
+// Dandipost's icons: Hugeicons Stroke Rounded (MIT), drawn with a 2px stroke.
 // Every screen imports icons from here, so the stroke and default size are set
 // in one place. Pass size, strokeWidth or className to override per use.
 import { forwardRef } from "react";

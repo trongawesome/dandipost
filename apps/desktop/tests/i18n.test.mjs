@@ -45,7 +45,7 @@ test("English catalogue is well formed", () => {
 });
 
 // tests/core-messages.json is the core's list of coded messages (code →
-// English template), written by crates/posta-core/src/messages.rs; its test
+// English template), written by crates/dandipost-core/src/messages.rs; its test
 // fails when the file is not current. Every code needs a coreMsg.<code> entry
 // with the same placeholders, and every coreMsg entry needs a code.
 test("every coded message from the core has an English entry, and back", () => {

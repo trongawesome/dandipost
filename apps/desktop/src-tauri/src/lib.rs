@@ -1,4 +1,4 @@
-//! Posta desktop app: a thin Tauri shell over `posta-core`.
+//! Dandipost desktop app: a thin Tauri shell over `dandipost-core`.
 
 pub mod agent_commands;
 pub mod ai_commands;
@@ -22,7 +22,7 @@ pub mod workspace_commands;
 
 use std::sync::Mutex;
 
-use posta_core::Posta;
+use dandipost_core::Dandipost;
 use tauri::async_runtime::JoinHandle;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -46,15 +46,15 @@ impl Background {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn start<R: tauri::Runtime>(&self, app: &AppHandle<R>, posta: &Posta) {
+    fn start<R: tauri::Runtime>(&self, app: &AppHandle<R>, dandipost: &Dandipost) {
         let (stop, rx) = watch::channel(false);
         let local_api = tauri::async_runtime::spawn(automation_commands::run_local_api(
-            posta.clone(),
+            dandipost.clone(),
             rx.clone(),
         ));
         let handle = app.clone();
         let watcher = tauri::async_runtime::spawn(changes::watch_changes(
-            posta.clone(),
+            dandipost.clone(),
             rx,
             changes::POLL_EVERY,
             move || {
@@ -103,16 +103,16 @@ pub fn run() {
         .setup(|app| {
             // The workspace the window shows (Additions 0.17); every
             // workspace's scheduler runs below.
-            let workspaces = posta_core::Workspaces::from_env();
+            let workspaces = dandipost_core::Workspaces::from_env();
             // The interface language the page last chose, for the tray,
             // notifications and the dialog below.
             lang::set_current(lang::resolve(&lang::saved_choice(workspaces.root())));
             let shown = workspace_commands::shown_workspace(&workspaces);
             let dir = shown.path.clone();
-            let posta = match Posta::open(&dir) {
+            let dandipost = match Dandipost::open(&dir) {
                 Ok(p) => p,
-                Err(posta_core::Error::NewerData) => {
-                    // A newer Posta changed this data: say so plainly and
+                Err(dandipost_core::Error::NewerData) => {
+                    // A newer Dandipost changed this data: say so plainly and
                     // quit, leaving the data as it is.
                     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
                     for w in app.webview_windows().values() {
@@ -120,16 +120,18 @@ pub fn run() {
                     }
                     let handle = app.handle().clone();
                     app.dialog()
-                        .message(lang::core(posta_core::error::NEWER_DATA_MESSAGE))
-                        .title("Posta")
+                        .message(lang::core(dandipost_core::error::NEWER_DATA_MESSAGE))
+                        .title("Dandipost")
                         .kind(MessageDialogKind::Error)
                         .show(move |_| handle.exit(1));
                     return Ok(());
                 }
                 Err(e) => {
-                    return Err(
-                        format!("Could not open Posta's data in {}: {e}", dir.display()).into(),
-                    );
+                    return Err(format!(
+                        "Could not open Dandipost's data in {}: {e}",
+                        dir.display()
+                    )
+                    .into());
                 }
             };
 
@@ -142,7 +144,7 @@ pub fn run() {
             app.asset_protocol_scope().allow_directory(&media, true)?;
 
             let background = Background::default();
-            background.start(app.handle(), &posta);
+            background.start(app.handle(), &dandipost);
 
             // Every workspace's scheduler, desktop and email notifications;
             // a click opens what it is about.
@@ -158,11 +160,11 @@ pub fn run() {
                     std::sync::Arc::new(move || {
                         let _ = handle.emit(workspace_commands::SCHEDULER_STATE_EVENT, ());
                     });
-                workspace_commands::start_all(workspaces, &shown, &posta, sink, on_state)
+                workspace_commands::start_all(workspaces, &shown, &dandipost, sink, on_state)
             };
 
             // The window in the saved theme's colours before the page paints.
-            app_commands::apply_theme(app.handle(), posta.theme().unwrap_or_default());
+            app_commands::apply_theme(app.handle(), dandipost.theme().unwrap_or_default());
 
             // On a Mac the Dock icon does all of this already.
             if cfg!(not(target_os = "macos")) {
@@ -170,7 +172,7 @@ pub fn run() {
             }
 
             app.manage(agent_commands::AgentState::new(dir.clone()));
-            app.manage(posta);
+            app.manage(dandipost);
             app.manage(runners);
             app.manage(background);
             Ok(())
@@ -369,7 +371,7 @@ pub fn run() {
             glass::glass_lay_out,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Posta");
+        .expect("error while building Dandipost");
 
     app.run(|handle, event| match event {
         RunEvent::Exit => shutdown(handle),
@@ -390,7 +392,7 @@ fn tray_menu<R: tauri::Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 /// Rebuilds the tray menu, where there is one, after the interface language
 /// changed.
 pub fn retranslate_tray<R: tauri::Runtime>(app: &AppHandle<R>) {
-    if let (Some(tray), Ok(menu)) = (app.tray_by_id("posta"), tray_menu(app)) {
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id("dandipost"), tray_menu(app)) {
         let _ = tray.set_menu(Some(menu));
     }
 }
@@ -399,8 +401,8 @@ pub fn retranslate_tray<R: tauri::Runtime>(app: &AppHandle<R>) {
 /// there.
 fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = tray_menu(app)?;
-    let mut tray = TrayIconBuilder::with_id("posta")
-        .tooltip("Posta")
+    let mut tray = TrayIconBuilder::with_id("dandipost")
+        .tooltip("Dandipost")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id().as_ref() {

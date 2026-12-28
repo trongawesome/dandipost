@@ -3,17 +3,17 @@
 //! for reconnecting, or another process such as the CLI wrote to the same
 //! database).
 //!
-//! posta-core keeps a change counter, [`Posta::change_seq`], that grows on
+//! dandipost-core keeps a change counter, [`Dandipost::change_seq`], that grows on
 //! every write, including writes by other processes. This polls it every few
 //! seconds (a cheap read) and calls `on_change` when it moved.
 
 use std::time::Duration;
 
-use posta_core::Posta;
+use dandipost_core::Dandipost;
 use tokio::sync::watch;
 
 /// The event the frontend listens for.
-pub const CHANGED_EVENT: &str = "posta://changed";
+pub const CHANGED_EVENT: &str = "dandipost://changed";
 
 /// How often the watcher looks.
 pub const POLL_EVERY: Duration = Duration::from_secs(2);
@@ -21,18 +21,18 @@ pub const POLL_EVERY: Duration = Duration::from_secs(2);
 /// Polls until `stop` turns true, calling `on_change` whenever the change
 /// counter differs from the previous reading.
 pub async fn watch_changes(
-    posta: Posta,
+    dandipost: Dandipost,
     mut stop: watch::Receiver<bool>,
     every: Duration,
     on_change: impl Fn() + Send,
 ) {
-    let mut last = posta.change_seq();
+    let mut last = dandipost.change_seq();
     loop {
         tokio::select! {
             _ = stop.wait_for(|v| *v) => break,
             _ = tokio::time::sleep(every) => {}
         }
-        let now = posta.change_seq();
+        let now = dandipost.change_seq();
         if now != last {
             last = now;
             on_change();

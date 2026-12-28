@@ -1,5 +1,5 @@
-// Settings → Assistants: adds Posta's MCP server to Claude Code and Codex
-// (crates/posta-core/src/assistant_setup.rs). The state shown is always what
+// Settings → Assistants: adds Dandipost's MCP server to Claude Code and Codex
+// (crates/dandipost-core/src/assistant_setup.rs). The state shown is always what
 // the tool itself last answered.
 
 import { useCallback, useEffect, useState } from "react";
@@ -8,7 +8,7 @@ import { Button, ErrorNote, IconButton, Spinner } from "../components/ui";
 import * as api from "../lib/api";
 import type { AssistantSetup, CliTool, SetupReport } from "../lib/aiTypes";
 import { handCommand } from "../lib/assistantSetup";
-import { PostaError } from "../lib/errors";
+import { DandipostError } from "../lib/errors";
 import { errorText, t, tr } from "../i18n";
 
 /** The official install pages. */
@@ -61,9 +61,9 @@ function ToolRow({
   onCheck,
 }: {
   tool: AssistantSetup;
-  /** This copy of Posta can be added (it has its server, in a place that stays). */
+  /** This copy of Dandipost can be added (it has its server, in a place that stays). */
   canAdd: boolean;
-  /** What to run by hand if Posta can't. */
+  /** What to run by hand if Dandipost can't. */
   command: string | null;
   onChanged: (next: AssistantSetup) => void;
   onCheck: () => Promise<void>;
@@ -82,7 +82,7 @@ function ToolRow({
     try {
       await work();
     } catch (e) {
-      setFailed({ message: errorText(e), code: what === "add" && e instanceof PostaError ? (e.coded?.code ?? null) : null });
+      setFailed({ message: errorText(e), code: what === "add" && e instanceof DandipostError ? (e.coded?.code ?? null) : null });
       // The tool may have changed something before it failed.
       if (what !== "check") await onCheck().catch(() => {});
     } finally {

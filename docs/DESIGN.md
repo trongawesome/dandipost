@@ -1,4 +1,4 @@
-# Posta's design system
+# Dandipost's design system
 
 The desktop app's frame follows Pond (study: `docs/POND-STUDY.md`); colour,
 rounding and depth follow Dia (values read from its asset catalogues). The tokens
@@ -11,7 +11,7 @@ so light and dark both follow from that file.
 - **Title bar**, 48px (macOS only: the native one is hidden by
   `tauri.macos.conf.json`, the traffic lights sit at 18,22). It shows a New post
   button and the page name, and drags the window (`data-tauri-drag-region`).
-- **Rail**, 60px: workspace or Posta mark at the top, then Calendar, Media,
+- **Rail**, 60px: workspace or Dandipost mark at the top, then Calendar, Media,
   Analytics and Channels, with Settings at the bottom. The current page is a
   white raised tile. A dot in the accent means something needs you.
 - **Glass** (macOS only): the window is see-through over the system's `menu`
@@ -24,7 +24,7 @@ so light and dark both follow from that file.
   button. Panes follow a frame late, so only for buttons that stand still, never
   in anything that scrolls. Before macOS 26 the frost is the same and those three
   buttons are drawn by the page (run a debug build with
-  `POSTA_NO_LIQUID_GLASS=1` to see it). Windows and Linux windows
+  `DANDIPOST_NO_LIQUID_GLASS=1` to see it). Windows and Linux windows
   stay solid.
 - **Buttons** are pills that look like glass, drawn in CSS on every system: `glass-accent`
   for the one main action, `glass-clear` for the rest, `glass-danger`, and

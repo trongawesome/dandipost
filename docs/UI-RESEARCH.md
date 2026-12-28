@@ -1,4 +1,4 @@
-# Posta UI research and direction
+# Dandipost UI research and direction
 
 Date: 2026-12-10. Source: Mobbin (web screens). Brief: clean, white, minimal.
 
@@ -48,10 +48,10 @@ Date: 2026-12-10. Source: Mobbin (web screens). Brief: clean, white, minimal.
 4. **Post status is a small coloured dot or chip**: draft, scheduled, published, failed.
 5. **Connecting a channel is a plain list of platform rows.**
 
-## Where Posta should differ
+## Where Dandipost should differ
 
 - **Setup guidance is the product.** The references all assume a hosted service where "Connect" just works. Ours needs a guided, per-platform key screen: numbered steps on the left, the two paste fields on the right, a "Test connection" button, and a clear success state. Nothing in the research covers this well; it is our own design problem and the most important screen for non-technical users.
-- **Two ways to connect, shown side by side**: "Use my own keys (free)" and "Connect with Posta (paid)".
+- **Two ways to connect, shown side by side**: "Use my own keys (free)" and "Connect with Dandipost (paid)".
 - **Local-first signals**: a quiet status in the sidebar footer saying the scheduler is running and when the next post goes out; a notice when posts were missed while the computer was off.
 - **Agent entry point**: an "Assistants" settings page with one-click setup for Claude Code and Codex, and an activity log of what the assistant created.
 

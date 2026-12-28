@@ -19,7 +19,7 @@ type SchedulerProblem = {
 };
 
 const STATE_EVENT = "scheduler-state";
-const CHANGED_EVENT = "posta://changed";
+const CHANGED_EVENT = "dandipost://changed";
 
 export function SchedulerBanner() {
   const [problems, setProblems] = useState<SchedulerProblem[]>([]);

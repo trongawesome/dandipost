@@ -1,16 +1,16 @@
-//! Tauri commands for AI writing (posta-core 0.10): settings, test, rewrite,
+//! Tauri commands for AI writing (dandipost-core 0.10): settings, test, rewrite,
 //! generate, split and images. Same rules as `commands.rs`: one `args`
 //! object each, the work in [`ops`]. Keys go in and never come out.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use posta_core::ai_apple::AppleStatus;
-use posta_core::ai_cli::ToolDetection;
-use posta_core::ai_local::LocalDetection;
-use posta_core::{
+use dandipost_core::ai_apple::AppleStatus;
+use dandipost_core::ai_cli::ToolDetection;
+use dandipost_core::ai_local::LocalDetection;
+use dandipost_core::{
     AiDraft, AiGenerate, AiImageRequest, AiRewrite, AiSettings, AiSettingsInput, AiSplit,
-    AiTestResult, AiThread, ImageAiInput, Media, Posta,
+    AiTestResult, AiThread, Dandipost, ImageAiInput, Media,
 };
 use serde::Deserialize;
 use tauri::State;
@@ -116,46 +116,49 @@ pub struct ImageArgs {
 pub mod ops {
     use super::*;
 
-    pub async fn ai_settings(p: &Posta) -> CmdResult<AiSettings> {
+    pub async fn ai_settings(p: &Dandipost) -> CmdResult<AiSettings> {
         p.ai_settings().await.map_err(message)
     }
-    pub async fn set_ai_settings(p: &Posta, a: SettingsArgs) -> CmdResult<AiSettings> {
+    pub async fn set_ai_settings(p: &Dandipost, a: SettingsArgs) -> CmdResult<AiSettings> {
         p.set_ai_settings(a.settings).await.map_err(message)
     }
-    pub async fn clear_ai_settings(p: &Posta) -> CmdResult<()> {
+    pub async fn clear_ai_settings(p: &Dandipost) -> CmdResult<()> {
         p.clear_ai_settings().await.map_err(message)
     }
-    pub async fn test_ai(p: &Posta, a: TestArgs) -> CmdResult<AiTestResult> {
+    pub async fn test_ai(p: &Dandipost, a: TestArgs) -> CmdResult<AiTestResult> {
         p.test_ai(a.settings).await.map_err(message)
     }
-    pub async fn set_image_ai_settings(p: &Posta, a: ImageSettingsArgs) -> CmdResult<AiSettings> {
+    pub async fn set_image_ai_settings(
+        p: &Dandipost,
+        a: ImageSettingsArgs,
+    ) -> CmdResult<AiSettings> {
         p.set_image_ai_settings(a.settings).await.map_err(message)
     }
-    pub async fn clear_image_ai_settings(p: &Posta) -> CmdResult<AiSettings> {
+    pub async fn clear_image_ai_settings(p: &Dandipost) -> CmdResult<AiSettings> {
         p.clear_image_ai_settings().await.map_err(message)
     }
-    pub async fn test_image_ai(p: &Posta, a: TestImageArgs) -> CmdResult<AiTestResult> {
+    pub async fn test_image_ai(p: &Dandipost, a: TestImageArgs) -> CmdResult<AiTestResult> {
         p.test_image_ai(a.settings).await.map_err(message)
     }
-    pub async fn ai_rewrite(p: &Posta, a: RewriteArgs) -> CmdResult<String> {
+    pub async fn ai_rewrite(p: &Dandipost, a: RewriteArgs) -> CmdResult<String> {
         p.ai_rewrite(a.request).await.map_err(message)
     }
-    pub async fn ai_generate(p: &Posta, a: GenerateArgs) -> CmdResult<Vec<AiDraft>> {
+    pub async fn ai_generate(p: &Dandipost, a: GenerateArgs) -> CmdResult<Vec<AiDraft>> {
         p.ai_generate(a.request).await.map_err(message)
     }
-    pub async fn ai_split(p: &Posta, a: SplitArgs) -> CmdResult<AiThread> {
+    pub async fn ai_split(p: &Dandipost, a: SplitArgs) -> CmdResult<AiThread> {
         p.ai_split(a.request).await.map_err(message)
     }
-    pub async fn ai_image(p: &Posta, a: ImageArgs) -> CmdResult<Media> {
+    pub async fn ai_image(p: &Dandipost, a: ImageArgs) -> CmdResult<Media> {
         p.ai_image(a.request).await.map_err(message)
     }
-    pub async fn detect_local_ai(p: &Posta) -> CmdResult<LocalDetection> {
+    pub async fn detect_local_ai(p: &Dandipost) -> CmdResult<LocalDetection> {
         Ok(p.detect_local_ai().await)
     }
-    pub async fn apple_ai_status(p: &Posta) -> CmdResult<AppleStatus> {
+    pub async fn apple_ai_status(p: &Dandipost) -> CmdResult<AppleStatus> {
         Ok(p.apple_ai_status().await)
     }
-    pub async fn detect_ai_tools(p: &Posta) -> CmdResult<ToolDetection> {
+    pub async fn detect_ai_tools(p: &Dandipost) -> CmdResult<ToolDetection> {
         Ok(p.detect_ai_tools().await)
     }
     /// Stops the request named `jobId`; `true` when one was running.
@@ -169,55 +172,58 @@ pub mod ops {
 }
 
 #[tauri::command]
-pub async fn ai_settings(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<AiSettings> {
+pub async fn ai_settings(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<AiSettings> {
     let _ = args;
-    ops::ai_settings(&posta).await
+    ops::ai_settings(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn set_ai_settings(posta: State<'_, Posta>, args: SettingsArgs) -> CmdResult<AiSettings> {
-    ops::set_ai_settings(&posta, args).await
+pub async fn set_ai_settings(
+    dandipost: State<'_, Dandipost>,
+    args: SettingsArgs,
+) -> CmdResult<AiSettings> {
+    ops::set_ai_settings(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn clear_ai_settings(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<()> {
+pub async fn clear_ai_settings(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<()> {
     let _ = args;
-    ops::clear_ai_settings(&posta).await
+    ops::clear_ai_settings(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn test_ai(posta: State<'_, Posta>, args: TestArgs) -> CmdResult<AiTestResult> {
-    ops::test_ai(&posta, args).await
+pub async fn test_ai(dandipost: State<'_, Dandipost>, args: TestArgs) -> CmdResult<AiTestResult> {
+    ops::test_ai(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn set_image_ai_settings(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: ImageSettingsArgs,
 ) -> CmdResult<AiSettings> {
-    ops::set_image_ai_settings(&posta, args).await
+    ops::set_image_ai_settings(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn clear_image_ai_settings(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<AiSettings> {
     let _ = args;
-    ops::clear_image_ai_settings(&posta).await
+    ops::clear_image_ai_settings(&dandipost).await
 }
 
 #[tauri::command]
 pub async fn test_image_ai(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: TestImageArgs,
 ) -> CmdResult<AiTestResult> {
-    ops::test_image_ai(&posta, args).await
+    ops::test_image_ai(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn ai_rewrite(posta: State<'_, Posta>, args: RewriteArgs) -> CmdResult<String> {
-    let p = posta.inner().clone();
+pub async fn ai_rewrite(dandipost: State<'_, Dandipost>, args: RewriteArgs) -> CmdResult<String> {
+    let p = dandipost.inner().clone();
     cancellable(args.job_id.clone(), async move {
         ops::ai_rewrite(&p, args).await
     })
@@ -225,8 +231,11 @@ pub async fn ai_rewrite(posta: State<'_, Posta>, args: RewriteArgs) -> CmdResult
 }
 
 #[tauri::command]
-pub async fn ai_generate(posta: State<'_, Posta>, args: GenerateArgs) -> CmdResult<Vec<AiDraft>> {
-    let p = posta.inner().clone();
+pub async fn ai_generate(
+    dandipost: State<'_, Dandipost>,
+    args: GenerateArgs,
+) -> CmdResult<Vec<AiDraft>> {
+    let p = dandipost.inner().clone();
     cancellable(args.job_id.clone(), async move {
         ops::ai_generate(&p, args).await
     })
@@ -234,8 +243,8 @@ pub async fn ai_generate(posta: State<'_, Posta>, args: GenerateArgs) -> CmdResu
 }
 
 #[tauri::command]
-pub async fn ai_split(posta: State<'_, Posta>, args: SplitArgs) -> CmdResult<AiThread> {
-    let p = posta.inner().clone();
+pub async fn ai_split(dandipost: State<'_, Dandipost>, args: SplitArgs) -> CmdResult<AiThread> {
+    let p = dandipost.inner().clone();
     cancellable(
         args.job_id.clone(),
         async move { ops::ai_split(&p, args).await },
@@ -246,23 +255,32 @@ pub async fn ai_split(posta: State<'_, Posta>, args: SplitArgs) -> CmdResult<AiT
 /// Looks for model apps on this computer (only when asked: the AI
 /// settings screen, "Check again").
 #[tauri::command]
-pub async fn detect_local_ai(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<LocalDetection> {
+pub async fn detect_local_ai(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<LocalDetection> {
     let _ = args;
-    ops::detect_local_ai(&posta).await
+    ops::detect_local_ai(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn apple_ai_status(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<AppleStatus> {
+pub async fn apple_ai_status(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<AppleStatus> {
     let _ = args;
-    ops::apple_ai_status(&posta).await
+    ops::apple_ai_status(&dandipost).await
 }
 
 /// The signed-in AI tools on this computer (Claude Code, Codex, Gemini
 /// CLI), only when asked (the AI settings screen, Rescan).
 #[tauri::command]
-pub async fn detect_ai_tools(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<ToolDetection> {
+pub async fn detect_ai_tools(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<ToolDetection> {
     let _ = args;
-    ops::detect_ai_tools(&posta).await
+    ops::detect_ai_tools(&dandipost).await
 }
 
 #[tauri::command]
@@ -271,6 +289,6 @@ pub async fn ai_cancel(args: CancelArgs) -> CmdResult<bool> {
 }
 
 #[tauri::command]
-pub async fn ai_image(posta: State<'_, Posta>, args: ImageArgs) -> CmdResult<Media> {
-    ops::ai_image(&posta, args).await
+pub async fn ai_image(dandipost: State<'_, Dandipost>, args: ImageArgs) -> CmdResult<Media> {
+    ops::ai_image(&dandipost, args).await
 }

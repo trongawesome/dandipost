@@ -1,4 +1,4 @@
-// Settings → Assistants, the `posta` command: when to offer the line to run by
+// Settings → Assistants, the `dandipost` command: when to offer the line to run by
 // hand. The core never writes one that would replace someone else's command.
 
 const NOT_MADE = new Set(["command_no_password", "command_needs_admin", "command_failed"]);

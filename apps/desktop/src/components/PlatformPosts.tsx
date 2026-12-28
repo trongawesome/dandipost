@@ -1,7 +1,7 @@
 // Posts on the platform (core 0.18): finding a post that went out without
-// Posta knowing, linking it, "it did not go out", and changing the text of
+// Dandipost knowing, linking it, "it did not go out", and changing the text of
 // a live post where the platform allows it. Nothing here publishes at once:
-// linking and "did not go out" only change Posta's record (back to a draft,
+// linking and "did not go out" only change Dandipost's record (back to a draft,
 // or scheduled again for a time the person picks); a live edit changes the
 // existing post once. Each of those asks the person first.
 

@@ -3,9 +3,9 @@
 # 1. `create-release` makes a draft GitHub release for the tag.
 # 2. `desktop` builds the Tauri app for macOS arm64, macOS x64, Windows x64 and
 #    Linux x64 with tauri-action and uploads the installers to that draft.
-#    `posta` and `posta-mcp` are bundled inside the app as Tauri external
+#    `dandipost` and `dandipost-mcp` are bundled inside the app as Tauri external
 #    binaries (scripts/prepare-sidecars.mjs, scripts/tauri.sidecars.conf.json).
-# 3. `binaries` builds the standalone `posta` and `posta-mcp` command-line
+# 3. `binaries` builds the standalone `dandipost` and `dandipost-mcp` command-line
 #    programs for the same four targets and uploads them as archives.
 #
 # The release stays a draft until someone publishes it by hand.
@@ -72,7 +72,7 @@ jobs:
           }
           id=$(find_id)
           if [ -z "$id" ]; then
-            gh release create "$TAG" --draft --verify-tag --title "Posta $TAG" --generate-notes
+            gh release create "$TAG" --draft --verify-tag --title "Dandipost $TAG" --generate-notes
             for _ in 1 2 3 4 5 6 7 8 9 10; do
               id=$(find_id)
               [ -n "$id" ] && break
@@ -239,7 +239,7 @@ jobs:
             echo "Updater signing: skipped (no TAURI_SIGNING_PRIVATE_KEY)"
           fi
 
-      # Builds posta and posta-mcp into target/sidecars/, which
+      # Builds dandipost and dandipost-mcp into target/sidecars/, which
       # scripts/tauri.sidecars.conf.json adds to the bundle as externalBin,
       # so the installers ship both programs next to the app.
       - name: Build the CLI and MCP sidecars
@@ -282,7 +282,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: binaries-${{ matrix.target }}
-      - name: Build posta and posta-mcp
+      - name: Build dandipost and dandipost-mcp
         run: node scripts/prepare-sidecars.mjs ${{ matrix.target }}
 
       # The standalone binaries are not code-signed here. On macOS that means
@@ -295,12 +295,12 @@ jobs:
         run: |
           set -euo pipefail
           out="target/${{ matrix.target }}/release"
-          name="posta-cli-${TAG}-${{ matrix.target }}"
+          name="dandipost-cli-${TAG}-${{ matrix.target }}"
           mkdir -p "dist/$name"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            cp "$out/posta.exe" "$out/posta-mcp.exe" "dist/$name/"
+            cp "$out/dandipost.exe" "$out/dandipost-mcp.exe" "dist/$name/"
           else
-            cp "$out/posta" "$out/posta-mcp" "dist/$name/"
+            cp "$out/dandipost" "$out/dandipost-mcp" "dist/$name/"
           fi
           cp LICENSE NOTICE README.md "dist/$name/"
           cd dist

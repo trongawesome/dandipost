@@ -2,7 +2,7 @@
 //! (Additions 0.12). Same rules as `commands.rs`: one `args` object each,
 //! the work in [`ops`] so tests can call it without a window.
 
-use posta_core::{EmailSettings, NotificationSettings, Posta, Theme, TimeZoneSetting};
+use dandipost_core::{Dandipost, EmailSettings, NotificationSettings, Theme, TimeZoneSetting};
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, Runtime, State};
 
@@ -47,50 +47,50 @@ pub struct TestEmailArgs {
 pub mod ops {
     use super::*;
 
-    pub fn time_zone(p: &Posta) -> CmdResult<TimeZoneSetting> {
+    pub fn time_zone(p: &Dandipost) -> CmdResult<TimeZoneSetting> {
         p.time_zone().map_err(message)
     }
 
-    pub fn set_time_zone(p: &Posta, a: SetTimeZoneArgs) -> CmdResult<TimeZoneSetting> {
+    pub fn set_time_zone(p: &Dandipost, a: SetTimeZoneArgs) -> CmdResult<TimeZoneSetting> {
         p.set_time_zone(a.zone.as_deref()).map_err(message)
     }
 
     pub fn time_zones() -> Vec<&'static str> {
-        posta_core::zone::zone_names()
+        dandipost_core::zone::zone_names()
     }
 
-    pub fn theme(p: &Posta) -> CmdResult<Theme> {
+    pub fn theme(p: &Dandipost) -> CmdResult<Theme> {
         p.theme().map_err(message)
     }
 
-    pub fn set_theme(p: &Posta, a: SetThemeArgs) -> CmdResult<Theme> {
+    pub fn set_theme(p: &Dandipost, a: SetThemeArgs) -> CmdResult<Theme> {
         p.set_theme(a.theme).map_err(message)
     }
 
-    pub fn notification_settings(p: &Posta) -> CmdResult<NotificationSettings> {
+    pub fn notification_settings(p: &Dandipost) -> CmdResult<NotificationSettings> {
         p.notification_settings().map_err(message)
     }
 
     pub fn set_notification_settings(
-        p: &Posta,
+        p: &Dandipost,
         a: SetNotificationSettingsArgs,
     ) -> CmdResult<NotificationSettings> {
         p.set_notification_settings(a.settings).map_err(message)
     }
 
-    pub fn email_settings(p: &Posta) -> CmdResult<Option<EmailSettings>> {
+    pub fn email_settings(p: &Dandipost) -> CmdResult<Option<EmailSettings>> {
         p.email_settings().map_err(message)
     }
 
-    pub fn set_email_settings(p: &Posta, a: SetEmailSettingsArgs) -> CmdResult<EmailSettings> {
+    pub fn set_email_settings(p: &Dandipost, a: SetEmailSettingsArgs) -> CmdResult<EmailSettings> {
         p.set_email_settings(a.settings).map_err(message)
     }
 
-    pub fn clear_email_settings(p: &Posta) -> CmdResult<()> {
+    pub fn clear_email_settings(p: &Dandipost) -> CmdResult<()> {
         p.clear_email_settings().map_err(message)
     }
 
-    pub async fn send_test_email(p: &Posta, a: TestEmailArgs) -> CmdResult<String> {
+    pub async fn send_test_email(p: &Dandipost, a: TestEmailArgs) -> CmdResult<String> {
         p.send_test_email(a.settings).await.map_err(message)
     }
 }
@@ -121,17 +121,20 @@ pub fn apply_theme<R: Runtime>(app: &AppHandle<R>, theme: Theme) {
 }
 
 #[tauri::command]
-pub async fn time_zone(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<TimeZoneSetting> {
+pub async fn time_zone(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<TimeZoneSetting> {
     let _ = args;
-    ops::time_zone(&posta)
+    ops::time_zone(&dandipost)
 }
 
 #[tauri::command]
 pub async fn set_time_zone(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SetTimeZoneArgs,
 ) -> CmdResult<TimeZoneSetting> {
-    ops::set_time_zone(&posta, args)
+    ops::set_time_zone(&dandipost, args)
 }
 
 #[tauri::command]
@@ -141,18 +144,18 @@ pub async fn time_zones(args: NoArgs) -> CmdResult<Vec<&'static str>> {
 }
 
 #[tauri::command]
-pub async fn theme(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Theme> {
+pub async fn theme(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<Theme> {
     let _ = args;
-    ops::theme(&posta)
+    ops::theme(&dandipost)
 }
 
 #[tauri::command]
 pub async fn set_theme<R: Runtime>(
     app: AppHandle<R>,
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SetThemeArgs,
 ) -> CmdResult<Theme> {
-    let t = ops::set_theme(&posta, args)?;
+    let t = ops::set_theme(&dandipost, args)?;
     apply_theme(&app, t);
     crate::workspace_commands::share_theme(&app, t);
     Ok(t)
@@ -166,9 +169,9 @@ pub async fn set_interface_language<R: Runtime>(
     app: AppHandle<R>,
     args: SetInterfaceLanguageArgs,
 ) -> CmdResult<String> {
-    let root = posta_core::Workspaces::from_env().root().to_path_buf();
+    let root = dandipost_core::Workspaces::from_env().root().to_path_buf();
     let code = crate::lang::save_choice(&root, &args.language).map_err(|e| {
-        message(posta_core::Error::Invalid(format!(
+        message(dandipost_core::Error::Invalid(format!(
             "Could not save the interface language: {e}"
         )))
     })?;
@@ -178,19 +181,19 @@ pub async fn set_interface_language<R: Runtime>(
 
 #[tauri::command]
 pub async fn notification_settings(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<NotificationSettings> {
     let _ = args;
-    ops::notification_settings(&posta)
+    ops::notification_settings(&dandipost)
 }
 
 #[tauri::command]
 pub async fn set_notification_settings(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SetNotificationSettingsArgs,
 ) -> CmdResult<NotificationSettings> {
-    ops::set_notification_settings(&posta, args)
+    ops::set_notification_settings(&dandipost, args)
 }
 
 /// Shows one sample notification, so the computer asks for permission
@@ -214,28 +217,31 @@ pub async fn send_test_notification<R: Runtime>(app: AppHandle<R>, args: NoArgs)
 
 #[tauri::command]
 pub async fn email_settings(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<Option<EmailSettings>> {
     let _ = args;
-    ops::email_settings(&posta)
+    ops::email_settings(&dandipost)
 }
 
 #[tauri::command]
 pub async fn set_email_settings(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SetEmailSettingsArgs,
 ) -> CmdResult<EmailSettings> {
-    ops::set_email_settings(&posta, args)
+    ops::set_email_settings(&dandipost, args)
 }
 
 #[tauri::command]
-pub async fn clear_email_settings(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<()> {
+pub async fn clear_email_settings(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<()> {
     let _ = args;
-    ops::clear_email_settings(&posta)
+    ops::clear_email_settings(&dandipost)
 }
 
 #[tauri::command]
-pub async fn send_test_email(posta: State<'_, Posta>, args: TestEmailArgs) -> CmdResult<String> {
-    ops::send_test_email(&posta, args).await
+pub async fn send_test_email(
+    dandipost: State<'_, Dandipost>,
+    args: TestEmailArgs,
+) -> CmdResult<String> {
+    ops::send_test_email(&dandipost, args).await
 }

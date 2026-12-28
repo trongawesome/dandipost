@@ -1,8 +1,8 @@
-// Static site for Posta. Deploy from this folder with `cf deploy .`
+// Static site for Dandipost. Deploy from this folder with `cf deploy .`
 export default {
   worker: {
-    name: "posta-site",
+    name: "dandipost-site",
     compatibilityDate: "2026-11-13",
-    domains: ["posta.undivided.app"],
+    domains: ["dandipost.com"],
   },
 };

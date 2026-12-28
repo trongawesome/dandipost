@@ -25,7 +25,7 @@ export function tagsLength(text: string): number {
 }
 
 /**
- * What to say of a scheduled video that Posta uploads ahead of its time.
+ * What to say of a scheduled video that Dandipost uploads ahead of its time.
  * YouTube can only time public ones, so the others go up as they stay.
  * `heldAs` is who can watch the video YouTube has already, or null. One that
  * was unlisted is uploaded again for another audience (the core's

@@ -44,7 +44,7 @@ export function PostPreview({
   const all = group.posts;
   const at = zoned(group.at);
   const dated = !!p.publishAt;
-  // Due while Posta wasn't running: send now, or keep as a draft (the late notice's choice).
+  // Due while Dandipost wasn't running: send now, or keep as a draft (the late notice's choice).
   const late = all.filter((x) => isOverdue(x) && !senderOf([x], sync.sendingFrom));
   const allPosted = all.every((x) => x.status === "published");
   const moveReason = all.map(cantMove).find(Boolean) ?? null;

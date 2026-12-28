@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { handCommand } from "../src/lib/assistantSetup.ts";
 
-test("a setup Posta can't read still leaves a way forward", () => {
+test("a setup Dandipost can't read still leaves a way forward", () => {
   for (const tool of ["claude", "codex"]) {
     assert.equal(handCommand(tool, "unreadable", null), "unreadable");
     assert.equal(handCommand(tool, "unreadable", "mcp_unreadable"), "unreadable");

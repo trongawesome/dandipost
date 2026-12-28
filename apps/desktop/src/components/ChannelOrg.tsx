@@ -1,5 +1,5 @@
 import { currentZone, zoned } from "../lib/zone";
-// Organizing channels (posta-core 0.5), ported from Postiz's channel menu
+// Organizing channels (dandipost-core 0.5), ported from Postiz's channel menu
 // (apps/frontend/src/components/launches/menu/menu.tsx): rename and picture,
 // time slots (launches/time.table.tsx), customer groups
 // (launches/customer.modal.tsx, launches/select.customer.tsx), and "next free
@@ -126,7 +126,7 @@ function DialogFooter({ children }: { children: ReactNode }) {
   return <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-3">{children}</div>;
 }
 
-/** Postiz "Rename channel": a name shown only in Posta. */
+/** Postiz "Rename channel": a name shown only in Dandipost. */
 function RenameDialog({ channel, onClose }: { channel: Channel; onClose: () => void }) {
   const { reloadChannels, provider } = useStore();
   const toast = useToast();

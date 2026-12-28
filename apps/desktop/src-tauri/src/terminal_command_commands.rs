@@ -1,9 +1,9 @@
-//! Tauri commands that make `posta` work in a terminal
-//! (`posta_core::terminal_command`). Same rules as `commands.rs`: one `args`
+//! Tauri commands that make `dandipost` work in a terminal
+//! (`dandipost_core::terminal_command`). Same rules as `commands.rs`: one `args`
 //! object each, the work in [`ops`].
 
-use posta_core::terminal_command::CommandReport;
-use posta_core::Posta;
+use dandipost_core::terminal_command::CommandReport;
+use dandipost_core::Dandipost;
 use serde::Deserialize;
 use tauri::State;
 
@@ -22,16 +22,16 @@ pub mod ops {
     use super::*;
     use crate::lang;
 
-    pub async fn status(p: &Posta, exe: &Path) -> CmdResult<CommandReport> {
+    pub async fn status(p: &Dandipost, exe: &Path) -> CmdResult<CommandReport> {
         p.terminal_command_status(exe).await.map_err(message)
     }
     /// macOS's password window speaks the interface's language.
-    pub async fn add(p: &Posta, exe: &Path, a: AddArgs) -> CmdResult<CommandReport> {
+    pub async fn add(p: &Dandipost, exe: &Path, a: AddArgs) -> CmdResult<CommandReport> {
         p.terminal_command_add(exe, a.replace, &lang::core)
             .await
             .map_err(message)
     }
-    pub async fn remove(p: &Posta, exe: &Path) -> CmdResult<CommandReport> {
+    pub async fn remove(p: &Dandipost, exe: &Path) -> CmdResult<CommandReport> {
         p.terminal_command_remove(exe, &lang::core)
             .await
             .map_err(message)
@@ -44,26 +44,26 @@ fn exe() -> CmdResult<std::path::PathBuf> {
 
 #[tauri::command]
 pub async fn terminal_command_status(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<CommandReport> {
     let _ = args;
-    ops::status(&posta, &exe()?).await
+    ops::status(&dandipost, &exe()?).await
 }
 
 #[tauri::command]
 pub async fn terminal_command_add(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: AddArgs,
 ) -> CmdResult<CommandReport> {
-    ops::add(&posta, &exe()?, args).await
+    ops::add(&dandipost, &exe()?, args).await
 }
 
 #[tauri::command]
 pub async fn terminal_command_remove(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<CommandReport> {
     let _ = args;
-    ops::remove(&posta, &exe()?).await
+    ops::remove(&dandipost, &exe()?).await
 }

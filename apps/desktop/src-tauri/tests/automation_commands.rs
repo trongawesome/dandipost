@@ -1,11 +1,11 @@
 //! The automation commands (feeds, webhooks, local API, media from a URL)
-//! against a real `Posta` on a temp data dir, with the frontend's JSON
+//! against a real `Dandipost` on a temp data dir, with the frontend's JSON
 //! shapes. Feeds and webhook receivers are local wiremock servers.
 
-use posta_desktop_lib::automation_commands::{
+use dandipost_desktop_lib::automation_commands::{
     ops, SaveFeedArgs, SaveWebhookArgs, SetLocalApiArgs, UrlArgs,
 };
-use posta_desktop_lib::commands::{ops as core_ops, AddChannelArgs, IdArgs};
+use dandipost_desktop_lib::commands::{ops as core_ops, AddChannelArgs, IdArgs};
 use serde_json::json;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -25,13 +25,13 @@ fn id(id: &str) -> IdArgs {
 
 #[tokio::test]
 async fn automation_commands() {
-    std::env::set_var("POSTA_ENABLE_MOCK", "1");
-    std::env::set_var("POSTA_SECRETS", "file");
+    std::env::set_var("DANDIPOST_ENABLE_MOCK", "1");
+    std::env::set_var("DANDIPOST_SECRETS", "file");
     let dir = tempfile::tempdir().unwrap();
-    let posta = posta_core::Posta::open(dir.path()).unwrap();
+    let dandipost = dandipost_core::Dandipost::open(dir.path()).unwrap();
     let fields = json!({ "name": "Alice" }).as_object().unwrap().clone();
     let ch = core_ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock".into(),
             fields,
@@ -62,7 +62,7 @@ async fn automation_commands() {
         "intervalMinutes": 30,
     }}))
     .unwrap();
-    let feed = ops::save_feed(&posta, a).await.unwrap();
+    let feed = ops::save_feed(&dandipost, a).await.unwrap();
     assert_eq!((feed.title.as_str(), feed.interval_minutes), ("Blog", 30));
     server.reset().await;
     Mock::given(method("GET"))
@@ -72,21 +72,21 @@ async fn automation_commands() {
         )
         .mount(&server)
         .await;
-    let check = ops::check_feed(&posta, id(&feed.id)).await.unwrap();
+    let check = ops::check_feed(&dandipost, id(&feed.id)).await.unwrap();
     assert_eq!(check.posts.len(), 1);
     assert_eq!(check.posts[0].content, "T2 https://b.example/2");
     let v = serde_json::to_value(&check).unwrap();
     assert_eq!(v["feed"]["postedCount"], 1);
-    assert_eq!(ops::feeds(&posta).await.unwrap().len(), 1);
+    assert_eq!(ops::feeds(&dandipost).await.unwrap().len(), 1);
     // Too-frequent checks are refused, with a sentence for the person.
     let bad: SaveFeedArgs = serde_json::from_value(json!({ "feed": {
         "id": feed.id, "url": feed.url, "channelIds": [ch.id], "intervalMinutes": 1,
     }}))
     .unwrap();
-    let err = ops::save_feed(&posta, bad).await.unwrap_err();
+    let err = ops::save_feed(&dandipost, bad).await.unwrap_err();
     assert!(err.message.contains("15"), "{}", err.message);
-    ops::remove_feed(&posta, id(&feed.id)).await.unwrap();
-    assert!(ops::feeds(&posta).await.unwrap().is_empty());
+    ops::remove_feed(&dandipost, id(&feed.id)).await.unwrap();
+    assert!(ops::feeds(&dandipost).await.unwrap().is_empty());
 
     // ---- webhooks
     Mock::given(method("POST"))
@@ -101,26 +101,28 @@ async fn automation_commands() {
         "secret": "a-secret-of-sixteen+",
     }}))
     .unwrap();
-    let h = ops::save_webhook(&posta, a).await.unwrap();
+    let h = ops::save_webhook(&dandipost, a).await.unwrap();
     let v = serde_json::to_value(&h).unwrap();
     assert_eq!(v["hasSecret"], true);
     assert!(!v.to_string().contains("a-secret-of-sixteen"));
-    let d = ops::test_webhook(&posta, id(&h.id)).await.unwrap();
+    let d = ops::test_webhook(&dandipost, id(&h.id)).await.unwrap();
     assert_eq!(d.outcome, "delivered");
-    let log = ops::webhook_deliveries(&posta, id(&h.id)).await.unwrap();
+    let log = ops::webhook_deliveries(&dandipost, id(&h.id))
+        .await
+        .unwrap();
     assert_eq!(log.len(), 1);
     assert_eq!(
-        ops::webhooks(&posta).await.unwrap()[0]
+        ops::webhooks(&dandipost).await.unwrap()[0]
             .last_delivery
             .as_ref()
             .unwrap()
             .outcome,
         "delivered"
     );
-    ops::remove_webhook(&posta, id(&h.id)).await.unwrap();
+    ops::remove_webhook(&dandipost, id(&h.id)).await.unwrap();
 
     // ---- local API: off by default; on makes a key, shown once.
-    let s = ops::local_api_status(&posta).await.unwrap();
+    let s = ops::local_api_status(&dandipost).await.unwrap();
     assert!(!s.enabled && !s.running);
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -129,17 +131,17 @@ async fn automation_commands() {
         .port();
     let a: SetLocalApiArgs =
         serde_json::from_value(json!({ "enabled": true, "port": port })).unwrap();
-    let change = ops::set_local_api(&posta, a).await.unwrap();
+    let change = ops::set_local_api(&dandipost, a).await.unwrap();
     assert!(change.status.running, "{:?}", change.status);
-    assert!(change.token.unwrap().starts_with("posta_"));
-    let again = ops::regenerate_local_api_token(&posta).await.unwrap();
-    assert!(again.starts_with("posta_"));
+    assert!(change.token.unwrap().starts_with("dandipost_"));
+    let again = ops::regenerate_local_api_token(&dandipost).await.unwrap();
+    assert!(again.starts_with("dandipost_"));
     let a: SetLocalApiArgs = serde_json::from_value(json!({ "enabled": false })).unwrap();
-    let off = ops::set_local_api(&posta, a).await.unwrap();
+    let off = ops::set_local_api(&dandipost, a).await.unwrap();
     assert!(!off.status.running && off.token.is_none());
     let a: SetLocalApiArgs =
         serde_json::from_value(json!({ "enabled": true, "port": 80 })).unwrap();
-    assert!(ops::set_local_api(&posta, a).await.is_err());
+    assert!(ops::set_local_api(&dandipost, a).await.is_err());
 
     // ---- media from a URL: the person typed it, so this computer is fine.
     Mock::given(path("/p.png"))
@@ -147,7 +149,7 @@ async fn automation_commands() {
         .mount(&server)
         .await;
     let m = ops::upload_media_from_url(
-        &posta,
+        &dandipost,
         UrlArgs {
             url: format!(" {}/p.png ", server.uri()),
         },
@@ -156,7 +158,7 @@ async fn automation_commands() {
     .unwrap();
     assert_eq!(m.mime, "image/png");
     let err = ops::upload_media_from_url(
-        &posta,
+        &dandipost,
         UrlArgs {
             url: "ftp://example.com/a.png".into(),
         },

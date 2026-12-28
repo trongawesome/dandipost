@@ -1,14 +1,14 @@
-# Adding a platform to Posta
+# Adding a platform to Dandipost
 
-This guide is enough to add one platform ("provider") to Posta without reading the rest of the code. A provider is **one new file** in `crates/posta-core/src/providers/`, **one test file** in `crates/posta-core/tests/`, and **one line** in shared code (the registry list). Nothing else changes: the scheduler, the desktop app, the CLI and the MCP server pick it up from what the provider declares.
+This guide is enough to add one platform ("provider") to Dandipost without reading the rest of the code. A provider is **one new file** in `crates/dandipost-core/src/providers/`, **one test file** in `crates/dandipost-core/tests/`, and **one line** in shared code (the registry list). Nothing else changes: the scheduler, the desktop app, the CLI and the MCP server pick it up from what the provider declares.
 
-Worked example: `crates/posta-core/src/providers/mock_oauth.rs` (a fictional platform that uses every feature) and its tests `tests/oauth_connect.rs` and `tests/mock_oauth.rs`. Simpler real examples: `bluesky.rs` (sign-in with fields), `mastodon.rs`.
+Worked example: `crates/dandipost-core/src/providers/mock_oauth.rs` (a fictional platform that uses every feature) and its tests `tests/oauth_connect.rs` and `tests/mock_oauth.rs`. Simpler real examples: `bluesky.rs` (sign-in with fields), `mastodon.rs`.
 
 Before you start, read the platform's section in `docs/PLATFORM-RULES.md` (sign-in redirect rules, media rules, scheduling) and the matching Postiz provider in `reference/postiz-app/libraries/nestjs-libraries/src/integrations/social/` (it shows the API calls, error texts and quirks that already work in production).
 
 ## 1. The file and the registration line
 
-Create `crates/posta-core/src/providers/<id>.rs`:
+Create `crates/dandipost-core/src/providers/<id>.rs`:
 
 ```rust
 use std::sync::Arc;
@@ -41,13 +41,13 @@ impl Provider for Example {
 }
 ```
 
-Then add the module name to the one list in `crates/posta-core/src/providers/mod.rs`:
+Then add the module name to the one list in `crates/dandipost-core/src/providers/mod.rs`:
 
 ```rust
 providers! { bluesky, mastodon, mock, mock_oauth, example, }
 ```
 
-That macro declares the module, calls its `register` and lists it in `providers::BUILTIN_MODULES`. The order of the list is the order platforms are shown in. The registry test (`tests/additions.rs`) reads `BUILTIN_MODULES`, so it needs no edit: it expects every module to register, with an id equal to the module name with `-` for `_`, and only `mock*` providers to be hidden unless `POSTA_ENABLE_MOCK=1`. Keep `register` unconditional: a platform that can't work yet should still be listed and say why (see the sign-in page below), not disappear.
+That macro declares the module, calls its `register` and lists it in `providers::BUILTIN_MODULES`. The order of the list is the order platforms are shown in. The registry test (`tests/additions.rs`) reads `BUILTIN_MODULES`, so it needs no edit: it expects every module to register, with an id equal to the module name with `-` for `_`, and only `mock*` providers to be hidden unless `DANDIPOST_ENABLE_MOCK=1`. Keep `register` unconditional: a platform that can't work yet should still be listed and say why (see the sign-in page below), not disappear.
 
 ## 2. How people connect an account
 
@@ -106,12 +106,12 @@ Pick the options from PLATFORM-RULES.md:
 | Choice | Options |
 |---|---|
 | `Pkce` | `None`; `S256` (RFC 7636, base64url); `HexSha256` (TikTok: hex SHA-256 of the verifier) |
-| `RedirectStyle` | `LoopbackFixed { host, port, path }`: the platform needs the exact address registered (X: `http://127.0.0.1:<port>/callback`). `LoopbackAny { host, path }`: any port is accepted (TikTok desktop apps). `RedirectStyle::sign_in_page()`: the platform requires HTTPS (LinkedIn, Facebook, Instagram, Threads). The platform redirects to Posta's sign-in page (`docs/bounce/`), which forwards the query to `http://127.0.0.1:<port>/callback`, where the port is the last `.`-separated part of `state`. Use this, not your own address: the core fills in the one configured address (see below). `Bounce { url, path }` with a non-empty `url` is for tests |
+| `RedirectStyle` | `LoopbackFixed { host, port, path }`: the platform needs the exact address registered (X: `http://127.0.0.1:<port>/callback`). `LoopbackAny { host, path }`: any port is accepted (TikTok desktop apps). `RedirectStyle::sign_in_page()`: the platform requires HTTPS (LinkedIn, Facebook, Instagram, Threads). The platform redirects to Dandipost's sign-in page (`docs/bounce/`), which forwards the query to `http://127.0.0.1:<port>/callback`, where the port is the last `.`-separated part of `state`. Use this, not your own address: the core fills in the one configured address (see below). `Bounce { url, path }` with a non-empty `url` is for tests |
 | Other `OAuthSpec` fields (public) | `scope_separator` (default space), `client_id_param` (default `client_id`; TikTok uses `client_key`), `token_auth` (`Body` or `Basic`, how the client secret is sent), `extra_auth_params` |
 
 Defaults you can override when a platform is unusual: `authorize_url(spec, req)` (build the sign-in address yourself) and `exchange_code(ctx, spec, app, code, verifier, redirect_uri)`. The helpers in `crate::oauth` (`standard_authorize_url`, `exchange_code`, `refresh_tokens`, `refresh_secrets`, `TokenSet::from_json`) do the common form-encoded flow.
 
-Posta's sign-in page is one setting for every platform that uses it: the value saved with `Posta::set_sign_in_page_url`, else `POSTA_OAUTH_BOUNCE_URL`, else `oauth::DEFAULT_SIGN_IN_PAGE_URL` (`https://posta.undivided.app/oauth/`). `Posta::providers()` puts it in `oauth.redirectUri`, which is the exact address people register. If the value that applies is explicitly empty, `oauth.redirectUri` is empty, `oauth.signInPageMissing` holds a sentence for the UI, and `begin_connect` returns `Error::SignInPageMissing` (code `sign_in_page_missing`). `LoopbackAny` shows the address with the wildcard port the platform expects (`http://127.0.0.1:*/callback/` for TikTok).
+Dandipost's sign-in page is one setting for every platform that uses it: the value saved with `Dandipost::set_sign_in_page_url`, else `DANDIPOST_OAUTH_BOUNCE_URL`, else `oauth::DEFAULT_SIGN_IN_PAGE_URL` (`https://dandipost.com/oauth/`). `Dandipost::providers()` puts it in `oauth.redirectUri`, which is the exact address people register. If the value that applies is explicitly empty, `oauth.redirectUri` is empty, `oauth.signInPageMissing` holds a sentence for the UI, and `begin_connect` returns `Error::SignInPageMissing` (code `sign_in_page_missing`). `LoopbackAny` shows the address with the wildcard port the platform expects (`http://127.0.0.1:*/callback/` for TikTok).
 
 Stored token keys: `oauth::ACCESS_TOKEN` (`accessToken`), `oauth::REFRESH_TOKEN` (`refreshToken`), `oauth::EXPIRES_AT` (unix seconds), and `app` (the app credentials, so refresh works later). Read the token with `oauth::access_token(secrets)?`.
 
@@ -219,7 +219,7 @@ Core checks required fields, select choices and lengths before a post is schedul
 
 ## 8. Testing against a fake platform
 
-Never call the real platform in tests. Start a local server with `wiremock`, point the provider at it (take the base URL in a constructor, as `MockOAuth::new(http, base)` does), and drive it through `Posta` on simulated time.
+Never call the real platform in tests. Start a local server with `wiremock`, point the provider at it (take the base URL in a constructor, as `MockOAuth::new(http, base)` does), and drive it through `Dandipost` on simulated time.
 
 ```rust
 mod common;
@@ -232,8 +232,8 @@ async fn publishes() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id": "1"})))
         .mount(&server).await;
     // register Example::new(http, &server.uri()) in a ProviderRegistry,
-    // open Posta with Posta::open_with(dir, PostaOptions { clock, secrets, registry, config }),
-    // create a post, call posta.tick(), assert on status, release URL and the requests the server got.
+    // open Dandipost with Dandipost::open_with(dir, DandipostOptions { clock, secrets, registry, config }),
+    // create a post, call dandipost.tick(), assert on status, release URL and the requests the server got.
 }
 ```
 
@@ -247,7 +247,7 @@ What to cover (see `tests/mock_oauth.rs` for each):
 - settings validation and `validate` limits;
 - platform-side scheduling, if any.
 
-Simulated time: `env.clock.advance(..)` then `posta.tick()`. Retries wait on a `RecordingSleeper`, so tests run instantly.
+Simulated time: `env.clock.advance(..)` then `dandipost.tick()`. Retries wait on a `RecordingSleeper`, so tests run instantly.
 
 ## 9. Checklist
 
@@ -262,5 +262,5 @@ Simulated time: `env.clock.advance(..)` then `posta.tick()`. Retries wait on a `
 - [ ] Pending publishing if the platform processes posts.
 - [ ] `platform_scheduling` only if the platform really holds posts (today: Facebook Pages).
 - [ ] Error messages are sentences a person can act on.
-- [ ] It works for an AI agent and a script, not only in the app: a test through `posta-mcp` (`crates/posta-mcp/tests/stdio.rs`) and one through `posta` (`crates/posta-cli/tests/platform_settings.rs`) that see the platform's settings and their choices, check a post, schedule it, and change it. Both read `settings_fields` and `options_tool`, so most platforms need only the tests.
-- [ ] One test file against a wiremock server; `cargo test -p posta-core`, `cargo clippy -p posta-core --all-targets -- -D warnings`, `cargo fmt --check -p posta-core` pass.
+- [ ] It works for an AI agent and a script, not only in the app: a test through `dandipost-mcp` (`crates/dandipost-mcp/tests/stdio.rs`) and one through `dandipost` (`crates/dandipost-cli/tests/platform_settings.rs`) that see the platform's settings and their choices, check a post, schedule it, and change it. Both read `settings_fields` and `options_tool`, so most platforms need only the tests.
+- [ ] One test file against a wiremock server; `cargo test -p dandipost-core`, `cargo clippy -p dandipost-core --all-targets -- -D warnings`, `cargo fmt --check -p dandipost-core` pass.

@@ -2,13 +2,13 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "externalBin": [
-      "binaries/posta-apple-ai"
+      "binaries/dandipost-apple-ai"
     ]
   },
   "app": {
     "windows": [
       {
-        "title": "Posta",
+        "title": "Dandipost",
         "width": 1200,
         "height": 800,
         "minWidth": 960,

@@ -1,16 +1,16 @@
-Posta
-Copyright (C) 2026 the Posta contributors
+Dandipost
+Copyright (C) 2026 the Dandipost contributors
 
-Posta is an independent project, licensed under the GNU Affero General Public
+Dandipost is an independent project, licensed under the GNU Affero General Public
 License version 3 only (see LICENSE).
 
-Parts of Posta's behaviour are derived from Postiz
+Parts of Dandipost's behaviour are derived from Postiz
 (https://github.com/gitroomhq/postiz-app), which is licensed under the GNU
 Affero General Public License version 3. In particular, the post text handling
-in crates/posta-text is a port of Postiz's text helpers, and the provider
-interface and publishing rules in crates/posta-core follow Postiz's design.
+in crates/dandipost-text is a port of Postiz's text helpers, and the provider
+interface and publishing rules in crates/dandipost-core follow Postiz's design.
 
-Posta is not affiliated with, sponsored by or endorsed by Postiz or its
+Dandipost is not affiliated with, sponsored by or endorsed by Postiz or its
 authors. "Postiz" is used here only to identify the source of that work.
 
 The desktop interface's look (colours, type scale, spacing, shadows, window

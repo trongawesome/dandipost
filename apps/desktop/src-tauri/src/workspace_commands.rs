@@ -2,14 +2,14 @@
 //! background work of every workspace.
 //!
 //! The window shows one workspace: the registry's current one when the app
-//! started. Every Tauri command works on that workspace's [`Posta`], which
+//! started. Every Tauri command works on that workspace's [`Dandipost`], which
 //! is managed state for the life of the process. Switching saves the new
 //! current workspace and restarts the app, so nothing (page state, the
 //! asset scope of the media folder, caches, the local API) carries over.
 //!
 //! Which schedulers run: **all of them**. While the app is open, every
 //! workspace's scheduler runs (each holding its folder's lock, so a
-//! `posta daemon` for the same workspace never doubles it), so a post
+//! `dandipost daemon` for the same workspace never doubles it), so a post
 //! scheduled in a workspace you are not looking at still goes out on time,
 //! and its notifications are shown with the workspace's name. The cost is
 //! one database connection and an idle loop per workspace; a loop sleeps
@@ -21,8 +21,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use posta_core::{
-    Notice, Posta, Theme, WorkspaceInfo, WorkspaceInput, Workspaces, DEFAULT_WORKSPACE_ID,
+use dandipost_core::{
+    Dandipost, Notice, Theme, WorkspaceInfo, WorkspaceInput, Workspaces, DEFAULT_WORKSPACE_ID,
 };
 use serde::Deserialize;
 use tauri::async_runtime::JoinHandle;
@@ -33,7 +33,7 @@ use crate::commands::{message, CmdError, CmdResult, IdArgs, NoArgs};
 use crate::notifier::{self, NoticeSink, OpenTarget};
 
 /// How often a scheduler waiting for its workspace's lock (held by a
-/// `posta daemon`) tries again.
+/// `dandipost daemon`) tries again.
 pub const RETRY_LOCK_EVERY: Duration = Duration::from_secs(30);
 
 /// Sent (no payload) when a workspace's scheduler stops or starts; the
@@ -66,7 +66,7 @@ fn invalid(msg: impl Into<String>) -> CmdError {
     let message = msg.into();
     CmdError {
         code: "invalid".into(),
-        coded: posta_core::messages::recognise(&message),
+        coded: dandipost_core::messages::recognise(&message),
         message,
     }
 }
@@ -77,11 +77,11 @@ pub fn shown_workspace(ws: &Workspaces) -> WorkspaceInfo {
     match ws.current() {
         Ok(w) => w,
         Err(e) => {
-            eprintln!("posta: {e} Opening the Default workspace.");
+            eprintln!("dandipost: {e} Opening the Default workspace.");
             WorkspaceInfo {
-                workspace: posta_core::Workspace {
+                workspace: dandipost_core::Workspace {
                     id: DEFAULT_WORKSPACE_ID.into(),
-                    name: posta_core::workspace::DEFAULT_WORKSPACE_NAME.into(),
+                    name: dandipost_core::workspace::DEFAULT_WORKSPACE_NAME.into(),
                     color: None,
                     emoji: None,
                     created_at: None,
@@ -113,7 +113,7 @@ impl NamedSink {
         if let Ok(list) = self.workspaces.list() {
             if list.len() > 1 {
                 if let Some(w) = list.iter().find(|w| w.id() == self.id) {
-                    n.title = posta_core::messages::Msg::WorkspaceNotice {
+                    n.title = dandipost_core::messages::Msg::WorkspaceNotice {
                         workspace: w.name().to_string(),
                         title: n.title.as_str().into(),
                     }
@@ -143,7 +143,7 @@ impl NoticeSink for NamedSink {
 
 /// One workspace's scheduler and notification loop.
 pub struct Runner {
-    pub posta: Posta,
+    pub dandipost: Dandipost,
     stop: watch::Sender<bool>,
     tasks: Vec<JoinHandle<()>>,
 }
@@ -167,7 +167,7 @@ pub struct Runners {
 }
 
 fn start_runner(
-    posta: Posta,
+    dandipost: Dandipost,
     id: &str,
     workspaces: &Workspaces,
     shown_id: &str,
@@ -176,7 +176,7 @@ fn start_runner(
 ) -> Runner {
     let (stop, rx) = watch::channel(false);
     let scheduler = {
-        let posta = posta.clone();
+        let dandipost = dandipost.clone();
         let mut rx = rx.clone();
         let id = id.to_string();
         tauri::async_runtime::spawn(async move {
@@ -190,10 +190,10 @@ fn start_runner(
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 started();
             };
-            let run = posta.run_scheduler_exclusive(shutdown, RETRY_LOCK_EVERY);
+            let run = dandipost.run_scheduler_exclusive(shutdown, RETRY_LOCK_EVERY);
             let (result, ()) = tokio::join!(run, notify_start);
             if let Err(e) = result {
-                eprintln!("posta: the scheduler of workspace {id} stopped with an error: {e}");
+                eprintln!("dandipost: the scheduler of workspace {id} stopped with an error: {e}");
                 on_state();
             }
         })
@@ -205,13 +205,13 @@ fn start_runner(
         shown_id: shown_id.to_string(),
     });
     let alerts = tauri::async_runtime::spawn(notifier::run(
-        posta.clone(),
+        dandipost.clone(),
         rx,
         notifier::CHECK_EVERY,
         named,
     ));
     Runner {
-        posta,
+        dandipost,
         stop,
         tasks: vec![scheduler, alerts],
     }
@@ -229,31 +229,31 @@ pub async fn finish(tasks: Vec<JoinHandle<()>>) {
 }
 
 /// Starts the scheduler and notifications of every workspace: `shown` with
-/// the window's `Posta`, the others with their own.
+/// the window's `Dandipost`, the others with their own.
 pub fn start_all(
     workspaces: Workspaces,
     shown: &WorkspaceInfo,
-    shown_posta: &Posta,
+    shown_dandipost: &Dandipost,
     sink: Arc<dyn NoticeSink>,
     on_state: OnSchedulerState,
 ) -> Runners {
     let list = workspaces.list().unwrap_or_else(|_| vec![shown.clone()]);
     let mut map = HashMap::new();
     for w in list {
-        let posta = if w.id() == shown.id() {
-            shown_posta.clone()
+        let dandipost = if w.id() == shown.id() {
+            shown_dandipost.clone()
         } else {
-            match Posta::open(&w.path) {
+            match Dandipost::open(&w.path) {
                 Ok(p) => p,
                 Err(e) => {
                     eprintln!(
-                        "posta: could not open the {} workspace in {}: {e}",
+                        "dandipost: could not open the {} workspace in {}: {e}",
                         w.name(),
                         w.path.display()
                     );
-                    posta_core::scheduler_state::record_scheduler_problem(
+                    dandipost_core::scheduler_state::record_scheduler_problem(
                         &w.path,
-                        &posta_core::messages::Msg::DataNotOpened {
+                        &dandipost_core::messages::Msg::DataNotOpened {
                             detail: e.to_string().into(),
                         }
                         .to_string(),
@@ -263,7 +263,7 @@ pub fn start_all(
             }
         };
         let r = start_runner(
-            posta,
+            dandipost,
             w.id(),
             &workspaces,
             shown.id(),
@@ -288,9 +288,9 @@ impl Runners {
 
     /// Starts workspace `id`'s loops (a new workspace, or after a failed
     /// delete).
-    pub fn start(&self, id: &str, posta: Posta) {
+    pub fn start(&self, id: &str, dandipost: Dandipost) {
         let r = start_runner(
-            posta,
+            dandipost,
             id,
             &self.workspaces,
             &self.shown_id,
@@ -320,9 +320,9 @@ impl Runners {
         self.lock().drain().flat_map(|(_, r)| r.stop()).collect()
     }
 
-    /// The `Posta` of each running workspace.
-    pub fn postas(&self) -> Vec<Posta> {
-        self.lock().values().map(|r| r.posta.clone()).collect()
+    /// The `Dandipost` of each running workspace.
+    pub fn workspaces_open(&self) -> Vec<Dandipost> {
+        self.lock().values().map(|r| r.dandipost.clone()).collect()
     }
 }
 
@@ -330,7 +330,7 @@ impl Runners {
 /// workspace's (the window reads it from the shown one at start).
 pub fn share_theme<R: Runtime>(app: &AppHandle<R>, theme: Theme) {
     if let Some(r) = app.try_state::<Runners>() {
-        for p in r.postas() {
+        for p in r.workspaces_open() {
             let _ = p.set_theme(theme);
         }
     }
@@ -416,9 +416,9 @@ pub mod ops {
         Ok(list
             .into_iter()
             .filter_map(|w| {
-                let p = posta_core::scheduler_state::scheduler_problem(&w.path)?;
+                let p = dandipost_core::scheduler_state::scheduler_problem(&w.path)?;
                 Some(SchedulerProblemView {
-                    message: posta_core::scheduler_state::problem_sentence(w.name(), &p.reason),
+                    message: dandipost_core::scheduler_state::problem_sentence(w.name(), &p.reason),
                     workspace_id: w.id().to_string(),
                     workspace_name: w.name().to_string(),
                     reason: p.reason,
@@ -442,7 +442,7 @@ pub struct SchedulerProblemView {
 }
 
 /// Why posts of some workspaces are not being sent (empty when every
-/// scheduler runs, or waits for a `posta daemon` that sends).
+/// scheduler runs, or waits for a `dandipost daemon` that sends).
 #[tauri::command]
 pub async fn scheduler_problems(
     runners: State<'_, Runners>,
@@ -464,13 +464,13 @@ pub async fn workspaces(
 #[tauri::command]
 pub async fn create_workspace(
     runners: State<'_, Runners>,
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: CreateWorkspaceArgs,
 ) -> CmdResult<WorkspaceInfo> {
     let w = ops::create(&runners.workspaces, args)?;
     // Its scheduler runs from now on, like every workspace's.
-    let p = Posta::open(&w.path).map_err(message)?;
-    if let Ok(t) = posta.theme() {
+    let p = Dandipost::open(&w.path).map_err(message)?;
+    if let Ok(t) = dandipost.theme() {
         let _ = p.set_theme(t);
     }
     runners.start(w.id(), p);
@@ -512,7 +512,7 @@ pub async fn delete_workspace(
     let sending = {
         let map = runners.lock();
         match map.get(&args.id) {
-            Some(r) => r.posta.sending_count().map_err(message)?,
+            Some(r) => r.dandipost.sending_count().map_err(message)?,
             None => 0,
         }
     };
@@ -525,7 +525,7 @@ pub async fn delete_workspace(
         Err(e) => {
             // Still there: keep sending its posts.
             if let Ok(w) = runners.workspaces.get(&args.id) {
-                if let Ok(p) = Posta::open(&w.path) {
+                if let Ok(p) = Dandipost::open(&w.path) {
                     runners.start(w.id(), p);
                 }
             }

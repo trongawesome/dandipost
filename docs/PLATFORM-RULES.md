@@ -12,7 +12,7 @@ Research by a subagent reading official developer documentation. Not tested agai
 | Instagram Login, Threads | Not documented; developers report HTTPS is enforced. Plan an HTTPS bounce page | Yes | https://developers.facebook.com/docs/threads/get-started/get-access-tokens-and-permissions |
 | TikTok (Login Kit for Desktop) | Yes: `localhost` or `127.0.0.1`, wildcard port allowed | Yes, plus PKCE (hex-encoded SHA256 challenge) | https://developers.tiktok.com/doc/login-kit-desktop |
 | YouTube (Google "Desktop app" client; read 2026-12-23) | Yes: `http://127.0.0.1` on any port, nothing to register | Yes, plus PKCE | https://developers.google.com/identity/protocols/oauth2/native-app |
-| Pinterest (read 2026-12-22) | Not settled: the address must match exactly, and the documents use `http://localhost/` as an example. Posta uses its sign-in page | Yes (HTTP Basic) | https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/ |
+| Pinterest (read 2026-12-22) | Not settled: the address must match exactly, and the documents use `http://localhost/` as an example. Dandipost uses its sign-in page | Yes (HTTP Basic) | https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/ |
 
 ## Media
 
@@ -26,7 +26,7 @@ Research by a subagent reading official developer documentation. Not tested agai
 
 ## Scheduling on the platform side
 
-Facebook Pages (`scheduled_publish_time`, 10 minutes to 30 days ahead) and YouTube (`status.publishAt`: the video is uploaded as private and becomes public at that time; it has no time for unlisted or private videos, so Posta uploads those ahead as they stay). Instagram, Threads, TikTok, X, LinkedIn and Pinterest have none.
+Facebook Pages (`scheduled_publish_time`, 10 minutes to 30 days ahead) and YouTube (`status.publishAt`: the video is uploaded as private and becomes public at that time; it has no time for unlisted or private videos, so Dandipost uploads those ahead as they stay). Instagram, Threads, TikTok, X, LinkedIn and Pinterest have none.
 
 ## Review and limits
 

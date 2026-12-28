@@ -131,7 +131,7 @@ mod mac {
 
     pub fn has_glass() -> bool {
         // A debug build can be shown as it is on macOS before 26.
-        if cfg!(debug_assertions) && std::env::var_os("POSTA_NO_LIQUID_GLASS").is_some() {
+        if cfg!(debug_assertions) && std::env::var_os("DANDIPOST_NO_LIQUID_GLASS").is_some() {
             return false;
         }
         glass_class().is_some()

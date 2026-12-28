@@ -1,7 +1,7 @@
 // The assistant (Pond's "Fish" idea, for posts): chat with your own AI, the
-// one in Settings → AI. It reads Posta at once (channels, posts, media,
+// one in Settings → AI. It reads Dandipost at once (channels, posts, media,
 // statistics) and proposes changes as cards; nothing changes until you
-// click Apply. Conversations are kept in the workspace (posta-core assistant.rs).
+// click Apply. Conversations are kept in the workspace (dandipost-core assistant.rs).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Add01Icon, AlertCircleIcon, ArrowRight01Icon, ArrowUp02Icon, Attachment01Icon, BubbleChatIcon, Cancel01Icon, Delete02Icon, LinkSquare02Icon, SquareIcon, Tick02Icon } from "../components/icons";
@@ -20,7 +20,7 @@ import { zoned } from "../lib/zone";
 // ---------------------------------------------------------------- storage
 
 /** Where conversations were kept before they moved into the workspace's database. */
-const oldStoreKey = (workspace: string) => `posta.assistant.${workspace}`;
+const oldStoreKey = (workspace: string) => `dandipost.assistant.${workspace}`;
 
 /** Moves conversations kept in this window's storage (earlier builds) into the workspace, once. */
 async function moveOldThreads(workspace: string | null) {
@@ -175,7 +175,7 @@ export function Assistant({ onCompose }: { onCompose: (r: ComposerRequest) => vo
 // ---------------------------------------------------------------- conversation
 
 /** Everything the assistant can do, with examples (docs/guides/assistant.md). */
-const GUIDE_URL = "https://github.com/trongawesome/posta/blob/HEAD/docs/guides/assistant.md";
+const GUIDE_URL = "https://github.com/trongawesome/dandipost/blob/HEAD/docs/guides/assistant.md";
 
 const SUGGESTIONS = ["assistant.suggest.week", "assistant.suggest.draft", "assistant.suggest.failed", "assistant.suggest.best"] as const;
 
@@ -198,7 +198,7 @@ function Conversation({
   const [status, setStatus] = useState<AgentProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [applying, setApplying] = useState<string | null>(null);
-  /** Files added with the paperclip: already in Posta's media, sent as ids. */
+  /** Files added with the paperclip: already in Dandipost's media, sent as ids. */
   const [attached, setAttached] = useState<Media[]>([]);
   const [attaching, setAttaching] = useState(false);
   /** Items of the running turn received as events, to fill in any missed. */
@@ -634,7 +634,7 @@ function ProposalCard({
 }
 
 /** Marks the files attached to a message, for the AI (ids to use) and the bubble (names to show). */
-const ATTACHED = "\n\nATTACHED MEDIA (already in Posta; use these ids in mediaIds):\n";
+const ATTACHED = "\n\nATTACHED MEDIA (already in Dandipost; use these ids in mediaIds):\n";
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 

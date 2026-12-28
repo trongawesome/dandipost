@@ -1,17 +1,17 @@
-// In-memory stand-in for posta-core, used when the UI runs in a plain browser
+// In-memory stand-in for dandipost-core, used when the UI runs in a plain browser
 // (`pnpm dev`). It takes and returns the same shapes as the Tauri commands and
 // follows the core's rules where the UI can notice them (status changes, the
 // late window, what can be edited). A small timer plays the scheduler.
 //
 // Add `?empty` to the URL to start with no channels (first-run screen).
 //
-// Platforms: Bluesky, Mastodon and Mock match what posta-core really has
+// Platforms: Bluesky, Mastodon and Mock match what dandipost-core really has
 // today. X, LinkedIn, Facebook, Instagram and TikTok are mocked the way the
 // core's browser sign-in (begin_connect / finish_connect) works for them.
 // Commands use the core's names and shapes; api.ts maps them for the screens.
 
 import { addDays, setHours, setMinutes, startOfWeek, subDays, subHours } from "date-fns";
-import { PostaError } from "./errors";
+import { DandipostError } from "./errors";
 import { countStored, previewText } from "./text";
 import type {
   AccountOption,
@@ -105,8 +105,8 @@ const INSTAGRAM_SETTINGS: SettingField[] = [
     ];
 
 /** The core's built-in sign-in page (oauth::DEFAULT_SIGN_IN_PAGE_URL). */
-export const DEFAULT_SIGN_IN_PAGE = "https://posta.undivided.app/oauth/";
-const SIGN_IN_PAGE_KEY = "posta.mock.signInPage";
+export const DEFAULT_SIGN_IN_PAGE = "https://dandipost.com/oauth/";
+const SIGN_IN_PAGE_KEY = "dandipost.mock.signInPage";
 
 /** The saved sign-in page address: null = built-in, "" = turned off. */
 let savedSignInPage: string | null = (() => {
@@ -120,7 +120,7 @@ let savedSignInPage: string | null = (() => {
 /** The address in effect, or null when the sign-in page is turned off. */
 const signInPage = (): string | null => (savedSignInPage === null ? DEFAULT_SIGN_IN_PAGE : savedSignInPage || null);
 
-/** Platforms that refuse http:// redirects and go through Posta's sign-in page (the core's RedirectStyle::Bounce). */
+/** Platforms that refuse http:// redirects and go through Dandipost's sign-in page (the core's RedirectStyle::Bounce). */
 const SIGN_IN_PAGE_PLATFORMS = ["linkedin", "facebook", "instagram", "instagram-facebook", "instagram-unified", "threads"];
 
 /** The core's `optionalScopes` (facebook.rs, instagram.rs and instagram_facebook.rs `oauth()`). */
@@ -129,13 +129,13 @@ const OPTIONAL_SCOPES: Record<string, NonNullable<ProviderInfo["oauth"]>["option
     {
       key: "comments",
       label: "Comments: post and reply",
-      hint: "Lets Posta post follow-up comments from the Page under your posts, such as the replies in a thread. Add pages_manage_engagement and pages_read_user_content to your app first, or Facebook refuses the sign-in.",
+      hint: "Lets Dandipost post follow-up comments from the Page under your posts, such as the replies in a thread. Add pages_manage_engagement and pages_read_user_content to your app first, or Facebook refuses the sign-in.",
       scopes: ["pages_manage_engagement", "pages_read_user_content"],
     },
     {
       key: "analytics",
       label: "Also read statistics (Analytics)",
-      hint: "Posta reads the Page's views, engagement and follows, and each post's statistics. Add read_insights to your app first, or Facebook refuses the sign-in.",
+      hint: "Dandipost reads the Page's views, engagement and follows, and each post's statistics. Add read_insights to your app first, or Facebook refuses the sign-in.",
       scopes: ["read_insights"],
     },
   ],
@@ -143,13 +143,13 @@ const OPTIONAL_SCOPES: Record<string, NonNullable<ProviderInfo["oauth"]>["option
     {
       key: "comments",
       label: "Comments: post and reply",
-      hint: "Lets Posta post follow-up comments under your posts, such as a first comment or the replies in a thread, and answer comments automatically. Add instagram_business_manage_comments to your app first.",
+      hint: "Lets Dandipost post follow-up comments under your posts, such as a first comment or the replies in a thread, and answer comments automatically. Add instagram_business_manage_comments to your app first.",
       scopes: ["instagram_business_manage_comments"],
     },
     {
       key: "analytics",
       label: "Also read statistics (Analytics)",
-      hint: "Posta reads the account's reach, views and interactions, and each post's statistics. Add instagram_business_manage_insights to your app first.",
+      hint: "Dandipost reads the account's reach, views and interactions, and each post's statistics. Add instagram_business_manage_insights to your app first.",
       scopes: ["instagram_business_manage_insights"],
     },
   ],
@@ -157,13 +157,13 @@ const OPTIONAL_SCOPES: Record<string, NonNullable<ProviderInfo["oauth"]>["option
     {
       key: "comments",
       label: "Comments: post and reply",
-      hint: "Lets Posta post follow-up comments under your posts, such as a first comment or the replies in a thread, and answer comments automatically. Add instagram_manage_comments to your Meta app's Instagram use case first, or Facebook refuses the sign-in.",
+      hint: "Lets Dandipost post follow-up comments under your posts, such as a first comment or the replies in a thread, and answer comments automatically. Add instagram_manage_comments to your Meta app's Instagram use case first, or Facebook refuses the sign-in.",
       scopes: ["instagram_manage_comments"],
     },
     {
       key: "analytics",
       label: "Also read statistics (Analytics)",
-      hint: "Posta reads the account's reach, views and interactions, and each post's statistics. Add instagram_manage_insights to your Meta app's Instagram use case first, or Facebook refuses the sign-in.",
+      hint: "Dandipost reads the account's reach, views and interactions, and each post's statistics. Add instagram_manage_insights to your Meta app's Instagram use case first, or Facebook refuses the sign-in.",
       scopes: ["instagram_manage_insights"],
     },
   ],
@@ -171,7 +171,7 @@ const OPTIONAL_SCOPES: Record<string, NonNullable<ProviderInfo["oauth"]>["option
     {
       key: "analytics",
       label: "Also read statistics (Analytics)",
-      hint: "Posta reads your profile's views, likes, replies, reposts and quotes, and those of each post. Add the threads_manage_insights permission to your Threads app first.",
+      hint: "Dandipost reads your profile's views, likes, replies, reposts and quotes, and those of each post. Add the threads_manage_insights permission to your Threads app first.",
       scopes: ["threads_manage_insights"],
     },
   ],
@@ -179,7 +179,7 @@ const OPTIONAL_SCOPES: Record<string, NonNullable<ProviderInfo["oauth"]>["option
     {
       key: "analytics",
       label: "Also read statistics (Analytics)",
-      hint: "Posta reads follower, like and video counts, and the views, likes, comments and shares of your videos. Add the user.info.stats and video.list scopes to your TikTok app first.",
+      hint: "Dandipost reads follower, like and video counts, and the views, likes, comments and shares of your videos. Add the user.info.stats and video.list scopes to your TikTok app first.",
       scopes: ["user.info.stats", "video.list"],
     },
   ],
@@ -190,7 +190,7 @@ function metaSteps(useCase: string, permissions: string[]): string[] {
   const names = permissions.length > 1 ? `${permissions.slice(0, -1).join(", ")} and ${permissions[permissions.length - 1]}` : permissions[0];
   const many = permissions.length > 1;
   return [
-    "On developers.facebook.com, open the app you use with Posta.",
+    "On developers.facebook.com, open the app you use with Dandipost.",
     `Open the use case named “${useCase}” (look in the left menu, or under Use cases on the dashboard).`,
     "Open its list of permissions: look for Permissions and features, or a Customize button.",
     many ? `Find ${names} in that list and click Add next to each one.` : `Find ${names} in that list and click Add next to it.`,
@@ -206,7 +206,7 @@ for (const [provider, options] of Object.entries(OPTIONAL_SCOPES)) {
     if (provider === "tiktok") {
       o.app = "TikTok app";
       o.steps = [
-        "Open developers.tiktok.com/apps (not the profile menu) and choose the app you use with Posta. A sandbox app is under the Sandbox toggle.",
+        "Open developers.tiktok.com/apps (not the profile menu) and choose the app you use with Dandipost. A sandbox app is under the Sandbox toggle.",
         "Find the app's list of scopes (next to Login Kit and Content Posting API).",
         "Add user.info.stats and video.list. If video.list is not offered, add the product that lists it (Display API) first.",
         "Click Apply changes (or Save) so TikTok keeps them.",
@@ -219,7 +219,7 @@ for (const [provider, options] of Object.entries(OPTIONAL_SCOPES)) {
   }
 }
 
-/** What the core reports in ProviderInfo.oauth (RedirectStyle::public_info, then Posta::providers). */
+/** What the core reports in ProviderInfo.oauth (RedirectStyle::public_info, then Dandipost::providers). */
 function oauthFor(provider: string): ProviderInfo["oauth"] {
   if (provider === "x") return { redirectUri: "http://127.0.0.1:8723/callback", anyPort: false, scopes: [], usesSignInPage: false };
   if (provider === "tiktok") return { redirectUri: "http://127.0.0.1:*/callback/", anyPort: true, scopes: [], usesSignInPage: false, optionalScopes: OPTIONAL_SCOPES.tiktok };
@@ -228,7 +228,7 @@ function oauthFor(provider: string): ProviderInfo["oauth"] {
   const optionalScopes = OPTIONAL_SCOPES[provider] ?? [];
   return page
     ? { redirectUri: page, anyPort: false, scopes: [], usesSignInPage: true, optionalScopes }
-    : { redirectUri: "", anyPort: false, scopes: [], usesSignInPage: true, optionalScopes, signInPageMissing: `Sign-in for ${name} needs Posta's sign-in page, which is not set up yet.` };
+    : { redirectUri: "", anyPort: false, scopes: [], usesSignInPage: true, optionalScopes, signInPageMissing: `Sign-in for ${name} needs Dandipost's sign-in page, which is not set up yet.` };
 }
 
 /** The 0.2 additions every provider has, with the core's defaults. */
@@ -265,7 +265,7 @@ const PINTEREST_SETTINGS = [
 const MOCK_MENTIONS: Record<string, MentionCandidate[]> = {
   x: [
     { id: "ada_dev", label: "Ada Okafor", handle: "@ada_dev" },
-    { id: "posta_app", label: "Posta", handle: "@posta_app" },
+    { id: "dandipost_app", label: "Dandipost", handle: "@dandipost_app" },
     { id: "lindqvist", label: "Lindqvist Studio", handle: "@lindqvist" },
   ],
   bluesky: [
@@ -273,7 +273,7 @@ const MOCK_MENTIONS: Record<string, MentionCandidate[]> = {
     { id: "alicia.dev", label: "Alicia Chen", handle: "@alicia.dev" },
     { id: "ali.bsky.social", label: "Ali Haddad", handle: "@ali.bsky.social" },
     { id: "bob.bsky.social", label: "Bob Tanaka", handle: "@bob.bsky.social" },
-    { id: "posta.bsky.social", label: "Posta", handle: "@posta.bsky.social" },
+    { id: "dandipost.bsky.social", label: "Dandipost", handle: "@dandipost.bsky.social" },
   ],
 };
 
@@ -298,7 +298,7 @@ const providers: ProviderInfo[] = [
     id: "mastodon",
     name: "Mastodon",
     authKind: "fields",
-    mentionHint: "Posta can't search Mastodon accounts. Type @user@server; it goes out as you wrote it.",
+    mentionHint: "Dandipost can't search Mastodon accounts. Type @user@server; it goes out as you wrote it.",
     countedAs: "Unicode characters (code points)",
     maxLength: 500,
     supportsThreads: true,
@@ -327,7 +327,7 @@ const providers: ProviderInfo[] = [
     maxLength: 280,
     mentionSearch: true,
     mentionFormat: "handle",
-    mentionHint: "X finds an account by its exact username, like @posta_app. Accounts found before are offered as you type.",
+    mentionHint: "X finds an account by its exact username, like @dandipost_app. Accounts found before are offered as you type.",
     supportsThreads: true,
     supportsMedia: true,
     fields: app("Client ID"),
@@ -345,7 +345,7 @@ const providers: ProviderInfo[] = [
     maxLength: 3000,
     mentionFormat: "linkedin",
     mentionHint:
-      "Posta can't search LinkedIn. Only company pages can be mentioned, and finding them needs a LinkedIn permission Posta's sign-in doesn't have; people can't be looked up by apps. A typed @name goes out as plain text.",
+      "Dandipost can't search LinkedIn. Only company pages can be mentioned, and finding them needs a LinkedIn permission Dandipost's sign-in doesn't have; people can't be looked up by apps. A typed @name goes out as plain text.",
     supportsThreads: false,
     supportsMedia: true,
     fields: app("Client ID", "Client secret"),
@@ -353,7 +353,7 @@ const providers: ProviderInfo[] = [
     settingsFields: [
       sf("post_as_images_carousel", "Post images as a carousel", "checkbox", {
         defaultValue: false,
-        hint: "Two or more images, no videos. Posta turns them into one document people swipe through, one image per page.",
+        hint: "Two or more images, no videos. Dandipost turns them into one document people swipe through, one image per page.",
       }),
       sf("carousel_name", "Carousel title", "text", { hint: 'Shown on the carousel. Leave empty for "slides".' }),
     ],
@@ -455,7 +455,7 @@ const providers: ProviderInfo[] = [
     id: "threads",
     name: "Threads",
     authKind: "oauth",
-    mentionHint: "Posta can't search Threads accounts. Type the @username; it goes out as you wrote it.",
+    mentionHint: "Dandipost can't search Threads accounts. Type the @username; it goes out as you wrote it.",
     countedAs: "characters, with an emoji counting as its size in bytes",
     maxLength: 500,
     supportsThreads: true,
@@ -521,7 +521,7 @@ const providers: ProviderInfo[] = [
     // Core youtube.rs settings_fields().
     settingsFields: [
       sf("title", "Title", "text", { required: true, maxLength: 100 }),
-      sf("privacy", "Who can watch", "select", { defaultValue: "public", options: opts(["public", "Public"], ["unlisted", "Unlisted"], ["private", "Private"]), hint: "YouTube can only time public videos. A scheduled unlisted video's link works as soon as Posta has uploaded it, before its time." }),
+      sf("privacy", "Who can watch", "select", { defaultValue: "public", options: opts(["public", "Public"], ["unlisted", "Unlisted"], ["private", "Private"]), hint: "YouTube can only time public videos. A scheduled unlisted video's link works as soon as Dandipost has uploaded it, before its time." }),
       sf("madeForKids", "Made for kids", "select", { required: true, options: opts(["no", "No"], ["yes", "Yes"]), hint: "YouTube asks this for every video. Say yes when children are the audience." }),
       sf("tags", "Tags", "text", { hint: "Separate tags with commas" }),
       sf("ai", "Altered or AI content that looks real", "checkbox", { defaultValue: false }),
@@ -566,7 +566,7 @@ const providers: ProviderInfo[] = [
     sharesAppWith: "pinterest",
   }),
   base({
-    // The core registers this one only with POSTA_ENABLE_MOCK=1.
+    // The core registers this one only with DANDIPOST_ENABLE_MOCK=1.
     id: "mock",
     name: "Mock (testing)",
     authKind: "fields",
@@ -668,9 +668,9 @@ let channels: Channel[] = emptyStart
 for (const p of providers) {
   p.platformPosts =
     p.id === "linkedin"
-      ? { available: false, reason: "LinkedIn lets only apps it has approved read your posts, so Posta can't list them. Open the post on LinkedIn and copy its address instead", permissions: ["r_member_social"] }
+      ? { available: false, reason: "LinkedIn lets only apps it has approved read your posts, so Dandipost can't list them. Open the post on LinkedIn and copy its address instead", permissions: ["r_member_social"] }
       : p.id.startsWith("pinterest")
-        ? { available: false, reason: `Posta can't list your posts on ${p.name} yet`, permissions: [] }
+        ? { available: false, reason: `Dandipost can't list your posts on ${p.name} yet`, permissions: [] }
       : p.id === "tiktok"
         ? { available: true, permissions: ["video.list"], option: "analytics" }
         : p.id === "x"
@@ -678,7 +678,7 @@ for (const p of providers) {
           : { available: true, permissions: [] };
   p.liveEdit = ["mastodon", "linkedin", "facebook", "mock"].includes(p.id)
     ? { available: true, replies: p.id === "mastodon" || p.id === "mock" }
-    : { available: false, reason: p.id === "youtube" ? "Posta can't change a video after it is published; change it in YouTube Studio" : `${p.name} doesn't let apps change a post after it is published`, replies: false };
+    : { available: false, reason: p.id === "youtube" ? "Dandipost can't change a video after it is published; change it in YouTube Studio" : `${p.name} doesn't let apps change a post after it is published`, replies: false };
 }
 
 const infoOf = (provider: string) => providers.find((p) => p.id === provider);
@@ -693,10 +693,10 @@ const boardScene = typeof window !== "undefined" ? new URLSearchParams(window.lo
 let boardsAsked = 0;
 const relayScene = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("relay") : null;
 // The real Worker's version (read from relay/worker.ts by vite.config.ts).
-const RELAY_VERSION = __POSTA_RELAY_VERSION__;
+const RELAY_VERSION = __DANDIPOST_RELAY_VERSION__;
 let relay: { url: string; account: string; at: string; version: number } | null = relayScene
   ? {
-      url: "https://posta-relay.posta-1a2b.workers.dev",
+      url: "https://dandipost-relay.dandipost-1a2b.workers.dev",
       account: "Maya’s Cloudflare account with a fairly long name",
       at: new Date(Date.now() - (relayScene === "problem" ? 3 * 86_400_000 : 4 * 60_000)).toISOString(),
       version: relayScene === "update" ? RELAY_VERSION - 1 : RELAY_VERSION,
@@ -776,7 +776,7 @@ let posts: Post[] = emptyStart
       seedPost(2, "Closed Saturday for inventory. Back Sunday at 10.", at(5, 9), "scheduled"),
       seedPost(1, "Draft: what a good client brief looks like, with an example you can copy.", at(6, 10, 30), "draft", [6]),
       seedPost(4, "Late opening tonight, see you at the market.", at(2, 18), "needs_review", [], {
-        error: `This post was sent to ${channels[4]?.name ?? "Bluesky"}, but Posta couldn't confirm it was published. Check the account before posting again, to avoid a duplicate. (the platform did not answer in time)`,
+        error: `This post was sent to ${channels[4]?.name ?? "Bluesky"}, but Dandipost couldn't confirm it was published. Check the account before posting again, to avoid a duplicate. (the platform did not answer in time)`,
         errorCoded: { code: "needs_review", params: { channel: channels[4]?.name ?? "Bluesky", detail: { code: "no_answer_in_time", params: {} } } },
       }),
       seedPost(3, "New glaze tests from the kiln this morning.", at(4, 12), "scheduled", [0]),
@@ -795,7 +795,7 @@ let posts: Post[] = emptyStart
       seedPost(9, "How we pack a mug so it arrives whole.", at(0, 10), "published", [5], { releaseUrl: "https://www.youtube.com/watch?v=mock2", note: "the video is on YouTube, but its thumbnail could not be set (Forbidden). Set it in YouTube Studio. Custom thumbnails need a channel verified by phone: youtube.com/verify", settings: { title: "Packing a mug", privacy: "public", madeForKids: "no" } }),
       // Pinterest: a carousel for everyone, and a pin only the owner sees.
       seedPost(10, "Three glazes on the same mug, side by side.", at(3, 9), "scheduled", [0, 1, 2], { settings: { title: "Three winter glazes", board: "910000000000000001", link: "https://www.example.com/shop/mugs" } }),
-      seedPost(11, "First pin from Posta, just to see it work.", at(5, 9), "scheduled", [2], { settings: { title: "Trying the test area", board: "910000000000000002" } }),
+      seedPost(11, "First pin from Dandipost, just to see it work.", at(5, 9), "scheduled", [2], { settings: { title: "Trying the test area", board: "910000000000000002" } }),
       ...seedGroup([2, 3], "Holiday opening hours, so nobody comes to a locked door.", at(10, 12), "draft", [6]),
     ].map((p) => {
       // Keep seeded statuses consistent with the real clock.
@@ -848,7 +848,7 @@ for (const p of posts) {
 
 // ---------------------------------------------------------------- settings and rules
 
-const LATE_KEY = "posta.mock.lateWindowMinutes";
+const LATE_KEY = "dandipost.mock.lateWindowMinutes";
 
 /** Minutes late a post may be and still be sent without asking (core default 10). */
 let lateWindowMinutes = (() => {
@@ -891,7 +891,7 @@ function requirePost(id: string) {
 
 function requireChannel(id: string) {
   const c = channels.find((x) => x.id === id);
-  if (!c) throw new PostaError("not_found", `Could not find channel ${id}. It may have been deleted.`);
+  if (!c) throw new DandipostError("not_found", `Could not find channel ${id}. It may have been deleted.`);
   return c;
 }
 
@@ -907,7 +907,7 @@ function refsFor(ids: string[] = []): MediaRef[] {
 
 const listeners = new Set<() => void>();
 
-/** Mock stand-in for the `posta://changed` event. */
+/** Mock stand-in for the `dandipost://changed` event. */
 export function onMockChange(cb: () => void): () => void {
   listeners.add(cb);
   return () => listeners.delete(cb);
@@ -1064,7 +1064,7 @@ function createPosts(args: NewPost, status: PostStatus, publishAt: string | null
 
 function requireSeries(id: string): Series {
   const s = seriesList.find((x) => x.id === id);
-  if (!s) throw new PostaError("not_found", `Could not find recurring post ${id}. It may have been deleted.`);
+  if (!s) throw new DandipostError("not_found", `Could not find recurring post ${id}. It may have been deleted.`);
   return s;
 }
 
@@ -1084,7 +1084,7 @@ function removeOccurrences(roots: Post[]) {
 }
 
 function nameOk(name: string, what: string) {
-  if (!name.trim()) throw new PostaError("invalid", `Give the ${what} a name`);
+  if (!name.trim()) throw new DandipostError("invalid", `Give the ${what} a name`);
 }
 
 const stampNew = () => {
@@ -1140,7 +1140,7 @@ interface MockSession {
   /** Choices the "platform" did not grant (App ID with "decline" in it), kept for the choose step. */
   declined?: DeclinedOption[];
   timer?: ReturnType<typeof setTimeout>;
-  outcome?: { ok: ConnectOutcome } | { error: PostaError };
+  outcome?: { ok: ConnectOutcome } | { error: DandipostError };
   waiters: { resolve: (r: ConnectOutcome) => void; reject: (e: Error) => void }[];
 }
 
@@ -1155,8 +1155,8 @@ function settled(o: NonNullable<MockSession["outcome"]>): ConnectOutcome {
   return structuredClone(o.ok);
 }
 
-function endedSession(): PostaError {
-  return new PostaError("not_found", "Could not find this sign-in session. It may have been deleted.");
+function endedSession(): DandipostError {
+  return new DandipostError("not_found", "Could not find this sign-in session. It may have been deleted.");
 }
 
 /** Adds a channel, or updates the one of the same account (that is how a channel is reconnected). */
@@ -1179,14 +1179,14 @@ function settleSession(s: MockSession) {
   const p = infoOf(s.provider)!;
   const values = Object.values(s.fields).join(" ").toLowerCase();
   if (values.includes("wrong") || values.includes("invalid")) {
-    s.outcome = { error: new PostaError("provider_bad_body", `${p.name} said the app keys aren’t valid. Check that you copied the whole ${p.fields[0].label.toLowerCase()}, with no spaces at the ends.`) };
+    s.outcome = { error: new DandipostError("provider_bad_body", `${p.name} said the app keys aren’t valid. Check that you copied the whole ${p.fields[0].label.toLowerCase()}, with no spaces at the ends.`) };
   } else if (p.id === "instagram-facebook" && values.includes("nopages")) {
     // An App ID with "nopages" in it: the sign-in works but shares no Page (seen live, 2026-12-10). Core instagram_facebook.rs list_accounts.
     savedApps.set(p.id, s.fields);
     s.outcome = {
-      error: new PostaError(
+      error: new DandipostError(
         "provider_bad_body",
-        "Facebook shared no Pages with Posta. Your Instagram account must be linked to a Facebook Page you manage, and that Page must be shared with your app. On Facebook, open Settings & privacy > Settings > Business integrations, choose your app, View and edit, tick the Page and the Instagram account, then sign in again",
+        "Facebook shared no Pages with Dandipost. Your Instagram account must be linked to a Facebook Page you manage, and that Page must be shared with your app. On Facebook, open Settings & privacy > Settings > Business integrations, choose your app, View and edit, tick the Page and the Instagram account, then sign in again",
       ),
     };
   } else if (values.includes("badscope") && s.options?.length) {
@@ -1196,7 +1196,7 @@ function settleSession(s: MockSession) {
     const permission = chosen.flatMap((o) => o.scopes).join(" and ");
     const app = chosen[0]?.app || "developer app";
     s.outcome = {
-      error: new PostaError("connect", `The sign-in was refused because your ${app} doesn't have ${permission} yet. Add it there first, or connect again without that choice`, {
+      error: new DandipostError("connect", `The sign-in was refused because your ${app} doesn't have ${permission} yet. Add it there first, or connect again without that choice`, {
         code: "sign_in_scope_refused",
         params: { app, permission },
       }),
@@ -1261,12 +1261,12 @@ const relayStatusNow = (): RelayStatus => ({
 });
 
 function checkBucket(c: BucketConfig) {
-  if (c.endpoint.trim() && !/^https?:\/\//.test(c.endpoint.trim())) throw new PostaError("invalid", "The endpoint should be a web address starting with https://");
-  if (!c.region.trim()) throw new PostaError("invalid", "Enter the region (auto for Cloudflare R2)");
-  if (!c.bucket.trim()) throw new PostaError("invalid", "Enter the bucket name");
-  if (!c.accessKeyId.trim()) throw new PostaError("invalid", "Enter the access key ID");
-  if (!c.secretAccessKey.trim()) throw new PostaError("invalid", "Enter the secret access key");
-  if (c.publicBaseUrl?.trim() && !/^https:\/\//.test(c.publicBaseUrl.trim())) throw new PostaError("invalid", "The public address must start with https://, or Instagram won’t fetch from it");
+  if (c.endpoint.trim() && !/^https?:\/\//.test(c.endpoint.trim())) throw new DandipostError("invalid", "The endpoint should be a web address starting with https://");
+  if (!c.region.trim()) throw new DandipostError("invalid", "Enter the region (auto for Cloudflare R2)");
+  if (!c.bucket.trim()) throw new DandipostError("invalid", "Enter the bucket name");
+  if (!c.accessKeyId.trim()) throw new DandipostError("invalid", "Enter the access key ID");
+  if (!c.secretAccessKey.trim()) throw new DandipostError("invalid", "Enter the secret access key");
+  if (c.publicBaseUrl?.trim() && !/^https:\/\//.test(c.publicBaseUrl.trim())) throw new DandipostError("invalid", "The public address must start with https://, or Instagram won’t fetch from it");
 }
 
 /** The core's check_settings: required, number, on/off, known choice, length. */
@@ -1288,31 +1288,31 @@ function checkSettings(fields: SettingField[], settings: Record<string, unknown>
 
 /** The checks create_post runs for posts that will be sent (the core's plan_posts). */
 function checkPost(args: NewPost, scheduled: boolean) {
-  if (!args.channelIds.length) throw new PostaError("invalid", "Pick at least one channel");
+  if (!args.channelIds.length) throw new DandipostError("invalid", "Pick at least one channel");
   const thread = args.thread ?? [];
   const rootMedia = refsFor(args.media);
   const threadMedia = thread.map((t) => refsFor(t.media));
   const hasMedia = rootMedia.length > 0 || threadMedia.some((m) => m.length > 0);
   for (const channelId of args.channelIds) {
     const ch = channels.find((c) => c.id === channelId);
-    if (!ch) throw new PostaError("not_found", `Could not find channel ${channelId}. It may have been deleted.`);
+    if (!ch) throw new DandipostError("not_found", `Could not find channel ${channelId}. It may have been deleted.`);
     const info = infoOf(ch.provider);
-    if (!info) throw new PostaError("invalid", `Unknown platform \`${ch.provider}\``);
+    if (!info) throw new DandipostError("invalid", `Unknown platform \`${ch.provider}\``);
     const override = args.perChannel?.[channelId];
     const content = override?.content ?? args.content;
-    if (thread.length && !info.supportsThreads) throw new PostaError("invalid", `${info.name} does not support threads`);
-    if (hasMedia && !info.supportsMedia) throw new PostaError("invalid", `${info.name} does not support media`);
+    if (thread.length && !info.supportsThreads) throw new DandipostError("invalid", `${info.name} does not support threads`);
+    if (hasMedia && !info.supportsMedia) throw new DandipostError("invalid", `${info.name} does not support media`);
     if (!scheduled) continue;
     if (hasMedia && info.needsMediaHost && !bucket)
-      throw new PostaError("media_host_required", `${info.name} fetches media from a web address. Connect a storage bucket in Settings first`);
+      throw new DandipostError("media_host_required", `${info.name} fetches media from a web address. Connect a storage bucket in Settings first`);
     const problem = checkSettings(info.settingsFields, (override?.settings ?? {}) as Record<string, unknown>);
-    if (problem) throw new PostaError("invalid", `${info.name}: ${problem}`);
+    if (problem) throw new DandipostError("invalid", `${info.name}: ${problem}`);
     for (const text of [content, ...thread.map((t) => t.content)]) {
       const n = countStored(text, { platform: ch.provider, format: info.mentionFormat });
       if (n > info.maxLength) {
         // As the core writes it: "<platform>: <platform> posts can be at most ...", with its code.
         const inner = { code: "posts_too_long", params: { platform: info.name, max: info.maxLength, count: n } };
-        throw new PostaError("invalid", `${info.name}: ${info.name} posts can be at most ${info.maxLength} characters (this one has ${n})`, { code: "platform_problem", params: { platform: info.name, detail: inner } });
+        throw new DandipostError("invalid", `${info.name}: ${info.name} posts can be at most ${info.maxLength} characters (this one has ${n})`, { code: "platform_problem", params: { platform: info.name, detail: inner } });
       }
     }
   }
@@ -1493,14 +1493,14 @@ function postStats(post: Post, provider: string): AnalyticsMetric[] {
 
 /** The core's Linkedin::analytics_unavailable (linkedin.rs). */
 const LINKEDIN_NO_STATS =
-  "LinkedIn shares statistics only with apps it has approved for its Community Management API, after a review. Posta connects your personal profile with LinkedIn's self-serve products (Share on LinkedIn and Sign in with LinkedIn), which can publish posts but can't read follower counts or post statistics. Open your post on LinkedIn to see its numbers.";
+  "LinkedIn shares statistics only with apps it has approved for its Community Management API, after a review. Dandipost connects your personal profile with LinkedIn's self-serve products (Share on LinkedIn and Sign in with LinkedIn), which can publish posts but can't read follower counts or post statistics. Open your post on LinkedIn to see its numbers.";
 
 function analyticsGate(ch: Channel): Pick<ChannelAnalytics, "status" | "reason" | "permission"> | null {
   const p = infoOf(ch.provider);
   const name = p?.name ?? ch.provider;
   const support = ANALYTICS_SUPPORT[ch.provider];
   if (ch.provider === "linkedin") return { status: "notAvailable", reason: LINKEDIN_NO_STATS, permission: null };
-  if (!support) return { status: "notAvailable", reason: `Posta can't read statistics from ${name} yet. They are planned for a later version.`, permission: null };
+  if (!support) return { status: "notAvailable", reason: `Dandipost can't read statistics from ${name} yet. They are planned for a later version.`, permission: null };
   if (ch.provider === "instagram")
     return {
       status: "needsPermission",
@@ -1677,7 +1677,7 @@ export const mock = {
     // A held post is changed on the platform first, which takes a moment and can fail (a title with "refuse").
     if (p.upload || (p.releaseUrl && infoOf(requireChannel(p.channelId).provider)?.managesHeld)) {
       await delay(1_500);
-      if (/refuse/i.test(String((patch.settings as Record<string, unknown> | undefined)?.title ?? ""))) throw new PostaError("invalid", "nothing was changed: YouTube holds this post and the change could not be made there (the title is not allowed)");
+      if (/refuse/i.test(String((patch.settings as Record<string, unknown> | undefined)?.title ?? ""))) throw new DandipostError("invalid", "nothing was changed: YouTube holds this post and the change could not be made there (the title is not allowed)");
     }
     if (patch.status && patch.status !== "draft" && patch.status !== "scheduled") throw new Error("Status can only be set to draft or scheduled");
     const publishAt = patch.publishAt ?? p.publishAt ?? null;
@@ -1842,7 +1842,7 @@ export const mock = {
     const canLink = post.status !== "publishing" && !(post.status === "published" && post.releaseUrl);
     const base: PlatformPostList = { postId: post.id, channelId: ch.id, provider: ch.provider, platform: info.name, status: "ok", permissions: pp.permissions, option: pp.option, costNote: pp.costNote, posts: [], canLink };
     if (!pp.available) return { ...base, status: "notAvailable", reason: pp.reason };
-    if (pp.costNote && !args.goAhead) return { ...base, status: "needsGoAhead", reason: `${info.name} charges for reading your posts, so Posta looks only when you ask` };
+    if (pp.costNote && !args.goAhead) return { ...base, status: "needsGoAhead", reason: `${info.name} charges for reading your posts, so Dandipost looks only when you ask` };
     const at = (p: Post) => p.publishedAt ?? p.publishAt ?? p.createdAt;
     const remote = posts
       .filter((p) => p.channelId === ch.id && !p.parentId && (p.status === "published" || p.id === post.id))
@@ -1867,10 +1867,10 @@ export const mock = {
   async link_platform_post(args: { id: string; remoteId: string }): Promise<Post> {
     await delay(300);
     const p = requirePost(args.id);
-    if (p.status === "publishing") throw new PostaError("invalid", "Posta is sending this post right now. Wait until it is done");
+    if (p.status === "publishing") throw new DandipostError("invalid", "Dandipost is sending this post right now. Wait until it is done");
     const stamp = iso(new Date());
     Object.assign(p, { status: "published", publishedAt: stamp, releaseUrl: `https://example.com/${args.remoteId}`, error: null, updatedAt: stamp });
-    attemptLog.set(p.id, [...(attemptLog.get(p.id) ?? []), { attempt: (attemptLog.get(p.id)?.length ?? 0) + 1, outcome: "linked", message: `Connected by hand to https://example.com/${args.remoteId}. Posta did not send anything` }]);
+    attemptLog.set(p.id, [...(attemptLog.get(p.id) ?? []), { attempt: (attemptLog.get(p.id)?.length ?? 0) + 1, outcome: "linked", message: `Connected by hand to https://example.com/${args.remoteId}. Dandipost did not send anything` }]);
     changed();
     return structuredClone(p);
   },
@@ -1878,7 +1878,7 @@ export const mock = {
   async mark_not_published(args: { id: string; status: "draft" | "scheduled"; publishAt?: string | null }): Promise<Post> {
     await delay(200);
     const p = requirePost(args.id);
-    if (p.status !== "needs_review") throw new PostaError("invalid", `Only a post waiting for review can be marked as not published (this one is ${p.status})`);
+    if (p.status !== "needs_review") throw new DandipostError("invalid", `Only a post waiting for review can be marked as not published (this one is ${p.status})`);
     for (const id of [p.id, ...descendants(p.id)]) Object.assign(requirePost(id), { status: args.status, error: null, publishAt: args.publishAt ?? requirePost(id).publishAt, updatedAt: iso(new Date()) });
     attemptLog.set(p.id, [...(attemptLog.get(p.id) ?? []), { attempt: attemptLog.get(p.id)?.length ?? 0, outcome: "not_sent", message: `Marked by hand as not published; now ${args.status}` }]);
     changed();
@@ -1889,8 +1889,8 @@ export const mock = {
     await delay(600);
     const p = requirePost(args.id);
     const info = infoOf(requireChannel(p.channelId).provider)!;
-    if (!info.liveEdit?.available) throw new PostaError("invalid", info.liveEdit?.reason ?? `${info.name} doesn't let apps change a post after it is published`);
-    if (p.status !== "published") throw new PostaError("invalid", `Only a published post can be changed on ${info.name} (this one is ${p.status})`);
+    if (!info.liveEdit?.available) throw new DandipostError("invalid", info.liveEdit?.reason ?? `${info.name} doesn't let apps change a post after it is published`);
+    if (p.status !== "published") throw new DandipostError("invalid", `Only a published post can be changed on ${info.name} (this one is ${p.status})`);
     Object.assign(p, { content: args.content, updatedAt: iso(new Date()) });
     attemptLog.set(p.id, [...(attemptLog.get(p.id) ?? []), { attempt: attemptLog.get(p.id)?.length ?? 1, outcome: "edited", message: `Changed the text of the live post on ${info.name}` }]);
     changed();
@@ -1903,23 +1903,23 @@ export const mock = {
     return structuredClone(attemptLog.get(args.id) ?? []);
   },
 
-  // -------------------------------------------------------------- posta-core 0.2
+  // -------------------------------------------------------------- dandipost-core 0.2
 
   async begin_connect(args: { provider: string; appFields: Record<string, unknown>; options?: string[] }): Promise<ConnectStart> {
     await delay(300);
     const p = infoOf(args.provider);
-    if (!p) throw new PostaError("invalid", `Unknown platform \`${args.provider}\``);
+    if (!p) throw new DandipostError("invalid", `Unknown platform \`${args.provider}\``);
     for (const o of args.options ?? []) {
-      if (!(OPTIONAL_SCOPES[p.id] ?? []).some((x) => x.key === o)) throw new PostaError("invalid", `${p.name} has no sign-in choice \`${o}\``);
+      if (!(OPTIONAL_SCOPES[p.id] ?? []).some((x) => x.key === o)) throw new DandipostError("invalid", `${p.name} has no sign-in choice \`${o}\``);
     }
-    if (p.authKind !== "oauth") throw new PostaError("invalid", `${p.name} connects with fields, not through the browser`);
-    if (SIGN_IN_PAGE_PLATFORMS.includes(p.id) && !signInPage()) throw new PostaError("sign_in_page_missing", `Sign-in for ${p.name} needs Posta's sign-in page, which is not set up yet.`);
+    if (p.authKind !== "oauth") throw new DandipostError("invalid", `${p.name} connects with fields, not through the browser`);
+    if (SIGN_IN_PAGE_PLATFORMS.includes(p.id) && !signInPage()) throw new DandipostError("sign_in_page_missing", `Sign-in for ${p.name} needs Dandipost's sign-in page, which is not set up yet.`);
     // Empty values fall back to the ones saved from an earlier sign-in (or, like the core, to the platform it shares an app with).
     const fields: Record<string, unknown> = { ...(savedApps.get(p.id) ?? (p.sharesAppWith ? savedApps.get(p.sharesAppWith) : undefined) ?? {}) };
     for (const [k, v] of Object.entries(args.appFields ?? {})) if (typeof v === "string" && v.trim()) fields[k] = v;
     for (const f of p.fields) {
       const v = fields[f.key];
-      if (f.required !== false && !(typeof v === "string" && v.trim())) throw new PostaError("invalid", `Enter the ${f.label.toLowerCase()} of your ${p.name} app`);
+      if (f.required !== false && !(typeof v === "string" && v.trim())) throw new DandipostError("invalid", `Enter the ${f.label.toLowerCase()} of your ${p.name} app`);
     }
     const id = uuid();
     const state = uuid().replace(/-/g, "");
@@ -1941,21 +1941,21 @@ export const mock = {
   /**
    * Core begin_server_connect (Mastodon). Like the core: an address on this
    * computer or a local network is refused, and a server with "closed" in
-   * its name refuses to register Posta, to show the fallback to a token.
+   * its name refuses to register Dandipost, to show the fallback to a token.
    */
   async begin_server_connect(args: { provider: string; server: string }): Promise<ConnectStart> {
     await delay(500);
     const p = infoOf(args.provider);
-    if (!p?.serverSignIn) throw new PostaError("invalid", `${p?.name ?? args.provider} does not sign in on a server you name`);
+    if (!p?.serverSignIn) throw new DandipostError("invalid", `${p?.name ?? args.provider} does not sign in on a server you name`);
     const raw = args.server.trim();
-    if (!raw) throw new PostaError("invalid", "Enter your server's address, for example mastodon.social");
+    if (!raw) throw new DandipostError("invalid", "Enter your server's address, for example mastodon.social");
     const host = (raw.includes("@") && !raw.includes("/") ? raw.split("@").pop()! : raw.replace(/^https:\/\//i, "").replace(/\/$/, "")).toLowerCase();
-    if (/^[a-z]+:\/\//.test(host)) throw new PostaError("invalid", "Posta signs in to servers over https:// only");
-    if (/[/?#:@]/.test(host)) throw new PostaError("invalid", "Type only the server's name, without a path or anything after it (for example mastodon.social)");
+    if (/^[a-z]+:\/\//.test(host)) throw new DandipostError("invalid", "Dandipost signs in to servers over https:// only");
+    if (/[/?#:@]/.test(host)) throw new DandipostError("invalid", "Type only the server's name, without a path or anything after it (for example mastodon.social)");
     if (/^[\d.]+$/.test(host) || !host.includes(".") || /\.(local|lan|home|internal|localhost)$/.test(host))
-      throw new PostaError("invalid", `${host} is a name on this computer or a local network. Posta signs in only to servers on the internet`);
+      throw new DandipostError("invalid", `${host} is a name on this computer or a local network. Dandipost signs in only to servers on the internet`);
     if (host.includes("closed"))
-      throw new PostaError("provider_bad_body", `${host} did not let Posta register (Registrations are closed). Some servers close this to new apps. Connect with an access token instead (Advanced).`);
+      throw new DandipostError("provider_bad_body", `${host} did not let Dandipost register (Registrations are closed). Some servers close this to new apps. Connect with an access token instead (Advanced).`);
     const id = uuid();
     const state = uuid().replace(/-/g, "");
     const session: MockSession = { id, provider: p.id, fields: { server: host }, state, waiters: [] };
@@ -1981,8 +1981,8 @@ export const mock = {
     const s = sessions.get(args.sessionId);
     if (!s) throw endedSession();
     const state = /[?&]state=([^&#]*)/.exec(args.url)?.[1];
-    if (state !== s.state) throw new PostaError("connect", "That address is not from this sign-in (the state does not match)");
-    if (!/[?&]code=/.test(args.url)) throw new PostaError("connect", "The platform sent no sign-in code");
+    if (state !== s.state) throw new DandipostError("connect", "That address is not from this sign-in (the state does not match)");
+    if (!/[?&]code=/.test(args.url)) throw new DandipostError("connect", "The platform sent no sign-in code");
     settleSession(s);
     return settled(s.outcome!);
   },
@@ -1992,25 +1992,25 @@ export const mock = {
     if (!s) return;
     clearTimeout(s.timer);
     sessions.delete(s.id);
-    s.waiters.forEach((w) => w.reject(new PostaError("connect", "The sign-in was cancelled", { code: "sign_in_cancelled", params: {} })));
+    s.waiters.forEach((w) => w.reject(new DandipostError("connect", "The sign-in was cancelled", { code: "sign_in_cancelled", params: {} })));
   },
 
   async granted_options(args: { id: string }): Promise<string[]> {
     await delay(60);
-    if (!channels.some((c) => c.id === args.id)) throw new PostaError("not_found", `channel ${args.id} not found`);
+    if (!channels.some((c) => c.id === args.id)) throw new DandipostError("not_found", `channel ${args.id} not found`);
     return [...(grantedByChannel.get(args.id) ?? [])];
   },
 
   async choose_accounts(args: { sessionId: string; accountIds: string[] }): Promise<Channel[]> {
     await delay(500);
-    if (!args.accountIds.length) throw new PostaError("invalid", "Pick at least one account");
+    if (!args.accountIds.length) throw new DandipostError("invalid", "Pick at least one account");
     const s = sessions.get(args.sessionId);
     if (!s) throw endedSession();
-    if (!s.outcome || "error" in s.outcome) throw new PostaError("invalid", "This sign-in has not finished yet");
+    if (!s.outcome || "error" in s.outcome) throw new DandipostError("invalid", "This sign-in has not finished yet");
     const out: Channel[] = [];
     for (const id of args.accountIds) {
       const acct = accountsFor(s.provider).find((a) => a.id === id);
-      if (!acct) throw new PostaError("invalid", `Account ${id} is not one of the choices`);
+      if (!acct) throw new DandipostError("invalid", `Account ${id} is not one of the choices`);
       const ch = connect(s.provider, acct.name, acct.username ?? null);
       grantedByChannel.set(ch.id, s.options ?? []);
       out.push(structuredClone(ch));
@@ -2022,7 +2022,7 @@ export const mock = {
   async oauth_app(args: { provider: string }): Promise<AppCredentialStatus> {
     await delay(60);
     const p = infoOf(args.provider);
-    if (!p) throw new PostaError("invalid", `Unknown platform \`${args.provider}\``);
+    if (!p) throw new DandipostError("invalid", `Unknown platform \`${args.provider}\``);
     const own = savedApps.get(p.id);
     const shared = !own && p.sharesAppWith ? savedApps.get(p.sharesAppWith) : undefined;
     const saved = own ?? shared;
@@ -2047,12 +2047,12 @@ export const mock = {
 
   async test_media_bucket(args: { config?: BucketConfig | null }): Promise<string> {
     await delay(1_200);
-    if (!args.config && !bucket) throw new PostaError("media_host_required", "No storage bucket is set up");
+    if (!args.config && !bucket) throw new DandipostError("media_host_required", "No storage bucket is set up");
     const c = args.config ? { ...args.config, secretAccessKey: args.config.secretAccessKey || bucket?.secretAccessKey || "" } : bucket!;
     checkBucket(c);
     const all = Object.values(c).join(" ").toLowerCase();
     if (all.includes("wrong") || all.includes("denied")) {
-      throw new PostaError("invalid", `The bucket refused the test upload: access denied (403). Check that the access key can write to ${c.bucket}`);
+      throw new DandipostError("invalid", `The bucket refused the test upload: access denied (403). Check that the access key can write to ${c.bucket}`);
     }
     // Like the core: only the host, never the (signed) link.
     const root = c.publicBaseUrl?.trim() || c.endpoint || "https://s3.amazonaws.com";
@@ -2078,14 +2078,14 @@ export const mock = {
     const keys = encodeURIComponent(JSON.stringify([{ key: "workers_scripts", type: "edit" }, { key: "account_settings", type: "read" }]));
     return {
       privacy:
-        "Your relay is a small program that runs in your own Cloudflare account, not on a Posta server: Posta puts there only the posts you schedule for when this computer is off and the sign-ins needed to send them, encrypted. Pictures and videos of those posts go to your own R2 media bucket, if it is in the same account, and are deleted once the post is out. Nobody else, including Posta's makers, can read them, and removing the relay deletes all of it.",
+        "Your relay is a small program that runs in your own Cloudflare account, not on a Dandipost server: Dandipost puts there only the posts you schedule for when this computer is off and the sign-ins needed to send them, encrypted. Pictures and videos of those posts go to your own R2 media bucket, if it is in the same account, and are deleted once the post is out. Nobody else, including Dandipost's makers, can read them, and removing the relay deletes all of it.",
       steps: [
         "Sign in to Cloudflare at dash.cloudflare.com, or create a free account.",
-        "Open the token link below. It fills in what Posta needs.",
+        "Open the token link below. It fills in what Dandipost needs.",
         'Check that the permissions read "Workers Scripts: Edit" and "Account Settings: Read", then choose Continue to summary and Create Token.',
-        "Copy the token, paste it into Posta, and choose Set up relay.",
+        "Copy the token, paste it into Dandipost, and choose Set up relay.",
       ],
-      tokenUrl: `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${keys}&accountId=*&zoneId=all&name=Posta%20Relay`,
+      tokenUrl: `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${keys}&accountId=*&zoneId=all&name=Dandipost%20Relay`,
       permissions: ["Account · Workers Scripts · Edit", "Account · Account Settings · Read"],
       freePlan: "Cloudflare's free plan is enough: the relay wakes once a minute and uses a few thousand of the 100,000 requests a day the free plan allows. Each picture or video it holds adds a few requests when the platform fetches it; waiting for a platform to process a video adds none.",
     };
@@ -2094,20 +2094,20 @@ export const mock = {
   async relay_connect(args: { token: string; accountId?: string | null; replace?: boolean }): Promise<RelayStatus> {
     await delay(1_500);
     if (!args.token.trim() || args.token.includes("wrong")) {
-      throw new PostaError("invalid", "Cloudflare did not accept this token. Copy it again from the Cloudflare page, or create a new one with the link");
+      throw new DandipostError("invalid", "Cloudflare did not accept this token. Copy it again from the Cloudflare page, or create a new one with the link");
     }
     // A token with "used" in it: another workspace's relay is there already.
     if (args.token.includes("used") && !args.replace) {
-      throw new PostaError("invalid", "This Cloudflare account already has a Posta relay, set up by another workspace or computer. Replacing it stops that one: what it holds is lost, and computers that sync through it stop syncing. To use one workspace on several computers, join it with a pairing code instead", { code: "relay_in_use", params: {} });
+      throw new DandipostError("invalid", "This Cloudflare account already has a Dandipost relay, set up by another workspace or computer. Replacing it stops that one: what it holds is lost, and computers that sync through it stop syncing. To use one workspace on several computers, join it with a pairing code instead", { code: "relay_in_use", params: {} });
     }
-    relay = { url: "https://posta-relay.posta-1a2b.workers.dev", account: "My account", at: new Date().toISOString(), version: RELAY_VERSION };
+    relay = { url: "https://dandipost-relay.dandipost-1a2b.workers.dev", account: "My account", at: new Date().toISOString(), version: RELAY_VERSION };
     changed();
     return relayStatusNow();
   },
 
   async relay_update(): Promise<RelayStatus> {
     await delay(1_000);
-    if (!relay) throw new PostaError("invalid", "Your relay is not set up");
+    if (!relay) throw new DandipostError("invalid", "Your relay is not set up");
     relay = { ...relay, version: RELAY_VERSION, at: new Date().toISOString() };
     return relayStatusNow();
   },
@@ -2124,7 +2124,7 @@ export const mock = {
     await delay(800);
     // `?relay=problem`: the relay can't be reached, so "Forget this relay" is offered.
     if (relayScene === "problem" && relay) {
-      throw new PostaError("invalid", "your relay holds this post and Posta couldn't reach it. Check the internet connection and try again", { code: "relay_unreachable_change", params: {} });
+      throw new DandipostError("invalid", "your relay holds this post and Dandipost couldn't reach it. Check the internet connection and try again", { code: "relay_unreachable_change", params: {} });
     }
     for (const p of posts) {
       if (p.sendFrom === "relay") {
@@ -2147,7 +2147,7 @@ export const mock = {
       p.relayState = null;
       if (!p.publishAt || Date.parse(p.publishAt) <= soon) {
         p.status = "needs_review";
-        p.error = "This post was sent to its channel, but Posta couldn't confirm it was published. Check the account before posting again, to avoid a duplicate. (your relay held it and was forgotten before it reported back; if that relay is still running, it may have sent it or may still send it)";
+        p.error = "This post was sent to its channel, but Dandipost couldn't confirm it was published. Check the account before posting again, to avoid a duplicate. (your relay held it and was forgotten before it reported back; if that relay is still running, it may have sent it or may still send it)";
         out.needsReview++;
       } else {
         p.relayNote = "your relay was forgotten, so this post is sent from this computer; if that relay is still running somewhere, it may send it too";
@@ -2169,7 +2169,7 @@ export const mock = {
   async relay_route(args: { id: string }): Promise<RelayRoute> {
     await delay(40);
     const p = posts.find((x) => x.id === args.id);
-    if (!p) throw new PostaError("not_found", `Could not find post ${args.id}. It may have been deleted.`);
+    if (!p) throw new DandipostError("not_found", `Could not find post ${args.id}. It may have been deleted.`);
     if (p.sendFrom === "platform") return { sendFrom: "platform", reason: null };
     if (p.relayState) return { sendFrom: "relay", reason: null };
     if (!relay) return { sendFrom: "this_computer", reason: "no relay is set up" };
@@ -2178,10 +2178,10 @@ export const mock = {
     const name = ch ? (infoOf(ch.provider)?.name ?? ch.provider) : "";
     if (ch && !RELAYABLE.has(ch.provider)) return { sendFrom: "this_computer", reason: `your relay can't send ${name} posts yet` };
     if (p.media.length && ch?.provider === "linkedin") {
-      return { sendFrom: "this_computer", reason: "your relay sends LinkedIn text posts but not pictures, video or documents yet (LinkedIn has to finish an upload before the post, which Posta waits for on your computer), so this post needs your computer on" };
+      return { sendFrom: "this_computer", reason: "your relay sends LinkedIn text posts but not pictures, video or documents yet (LinkedIn has to finish an upload before the post, which Dandipost waits for on your computer), so this post needs your computer on" };
     }
     if (ch?.provider === "linkedin" && /https?:\/\//.test(p.content)) {
-      return { sendFrom: "this_computer", reason: "your relay can't make LinkedIn's link preview (Posta reads the linked page when it sends the post), so a LinkedIn post with a link needs your computer on" };
+      return { sendFrom: "this_computer", reason: "your relay can't make LinkedIn's link preview (Dandipost reads the linked page when it sends the post), so a LinkedIn post with a link needs your computer on" };
     }
     if (p.media.length) return { sendFrom: "this_computer", reason: `your relay can't send ${name} posts with pictures or video yet` };
     return { sendFrom: "this_computer", reason: p.relayNote ?? null };
@@ -2191,8 +2191,8 @@ export const mock = {
     await delay(80);
     // Like the core: a draft is checked as if it were being scheduled.
     const schedule = args.mode === "schedule" || (args.mode === "draft" && !!args.publishAt);
-    if (schedule && !args.publishAt) throw new PostaError("invalid", "A scheduled post needs publishAt");
-    if (schedule && new Date(args.publishAt!).getTime() < Date.now() - lateWindowMinutes * 60_000) throw new PostaError("invalid", "PublishAt is in the past");
+    if (schedule && !args.publishAt) throw new DandipostError("invalid", "A scheduled post needs publishAt");
+    if (schedule && new Date(args.publishAt!).getTime() < Date.now() - lateWindowMinutes * 60_000) throw new DandipostError("invalid", "PublishAt is in the past");
     checkPost(args, true);
   },
 
@@ -2201,7 +2201,7 @@ export const mock = {
     const out: Record<string, SendFrom> = {};
     for (const id of args.channelIds) {
       const ch = channels.find((c) => c.id === id);
-      if (!ch) throw new PostaError("not_found", `Could not find channel ${id}. It may have been deleted.`);
+      if (!ch) throw new DandipostError("not_found", `Could not find channel ${id}. It may have been deleted.`);
       const scheduled = args.mode !== "now" && !!args.publishAt;
       out[id] = planSendFrom(ch.provider, scheduled ? args.publishAt : null, (args.thread ?? []).length > 0, args.perChannel?.[id]?.settings ?? {});
     }
@@ -2212,14 +2212,14 @@ export const mock = {
   async search_mentions(args: { channelId: string; query: string }): Promise<MentionSearch> {
     await delay(250);
     const ch = channels.find((c) => c.id === args.channelId);
-    if (!ch) throw new PostaError("not_found", `Could not find channel ${args.channelId}. It may have been deleted.`);
+    if (!ch) throw new DandipostError("not_found", `Could not find channel ${args.channelId}. It may have been deleted.`);
     const info = infoOf(ch.provider)!;
-    if (!info.mentionSearch) throw new PostaError("invalid", info.mentionHint ?? `Posta can't search ${info.name} accounts to mention`);
+    if (!info.mentionSearch) throw new DandipostError("invalid", info.mentionHint ?? `Dandipost can't search ${info.name} accounts to mention`);
     const q = args.query.trim().replace(/^@/, "").toLowerCase();
     if ([...q].length < 2) return { items: [] };
     // Typing "ratelimit" shows how a platform's refusal reads in the list.
     if (q === "ratelimit") return { items: [], message: `${info.name} is limiting searches right now. Wait a minute, then type again.` };
-    if (ch.needsReconnect) throw new PostaError("provider_disconnected", `The ${info.name} sign-in for this channel has expired. Reconnect it in Channels to search again.`);
+    if (ch.needsReconnect) throw new DandipostError("provider_disconnected", `The ${info.name} sign-in for this channel has expired. Reconnect it in Channels to search again.`);
     const people = MOCK_MENTIONS[ch.provider] ?? [];
     const items = ch.provider === "x" ? people.filter((p) => p.id.toLowerCase() === q) : people.filter((p) => p.label.toLowerCase().includes(q) || p.id.toLowerCase().includes(q));
     return { items: items.slice(0, 10) };
@@ -2228,16 +2228,16 @@ export const mock = {
   async run_provider_tool(args: { channelId: string; tool: string; input?: unknown }): Promise<unknown> {
     await delay(300);
     const ch = channels.find((c) => c.id === args.channelId);
-    if (!ch) throw new PostaError("not_found", `Could not find channel ${args.channelId}. It may have been deleted.`);
+    if (!ch) throw new DandipostError("not_found", `Could not find channel ${args.channelId}. It may have been deleted.`);
     const info = infoOf(ch.provider)!;
-    if (!info.tools.some((t) => t.name === args.tool)) throw new PostaError("invalid", `${info.name} has no tool \`${args.tool}\``);
-    if (ch.needsReconnect) throw new PostaError("provider_disconnected", `${info.name} refused the sign-in. Reconnect the channel in Channels.`);
+    if (!info.tools.some((t) => t.name === args.tool)) throw new DandipostError("invalid", `${info.name} has no tool \`${args.tool}\``);
+    if (ch.needsReconnect) throw new DandipostError("provider_disconnected", `${info.name} refused the sign-in. Reconnect the channel in Channels.`);
     // Sample answers in the shape of the core's TikTok tools (creator_info query).
     const privacy = opts(["FOLLOWER_OF_CREATOR", "Followers"], ["MUTUAL_FOLLOW_FRIENDS", "Friends (followers you follow back)"], ["SELF_ONLY", "Only me"]);
     if (args.tool === "privacy_levels") return privacy;
     if (args.tool === "boards") {
       if (boardScene === "none") return [];
-      if (boardScene === "problem" && boardsAsked++ < 2) throw new PostaError("network", "Could not reach Pinterest. Check your connection.");
+      if (boardScene === "problem" && boardsAsked++ < 2) throw new DandipostError("network", "Could not reach Pinterest. Check your connection.");
       return opts(["910000000000000001", "Mugs and bowls"], ["910000000000000002", "Studio days"], ["910000000000000003", "Winter market 2026"]);
     }
     if (args.tool === "creator_info")
@@ -2258,21 +2258,21 @@ export const mock = {
   async save_thread(args: { rootId: string; items: ThreadEdit[] }): Promise<Post[]> {
     await delay(200);
     const root = requirePost(args.rootId);
-    if (root.parentId) throw new PostaError("invalid", "Pass the first post of the thread, not a reply");
+    if (root.parentId) throw new DandipostError("invalid", "Pass the first post of the thread, not a reply");
     const replies = descendants(root.id).map(requirePost);
     const sent = [root, ...replies].find((r) => r.status === "published" || r.status === "publishing");
-    if (sent) throw new PostaError("invalid", `This thread can't be changed because part of it is already ${sent.status}`);
+    if (sent) throw new DandipostError("invalid", `This thread can't be changed because part of it is already ${sent.status}`);
     const known = new Set(replies.map((r) => r.id));
-    for (const it of args.items) if (it.id && !known.has(it.id)) throw new PostaError("invalid", `Reply ${it.id} is not part of this thread`);
+    for (const it of args.items) if (it.id && !known.has(it.id)) throw new DandipostError("invalid", `Reply ${it.id} is not part of this thread`);
     if (root.seriesId) detached.add(root.id);
     const info = infoOf(requireChannel(root.channelId).provider);
-    if (args.items.length && !info?.supportsThreads) throw new PostaError("invalid", `${info?.name ?? "This platform"} does not support threads`);
+    if (args.items.length && !info?.supportsThreads) throw new DandipostError("invalid", `${info?.name ?? "This platform"} does not support threads`);
     if (root.status === "scheduled" && info)
       for (const it of args.items) {
         const n = countStored(it.content);
         if (n > info.maxLength) {
           const inner = { code: "replies_too_long", params: { platform: info.name, max: info.maxLength, count: n } };
-          throw new PostaError("invalid", `${info.name}: ${info.name} thread replies can be at most ${info.maxLength} characters (this one has ${n})`, { code: "platform_problem", params: { platform: info.name, detail: inner } });
+          throw new DandipostError("invalid", `${info.name}: ${info.name} thread replies can be at most ${info.maxLength} characters (this one has ${n})`, { code: "platform_problem", params: { platform: info.name, detail: inner } });
         }
       }
     const itemMedia = args.items.map((it) => refsFor(it.media));
@@ -2312,8 +2312,8 @@ export const mock = {
   async validate_post_all(args: NewPost): Promise<ChannelCheck[]> {
     await delay(80);
     const schedule = args.mode === "schedule" || (args.mode === "draft" && !!args.publishAt);
-    if (!args.channelIds.length) throw new PostaError("invalid", "Pick at least one channel");
-    if (schedule && args.publishAt && new Date(args.publishAt).getTime() < Date.now() - lateWindowMinutes * 60_000) throw new PostaError("invalid", "PublishAt is in the past");
+    if (!args.channelIds.length) throw new DandipostError("invalid", "Pick at least one channel");
+    if (schedule && args.publishAt && new Date(args.publishAt).getTime() < Date.now() - lateWindowMinutes * 60_000) throw new DandipostError("invalid", "PublishAt is in the past");
     return args.channelIds.map((id) => {
       const problems: PostProblem[] = [];
       const thread = args.thread ?? [];
@@ -2322,7 +2322,7 @@ export const mock = {
           checkPost(post, true);
         } catch (e) {
           const err = e as Error;
-          problems.push({ code: e instanceof PostaError ? e.code : "invalid", message: err.message, coded: e instanceof PostaError ? e.coded : null, postIndex: index });
+          problems.push({ code: e instanceof DandipostError ? e.code : "invalid", message: err.message, coded: e instanceof DandipostError ? e.coded : null, postIndex: index });
         }
       };
       const override = args.perChannel?.[id];
@@ -2350,9 +2350,9 @@ export const mock = {
       try {
         parsed = new URL(u);
       } catch {
-        throw new PostaError("invalid", "The sign-in page address isn't a web address");
+        throw new DandipostError("invalid", "The sign-in page address isn't a web address");
       }
-      if (parsed.protocol !== "https:") throw new PostaError("invalid", `The sign-in page must be an https:// address (got \`${u}\`)`);
+      if (parsed.protocol !== "https:") throw new DandipostError("invalid", `The sign-in page must be an https:// address (got \`${u}\`)`);
     }
     savedSignInPage = u;
     try {
@@ -2367,10 +2367,10 @@ export const mock = {
   async channel_analytics(args: { channelId: string; days: number; refresh?: boolean }): Promise<ChannelAnalytics> {
     await delay(args.refresh ? 500 : 250);
     const ch = channels.find((c) => c.id === args.channelId);
-    if (!ch) throw new PostaError("not_found", "That channel no longer exists");
+    if (!ch) throw new DandipostError("not_found", "That channel no longer exists");
     const support = ANALYTICS_SUPPORT[ch.provider];
     if (support && !support.days.includes(args.days))
-      throw new PostaError("invalid", `${infoOf(ch.provider)?.name} statistics are available for the last ${support.days.join(", ")} days`);
+      throw new DandipostError("invalid", `${infoOf(ch.provider)?.name} statistics are available for the last ${support.days.join(", ")} days`);
     const out: ChannelAnalytics = {
       channelId: ch.id,
       provider: ch.provider,
@@ -2394,13 +2394,13 @@ export const mock = {
   async post_analytics(args: { postId: string; refresh?: boolean }): Promise<PostAnalytics> {
     await delay(args.refresh ? 450 : 200);
     const post = posts.find((p) => p.id === args.postId);
-    if (!post) throw new PostaError("not_found", "That post no longer exists");
+    if (!post) throw new DandipostError("not_found", "That post no longer exists");
     const ch = channels.find((c) => c.id === post.channelId);
-    if (!ch) throw new PostaError("not_found", "That channel no longer exists");
+    if (!ch) throw new DandipostError("not_found", "That channel no longer exists");
     const name = infoOf(ch.provider)?.name ?? ch.provider;
     const out: PostAnalytics = { postId: post.id, channelId: ch.id, provider: ch.provider, status: "notAvailable", reason: null, permission: null, metrics: [], fetchedAt: null };
     const gate = analyticsGate(ch);
-    if (gate?.status === "notAvailable") return { ...out, reason: ch.provider === "linkedin" ? LINKEDIN_NO_STATS : `Posta can't read post statistics from ${name} yet. They are planned for a later version.` };
+    if (gate?.status === "notAvailable") return { ...out, reason: ch.provider === "linkedin" ? LINKEDIN_NO_STATS : `Dandipost can't read post statistics from ${name} yet. They are planned for a later version.` };
     if (post.status !== "published") return { ...out, reason: "Statistics appear once the post is published." };
     if (post.parentId) return { ...out, reason: "Statistics are shown for the first post of a thread." };
     if (gate) return { ...out, ...gate };
@@ -2424,10 +2424,10 @@ export const mock = {
   async create_series(args: { post: NewPost; repeat: Repeat; tags?: string[] }): Promise<SeriesCreated> {
     await delay(300);
     const problem = repeatProblem(args.repeat);
-    if (problem) throw new PostaError("invalid", problem);
-    if (args.post.mode !== "schedule" || !args.post.publishAt) throw new PostaError("invalid", "A repeating post needs its first time: schedule it with publishAt");
-    if (new Date(args.post.publishAt).getTime() < Date.now() - lateWindowMinutes * 60_000) throw new PostaError("invalid", "PublishAt is in the past");
-    if (!args.post.channelIds.length) throw new PostaError("invalid", "Pick at least one channel");
+    if (problem) throw new DandipostError("invalid", problem);
+    if (args.post.mode !== "schedule" || !args.post.publishAt) throw new DandipostError("invalid", "A repeating post needs its first time: schedule it with publishAt");
+    if (new Date(args.post.publishAt).getTime() < Date.now() - lateWindowMinutes * 60_000) throw new DandipostError("invalid", "PublishAt is in the past");
+    if (!args.post.channelIds.length) throw new DandipostError("invalid", "Pick at least one channel");
     checkPost(args.post, true);
     const repeat = args.repeat.kind === "weekly" ? { kind: "weekly" as const, weekdays: [...new Set(args.repeat.weekdays)].sort() } : args.repeat;
     const s: Series = {
@@ -2460,11 +2460,11 @@ export const mock = {
   async update_series(args: { id: string; patch: SeriesPatch }): Promise<SeriesChange> {
     await delay(300);
     const s = requireSeries(args.id);
-    if (s.stoppedAt) throw new PostaError("invalid", "This recurring post is stopped");
+    if (s.stoppedAt) throw new DandipostError("invalid", "This recurring post is stopped");
     const { patch } = args;
     if (patch.repeat) {
       const problem = repeatProblem(patch.repeat);
-      if (problem) throw new PostaError("invalid", problem);
+      if (problem) throw new DandipostError("invalid", problem);
     }
     if (patch.post) checkPost({ ...patch.post, mode: "schedule" }, true);
     const { free, onPlatform, keptEdited } = upcomingOf(s);
@@ -2506,7 +2506,7 @@ export const mock = {
     const kind = opts.kind ?? "duplicate";
     const src = requirePost(rootOf(args.id));
     if (kind === "republish" && !["published", "failed", "needs_review"].includes(src.status))
-      throw new PostaError("invalid", "Only a sent, failed or needs-review post can be published again; duplicate it instead");
+      throw new DandipostError("invalid", "Only a sent, failed or needs-review post can be published again; duplicate it instead");
     const roots = opts.allChannels ? posts.filter((p) => p.groupId === src.groupId && !p.parentId) : [src];
     const first = roots[0];
     const thread = descendants(first.id).map(requirePost);
@@ -2520,7 +2520,7 @@ export const mock = {
       publishAt: opts.publishAt ?? null,
       mode,
     };
-    if (mode === "schedule" && !opts.publishAt) throw new PostaError("invalid", "A scheduled post needs publishAt");
+    if (mode === "schedule" && !opts.publishAt) throw new DandipostError("invalid", "A scheduled post needs publishAt");
     if (mode !== "draft") checkPost(newPost, true);
     const status: PostStatus = mode === "draft" ? "draft" : "scheduled";
     const at = mode === "now" ? iso(new Date()) : (opts.publishAt ?? null);
@@ -2550,9 +2550,9 @@ export const mock = {
     const name = args.tag.name.trim();
     nameOk(name, "tag");
     const clash = findTag(name);
-    if (clash && clash.id !== args.tag.id) throw new PostaError("invalid", `There is already a tag called ${clash.name}`);
+    if (clash && clash.id !== args.tag.id) throw new DandipostError("invalid", `There is already a tag called ${clash.name}`);
     let t = args.tag.id ? tagList.find((x) => x.id === args.tag.id) : undefined;
-    if (args.tag.id && !t) throw new PostaError("not_found", `Could not find tag ${args.tag.id}. It may have been deleted.`);
+    if (args.tag.id && !t) throw new DandipostError("not_found", `Could not find tag ${args.tag.id}. It may have been deleted.`);
     if (t) {
       const old = t.name;
       t.name = name;
@@ -2570,7 +2570,7 @@ export const mock = {
   async delete_tag(args: { id: string }): Promise<void> {
     await delay();
     const t = tagList.find((x) => x.id === args.id);
-    if (!t) throw new PostaError("not_found", `Could not find tag ${args.id}. It may have been deleted.`);
+    if (!t) throw new DandipostError("not_found", `Could not find tag ${args.id}. It may have been deleted.`);
     tagList = tagList.filter((x) => x.id !== args.id);
     for (const p of posts) p.tags = (p.tags ?? []).filter((x) => x !== t.name);
     for (const s of seriesList) s.tags = s.tags.filter((x) => x !== t.name);
@@ -2589,7 +2589,7 @@ export const mock = {
     nameOk(args.template.name, "template");
     const { id, name, content } = args.template;
     const old = id ? templates.find((x) => x.id === id) : undefined;
-    if (id && !old) throw new PostaError("not_found", `Could not find template ${id}. It may have been deleted.`);
+    if (id && !old) throw new DandipostError("not_found", `Could not find template ${id}. It may have been deleted.`);
     const t: Template = old ? { ...old, name: name.trim(), content, updatedAt: iso(new Date()) } : { id: uuid(), name: name.trim(), content, ...stampNew() };
     templates = [...templates.filter((x) => x.id !== t.id), t];
     return structuredClone(t);
@@ -2611,7 +2611,7 @@ export const mock = {
     nameOk(input.name, "signature");
     if (input.channelId) requireChannel(input.channelId);
     const old = input.id ? signatures.find((x) => x.id === input.id) : undefined;
-    if (input.id && !old) throw new PostaError("not_found", `Could not find signature ${input.id}. It may have been deleted.`);
+    if (input.id && !old) throw new DandipostError("not_found", `Could not find signature ${input.id}. It may have been deleted.`);
     const sig: Signature = {
       ...(old ?? { id: uuid(), ...stampNew() }),
       name: input.name.trim(),
@@ -2641,7 +2641,7 @@ export const mock = {
     const input = args.set;
     nameOk(input.name, "set");
     const old = input.id ? sets.find((x) => x.id === input.id) : undefined;
-    if (input.id && !old) throw new PostaError("not_found", `Could not find set ${input.id}. It may have been deleted.`);
+    if (input.id && !old) throw new DandipostError("not_found", `Could not find set ${input.id}. It may have been deleted.`);
     const set: PostSet = { ...(old ?? { id: uuid(), ...stampNew() }), name: input.name.trim(), post: structuredClone(input.post), updatedAt: iso(new Date()) };
     sets = [...sets.filter((x) => x.id !== set.id), set];
     return structuredClone(set);
@@ -2659,7 +2659,7 @@ export const mock = {
     await delay();
     const ch = requireChannel(args.id);
     const n = args.name?.split(/\s+/).filter(Boolean).join(" ") ?? "";
-    if (n.length > 100) throw new PostaError("invalid", "The channel name can be at most 100 characters");
+    if (n.length > 100) throw new DandipostError("invalid", "The channel name can be at most 100 characters");
     ch.customName = n || null;
     ch.name = ch.customName ?? ch.platformName;
     changed();
@@ -2670,7 +2670,7 @@ export const mock = {
   async set_channel_picture(args: { id: string; path: string | null }): Promise<Channel> {
     await delay();
     const ch = requireChannel(args.id);
-    if (args.path !== null && !/^data:image\//.test(args.path)) throw new PostaError("invalid", "This isn't a picture Posta can read (JPEG, PNG, GIF or WebP)");
+    if (args.path !== null && !/^data:image\//.test(args.path)) throw new DandipostError("invalid", "This isn't a picture Dandipost can read (JPEG, PNG, GIF or WebP)");
     ch.customPicture = args.path !== null;
     ch.avatarUrl = args.path ?? ch.platformAvatarUrl ?? null;
     changed();
@@ -2681,9 +2681,9 @@ export const mock = {
   async set_time_slots(args: { id: string; slots: number[] | null }): Promise<Channel> {
     await delay();
     const ch = requireChannel(args.id);
-    if (args.slots?.some((m) => !Number.isInteger(m) || m < 0 || m >= 1440)) throw new PostaError("invalid", "A time slot is minutes after midnight, below 1440");
+    if (args.slots?.some((m) => !Number.isInteger(m) || m < 0 || m >= 1440)) throw new DandipostError("invalid", "A time slot is minutes after midnight, below 1440");
     const slots = args.slots === null ? [...DEFAULT_TIME_SLOTS] : [...new Set(args.slots)].sort((a, b) => a - b);
-    if (slots.length > 96) throw new PostaError("invalid", "A channel can have at most 96 time slots");
+    if (slots.length > 96) throw new DandipostError("invalid", "A channel can have at most 96 time slots");
     ch.timeSlots = slots;
     changed();
     return structuredClone(ch);
@@ -2705,7 +2705,7 @@ export const mock = {
       const free = moments.find((t) => t > nowMs && !taken.has(Math.floor(t / 60_000)));
       if (free !== undefined) return new Date(free).toISOString();
     }
-    throw new PostaError("invalid", "Every time slot of the next year is taken");
+    throw new DandipostError("invalid", "Every time slot of the next year is taken");
   },
 
   async customers(): Promise<Customer[]> {
@@ -2732,7 +2732,7 @@ export const mock = {
     await delay();
     const c = requireCustomer(args.id);
     const name = cleanGroupName(args.name);
-    if (customers.some((x) => x.id !== c.id && x.name.toLowerCase() === name.toLowerCase())) throw new PostaError("invalid", `There is already a group named ${name}`);
+    if (customers.some((x) => x.id !== c.id && x.name.toLowerCase() === name.toLowerCase())) throw new DandipostError("invalid", `There is already a group named ${name}`);
     c.name = name;
     changed();
     return { ...c, channelCount: channels.filter((ch) => ch.customerId === c.id).length };
@@ -2788,14 +2788,14 @@ export const mock = {
 
   async move_post(args: { id: string; at: string | null }): Promise<Post> {
     const p = requirePost(args.id);
-    if (p.parentId) throw new PostaError("invalid", "A reply moves with its thread. Move the first post of the thread.");
-    if (p.status === "publishing" && !p.upload) throw new PostaError("invalid", "The post is being sent right now, so it can't move.");
-    if (p.status === "published") throw new PostaError("invalid", "A published post can't move. Use “Publish again” to post it at another time.");
+    if (p.parentId) throw new DandipostError("invalid", "A reply moves with its thread. Move the first post of the thread.");
+    if (p.status === "publishing" && !p.upload) throw new DandipostError("invalid", "The post is being sent right now, so it can't move.");
+    if (p.status === "published") throw new DandipostError("invalid", "A published post can't move. Use “Publish again” to post it at another time.");
     if (p.status !== "draft" && p.status !== "scheduled")
-      throw new PostaError("invalid", `Only scheduled posts and drafts can move; this one is ${p.status.replace("_", " ")}. Open it to send it again.`);
-    if (p.status === "scheduled" && !args.at) throw new PostaError("invalid", "A scheduled post needs a time.");
+      throw new DandipostError("invalid", `Only scheduled posts and drafts can move; this one is ${p.status.replace("_", " ")}. Open it to send it again.`);
+    if (p.status === "scheduled" && !args.at) throw new DandipostError("invalid", "A scheduled post needs a time.");
     if (p.status === "scheduled" && args.at && new Date(args.at).getTime() < Date.now())
-      throw new PostaError("invalid", "That time has passed. Choose a later time.");
+      throw new DandipostError("invalid", "That time has passed. Choose a later time.");
     if (!args.at) {
       await mock.update_post({ id: p.id, patch: {} });
       for (const id of [p.id, ...descendants(p.id)]) requirePost(id).publishAt = null;
@@ -2837,7 +2837,7 @@ function searchWords(search: string | null | undefined): string[] {
   return (search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-/** A post's text as shown, lower-cased: tags removed, common entities decoded (the core's posta_text). */
+/** A post's text as shown, lower-cased: tags removed, common entities decoded (the core's dandipost_text). */
 function plainText(html: string): string {
   return html
     .replace(/<[^>]*>/g, " ")
@@ -2902,14 +2902,14 @@ function matchesSearch(p: Post, words: string[]): boolean {
 
 function requireCustomer(id: string): MockCustomer {
   const c = customers.find((x) => x.id === id);
-  if (!c) throw new PostaError("not_found", `Could not find group ${id}. It may have been deleted.`);
+  if (!c) throw new DandipostError("not_found", `Could not find group ${id}. It may have been deleted.`);
   return c;
 }
 
 function cleanGroupName(name: string): string {
   const n = name.split(/\s+/).filter(Boolean).join(" ");
-  if (!n) throw new PostaError("invalid", "The group name can't be empty");
-  if (n.length > 100) throw new PostaError("invalid", "The group name can be at most 100 characters");
+  if (!n) throw new DandipostError("invalid", "The group name can't be empty");
+  if (n.length > 100) throw new DandipostError("invalid", "The group name can be at most 100 characters");
   return n;
 }
 

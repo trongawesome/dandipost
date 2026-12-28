@@ -1,7 +1,7 @@
 // Browser-preview versions of the 0.22 commands (reply_commands.rs).
 // Nothing is read or sent anywhere: the comments are made up.
 
-import { PostaError } from "./errors";
+import { DandipostError } from "./errors";
 import { mockStore } from "./mock";
 import type { ReplyActivity, ReplyLimits, ReplyQuery, ReplyRelay, ReplyRule, ReplyRuleInput, ReplyRun, ReplyStatus, ReplySupport } from "./replyTypes";
 
@@ -61,9 +61,9 @@ function seed() {
   const at = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
   const base = { channelId: ig.id, ruleId: rule.id, mediaId: "m1", mediaUrl: "https://www.instagram.com/", reply: rule.reply, attempts: 1 };
   activity = [
-    { ...base, id: uuid(), commentId: "c3", author: "sunny.days", commentText: "How much is the blue one?", commentedAt: at(0.2), state: "waiting", attempts: 0, createdAt: at(0.1), updatedAt: at(0.1), message: "Waiting: Posta sends at most 20 replies an hour from one account" },
+    { ...base, id: uuid(), commentId: "c3", author: "sunny.days", commentText: "How much is the blue one?", commentedAt: at(0.2), state: "waiting", attempts: 0, createdAt: at(0.1), updatedAt: at(0.1), message: "Waiting: Dandipost sends at most 20 replies an hour from one account" },
     { ...base, id: uuid(), commentId: "c2", author: "maria_k", commentText: "Price please 🙏", commentedAt: at(5), state: "done", replyId: "r2", createdAt: at(5), updatedAt: at(5) },
-    { ...base, id: uuid(), commentId: "c1", author: "tom.bakes", commentText: "What's the price?", commentedAt: at(26), state: "unknown", createdAt: at(26), updatedAt: at(26), message: "Posta could not confirm it went out, so it won't try again: the platform did not answer" },
+    { ...base, id: uuid(), commentId: "c1", author: "tom.bakes", commentText: "What's the price?", commentedAt: at(26), state: "unknown", createdAt: at(26), updatedAt: at(26), message: "Dandipost could not confirm it went out, so it won't try again: the platform did not answer" },
   ];
   if (scene === "long") {
     rules = [
@@ -73,14 +73,14 @@ function seed() {
     activity = [
       { ...activity[0], author: "the.very.long.username.of.someone.who.loves.ceramics_and_pottery_2026", commentText: "Hi! I have been following your studio for a long time and I absolutely love the new glaze on the blue mugs. How much is the blue one, and do you ship to Europe? Asking for a friend who also wants two of the small bowls in the same colour, if they are still available after the holiday rush.", reply: rules[0].reply },
       { ...activity[1], author: "maria_k", commentText: "Pricepleaseeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee🙏🙏🙏🙏🙏" },
-      { ...activity[2], state: "failed", message: "Instagram refused the reply: the comment was deleted or hidden before Posta could answer it, so there was nothing left to reply to." },
+      { ...activity[2], state: "failed", message: "Instagram refused the reply: the comment was deleted or hidden before Dandipost could answer it, so there was nothing left to reply to." },
     ];
   }
 }
 
 function channel(channelId: string) {
   const ch = mockStore.channels().find((c) => c.id === channelId);
-  if (!ch) throw new PostaError("not_found", "Could not find this channel. It may have been removed.");
+  if (!ch) throw new DandipostError("not_found", "Could not find this channel. It may have been removed.");
   return ch;
 }
 
@@ -98,23 +98,23 @@ export const replyMock = {
     seed();
     await delay();
     const ch = channel(a.rule.channelId);
-    if (!SUPPORT.platforms.some((p) => p.provider === ch.provider)) throw new PostaError("invalid", `Posta can't reply to comments on ${ch.provider}`);
+    if (!SUPPORT.platforms.some((p) => p.provider === ch.provider)) throw new DandipostError("invalid", `Dandipost can't reply to comments on ${ch.provider}`);
     const keywords = [...new Set(a.rule.keywords.map((k) => k.trim()).filter(Boolean))];
-    if (!keywords.length) throw new PostaError("invalid", "add at least one keyword");
+    if (!keywords.length) throw new DandipostError("invalid", "add at least one keyword");
     const reply = a.rule.reply.trim();
-    if (!reply) throw new PostaError("invalid", "write the reply");
-    if ([...reply].length > LIMITS.maxReplyChars) throw new PostaError("invalid", `a reply can be at most ${LIMITS.maxReplyChars} characters (this one has ${[...reply].length})`);
+    if (!reply) throw new DandipostError("invalid", "write the reply");
+    if ([...reply].length > LIMITS.maxReplyChars) throw new DandipostError("invalid", `a reply can be at most ${LIMITS.maxReplyChars} characters (this one has ${[...reply].length})`);
     const now = new Date().toISOString();
     const enabled = a.rule.enabled ?? true;
     const old = a.rule.id ? rules.find((r) => r.id === a.rule.id) : undefined;
-    if (a.rule.id && !old) throw new PostaError("not_found", "Could not find this rule. It may have been removed.");
+    if (a.rule.id && !old) throw new DandipostError("not_found", "Could not find this rule. It may have been removed.");
     if (old) {
       const next = { ...old, keywords, reply, enabled, since: enabled && !old.enabled ? now : old.since, updatedAt: now };
       rules = rules.map((r) => (r.id === old.id ? next : r));
       return next;
     }
     const mine = rules.filter((r) => r.channelId === a.rule.channelId);
-    if (mine.length >= LIMITS.maxRules) throw new PostaError("invalid", `a channel can have at most ${LIMITS.maxRules} reply rules`);
+    if (mine.length >= LIMITS.maxRules) throw new DandipostError("invalid", `a channel can have at most ${LIMITS.maxRules} reply rules`);
     const rule: ReplyRule = { id: uuid(), channelId: a.rule.channelId, keywords, reply, enabled, position: mine.length, since: now, createdAt: now, updatedAt: now };
     rules = [...rules, rule];
     return rule;
@@ -157,7 +157,7 @@ export const replyMock = {
   async set_reply_relay(a: { channelId: string; on: boolean }): Promise<ReplyRelay> {
     await delay();
     if (a.on && !rules.some((r) => r.channelId === a.channelId && r.enabled)) {
-      throw new PostaError("invalid", "Turn a rule on first: the relay answers with this channel's rules.");
+      throw new DandipostError("invalid", "Turn a rule on first: the relay answers with this channel's rules.");
     }
     atRelay.set(a.channelId, a.on);
     return relayOf(a.channelId);

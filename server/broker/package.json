@@ -1,5 +1,5 @@
 {
-  "name": "posta-broker",
+  "name": "dandipost-broker",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",

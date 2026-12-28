@@ -1,4 +1,4 @@
-# Posta: local-first social scheduler in Rust
+# Dandipost: local-first social scheduler in Rust
 
 Updated 2026-12-10. Reference code: `reference/postiz-app` (Postiz, AGPL-3.0). Related: `docs/UI-RESEARCH.md`, `docs/rust-anything-plan.md`.
 
@@ -8,15 +8,15 @@ Items marked **(verify)** come from reading Postiz's code or from general knowle
 
 | Topic | Decision |
 |---|---|
-| Name | Posta (working name) |
+| Name | Dandipost (working name) |
 | Licence | AGPL-3.0, crediting Postiz. No Postiz name or logo |
 | Approach | New architecture in Rust with Postiz as reference. Not a whole-app port |
 | Desktop shell | Tauri 2: all logic in Rust, interface in HTML/CSS |
 | Interface | New, clean, white, minimal. See `docs/UI-RESEARCH.md` |
 | Priority platforms | Instagram, TikTok, X, LinkedIn, Facebook |
-| Media for pull-by-URL platforms | User's own storage bucket on the free tier; Posta relay on paid |
+| Media for pull-by-URL platforms | User's own storage bucket on the free tier; Dandipost relay on paid |
 | TikTok, free tier | Send to drafts, or post privately then switch to public by hand |
-| TikTok, paid tier | Automatic public posting through Posta's reviewed app |
+| TikTok, paid tier | Automatic public posting through Dandipost's reviewed app |
 | Verification | Rust Anything for logic that must match Postiz exactly; recorded platform calls for providers; written specification plus failure tests for the scheduler |
 
 ## 2. What Postiz is today
@@ -36,7 +36,7 @@ Items marked **(verify)** come from reading Postiz's code or from general knowle
 ┌──────────────── Desktop app (Tauri 2) ────────────────┐
 │  UI: React + TipTap editor, calendar, media, channels  │
 ├────────────────────────────────────────────────────────┤
-│  posta-core (Rust library, no UI dependency)           │
+│  dandipost-core (Rust library, no UI dependency)           │
 │   • SQLite database, about 12 tables                   │
 │   • Scheduler: durable job table + timers              │
 │   • Provider trait + one module per platform           │
@@ -44,12 +44,12 @@ Items marked **(verify)** come from reading Postiz's code or from general knowle
 │   • Secrets in the OS keychain                         │
 └───────┬───────────────┬──────────────────┬─────────────┘
         │               │                  │
-   posta CLI      MCP server         posta daemon
+   dandipost CLI      MCP server         dandipost daemon
                 (stdio + local    (headless: tray service,
-                    HTTP)          home server, or Posta cloud)
+                    HTTP)          home server, or Dandipost cloud)
 ```
 
-The core runs as a background service from day one, with or without the window. The same build runs in the tray on a laptop, headless on a user's own always-on machine, and on Posta's cloud.
+The core runs as a background service from day one, with or without the window. The same build runs in the tray on a laptop, headless on a user's own always-on machine, and on Dandipost's cloud.
 
 | Postiz piece | Replacement |
 |---|---|
@@ -63,7 +63,7 @@ The core runs as a background service from day one, with or without the window. 
 
 ## 4. The five platforms
 
-| Platform | Free, own keys | Paid, via Posta |
+| Platform | Free, own keys | Paid, via Dandipost |
 |---|---|---|
 | X | User creates a developer app; X charges for API use (verify) | One-click connect |
 | LinkedIn | User creates a developer app; personal profiles only | One-click; company pages once approved |
@@ -80,7 +80,7 @@ Instagram images, Threads, and TikTok slideshows are fetched by the platform fro
 
 1. **User's own bucket** (chosen for free tier): upload, post, delete.
 2. **Temporary tunnel from the laptop**: no setup if Meta accepts it. Test in Phase 0 (verify).
-3. **Posta relay** (paid): file held for minutes, then deleted.
+3. **Dandipost relay** (paid): file held for minutes, then deleted.
 
 ### TikTok on the paid tier
 
@@ -98,14 +98,14 @@ Something must be awake at post time. Four of the five platforms have no schedul
 |---|---|---|---|
 | Platform holds the post (Facebook; also YouTube, Mastodon, WordPress) | Yes | Yes | Free |
 | Wake the computer from sleep | Partly; fails on closed lids, battery, shut-down machines | Yes | Free |
-| Posta cloud send | Yes | Yes | Paid |
-| User's own always-on device running `posta daemon` | Yes | No | Free |
+| Dandipost cloud send | Yes | Yes | Paid |
+| User's own always-on device running `dandipost daemon` | Yes | No | Free |
 
-In the app, every scheduled post shows where it will be sent from: this computer, the platform, or Posta cloud. On wake, a post a few minutes late goes out; anything later asks first.
+In the app, every scheduled post shows where it will be sent from: this computer, the platform, or Dandipost cloud. On wake, a post a few minutes late goes out; anything later asks first.
 
 ## 6. The paid service
 
-1. **Connect with Posta's approved apps**: no developer accounts.
+1. **Connect with Dandipost's approved apps**: no developer accounts.
 2. **Media relay**: temporary public links.
 3. **Cloud send**: posts go out with the laptop off.
 
@@ -113,17 +113,17 @@ For a non-technical user who wants these five platforms and cannot keep a machin
 
 Longest lead time in the plan: TikTok and Meta app reviews. Start them as soon as a composer exists to record.
 
-### Launch order: own apps first, Connect with Posta later
+### Launch order: own apps first, Connect with Dandipost later
 
-Owner's decision, 2026-12-18: version 1 launches with the free route only. People connect channels with their own developer apps, as today; no payment, no Posta server, no platform review, no registered business. "Connect with Posta" comes later, as a separate launch.
+Owner's decision, 2026-12-18: version 1 launches with the free route only. People connect channels with their own developer apps, as today; no payment, no Dandipost server, no platform review, no registered business. "Connect with Dandipost" comes later, as a separate launch.
 
-Why "Connect with Posta" needs a server even though Posta is open source: the platforms require the app secret for every sign-in and token refresh, and anything in an open-source app is readable by anyone. A leaked Meta app secret lets anyone act as Posta's app, and Meta can disable the app for every user. The secret therefore lives only on the sign-in broker (`server/broker`, design in `docs/superpowers/specs/2026-12-18-connect-with-posta-broker-design.md`). The broker and the app's side of it are built and tested but not deployed; without Posta's own platform apps they are never used.
+Why "Connect with Dandipost" needs a server even though Dandipost is open source: the platforms require the app secret for every sign-in and token refresh, and anything in an open-source app is readable by anyone. A leaked Meta app secret lets anyone act as Dandipost's app, and Meta can disable the app for every user. The secret therefore lives only on the sign-in broker (`server/broker`, design in `docs/superpowers/specs/2026-12-18-connect-with-dandipost-broker-design.md`). The broker and the app's side of it are built and tested but not deployed; without Dandipost's own platform apps they are never used.
 
-### When Connect with Posta is taken up
+### When Connect with Dandipost is taken up
 
 What is left, in order. Two tracks run in parallel and meet at the review submission.
 
-**Open decision**: who may use it. Free invite keys (the broker's licence keys, handed out; you can switch one person off) or open to anyone with Posta (limits per IP address only). Payment, if ever, comes after that.
+**Open decision**: who may use it. Free invite keys (the broker's licence keys, handed out; you can switch one person off) or open to anyone with Dandipost (limits per IP address only). Payment, if ever, comes after that.
 
 **Business track (owner)**
 
@@ -140,7 +140,7 @@ What is left, in order. Two tracks run in parallel and meet at the review submis
 
 **First Meta submission, kept small**: publishing only. Facebook Pages (`pages_show_list`, `pages_read_engagement`, `pages_manage_posts`), one Instagram login path, and Threads (`threads_basic`, `threads_content_publish`). Insights, comments and `business_management` go in a second review after launch; adding permissions later does not take the live app down.
 
-**Then**: Meta App Review (plan for two rounds) and TikTok's review in the same window. Deploy the broker (`server/broker/README.md`) with Posta's app secrets, set by the owner, never pasted into a chat or a file. Launch Connect with Posta when both reviews have passed.
+**Then**: Meta App Review (plan for two rounds) and TikTok's review in the same window. Deploy the broker (`server/broker/README.md`) with Dandipost's app secrets, set by the owner, never pasted into a chat or a file. Launch Connect with Dandipost when both reviews have passed.
 
 ## 7. What we will not build
 
@@ -152,7 +152,7 @@ What is left, in order. Two tracks run in parallel and meet at the review submis
 
 ## 8. How we make sure it works
 
-Target: for the same post, Posta sends each platform the same requests Postiz would, and handles failures at least as safely. Identical unless a reason to differ is written down.
+Target: for the same post, Dandipost sends each platform the same requests Postiz would, and handles failures at least as safely. Identical unless a reason to differ is written down.
 
 | Part | Should match Postiz? | How it is verified |
 |---|---|---|
@@ -177,7 +177,7 @@ After launch: watch Postiz's provider files for upstream fixes and port the rele
 | 2. Interface | Calendar, composer with previews, channels with guided key setup, media library, settings | A post can be written, scheduled and published end to end |
 | 3. Assistants | CLI and MCP server on the same core; one-click setup for Claude Code and Codex | An assistant can draft and schedule a week of posts |
 | 4. Five platforms | X, LinkedIn, Facebook, Instagram (with bucket), TikTok (drafts and private) | Request parity cases and nightly live run pass for each |
-| 5. Connect with Posta, then paid service | Sign-in broker (built, not deployed), media relay, cloud send. Platform app reviews submitted once the broker and a signed build exist (see "When Connect with Posta is taken up") | TikTok and Meta reviews passed. Not required for version 1 |
+| 5. Connect with Dandipost, then paid service | Sign-in broker (built, not deployed), media relay, cloud send. Platform app reviews submitted once the broker and a signed build exist (see "When Connect with Dandipost is taken up") | TikTok and Meta reviews passed. Not required for version 1 |
 | 6. Distribution | Auto-update, Apple notarisation, Windows code signing, Linux packages | Installable by a non-technical user on all three systems |
 
 Phases 1 to 3 do not depend on any platform rule and can proceed while Phase 0 findings come in.

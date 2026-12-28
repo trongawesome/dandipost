@@ -6,10 +6,10 @@ export type HandCommand = "unreadable" | "failed" | null;
 
 /**
  * `state` is what the tool has now, `failure` the message code of an add
- * that failed. "unreadable": Posta can't tell whether there is an entry, so
+ * that failed. "unreadable": Dandipost can't tell whether there is an entry, so
  * the text beside the command must say so. "failed": the tool didn't make
  * the change. After a refusal there is nothing to offer: Codex's own `add`
- * would replace the entry Posta left alone.
+ * would replace the entry Dandipost left alone.
  */
 export function handCommand(tool: CliTool, state: SetupState["state"], failure: string | null): HandCommand {
   if (state === "unreadable") return "unreadable";

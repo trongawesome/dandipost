@@ -4,10 +4,10 @@
 
 use std::sync::{Arc, Mutex};
 
-use posta_core::{Notice, NoticeKind, Workspaces};
-use posta_desktop_lib::commands::IdArgs;
-use posta_desktop_lib::notifier::{NoticeSink, OpenTarget};
-use posta_desktop_lib::workspace_commands::{
+use dandipost_core::{Notice, NoticeKind, Workspaces};
+use dandipost_desktop_lib::commands::IdArgs;
+use dandipost_desktop_lib::notifier::{NoticeSink, OpenTarget};
+use dandipost_desktop_lib::workspace_commands::{
     ops, CreateWorkspaceArgs, DeleteWorkspaceArgs, NamedSink, UpdateWorkspaceArgs,
 };
 use serde_json::json;
@@ -20,7 +20,7 @@ fn a_workspace_that_is_not_sending_is_reported_with_its_name() {
     let root = tempfile::tempdir().unwrap();
     let ws = Workspaces::at(root.path());
     assert!(ops::scheduler_problems(&ws).unwrap().is_empty());
-    posta_core::scheduler_state::record_scheduler_problem(
+    dandipost_core::scheduler_state::record_scheduler_problem(
         root.path(),
         "its data could not be opened (disk full)",
     );
@@ -30,7 +30,7 @@ fn a_workspace_that_is_not_sending_is_reported_with_its_name() {
         v[0]["message"],
         "Posts in Default are not being sent: its data could not be opened (disk full)"
     );
-    posta_core::scheduler_state::clear_scheduler_problem(root.path());
+    dandipost_core::scheduler_state::clear_scheduler_problem(root.path());
     assert!(ops::scheduler_problems(&ws).unwrap().is_empty());
 }
 
@@ -53,7 +53,7 @@ fn notice() -> Notice {
 
 #[tokio::test]
 async fn workspace_commands_take_the_frontend_json() {
-    std::env::set_var("POSTA_SECRETS", "file");
+    std::env::set_var("DANDIPOST_SECRETS", "file");
     let root = tempfile::tempdir().unwrap();
     let ws = Workspaces::at(root.path());
 
@@ -133,7 +133,7 @@ fn other_workspaces_notices_are_named_and_offer_to_switch() {
     // One workspace: notices as before.
     sink("default").show(&notice(), OpenTarget::Post { id: "p1".into() });
     let a = ws
-        .create(posta_core::WorkspaceInput {
+        .create(dandipost_core::WorkspaceInput {
             name: "Client A".into(),
             ..Default::default()
         })

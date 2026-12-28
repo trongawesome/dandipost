@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Posta",
+  "productName": "Dandipost",
   "version": "0.1.0",
-  "identifier": "app.posta.desktop",
+  "identifier": "com.dandipost.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Posta",
+        "title": "Dandipost",
         "width": 1200,
         "height": 800,
         "minWidth": 960,
@@ -45,7 +45,11 @@
     "active": true,
     "targets": "all",
     "category": "SocialNetworking",
-    "copyright": "AGPL-3.0-only",
+    "publisher": "Dandipost",
+    "homepage": "https://dandipost.com",
+    "license": "AGPL-3.0-only",
+    "copyright": "Copyright (C) 2026 the Dandipost contributors. AGPL-3.0-only.",
+    "shortDescription": "Write and schedule social media posts from your own computer",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

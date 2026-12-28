@@ -60,7 +60,7 @@ test("the editor follows the post while an upload goes on", () => {
   assert.equal(isLocked(post({}), post({ status: "publishing" })), false);
 });
 
-test("a held post moves only where the platform lets Posta move it", () => {
+test("a held post moves only where the platform lets Dandipost move it", () => {
   const held = post({ releaseUrl: "https://youtu.be/x" });
   assert.equal(moveBlock(held, false), "held");
   assert.equal(moveBlock(held, true), null);

@@ -44,7 +44,7 @@ export interface Landed {
 
 const Ctx = createContext<Store | null>(null);
 
-const GROUP_KEY = "posta.groupFilter";
+const GROUP_KEY = "dandipost.groupFilter";
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [channels, setChannels] = useState<Channel[] | null>(null);

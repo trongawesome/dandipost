@@ -1,20 +1,20 @@
 {
   "x": {
     "limits": [
-      "You can: Publish posts to your own X account from Posta, at the time you choose.",
-      "You can: Publish threads: each reply in a Posta thread is posted as a reply to the one before.",
-      "You can: Posts up to 280 characters, counted the way X counts them (links count as 23). With X Premium, up to 4,000: turn on \"Verified account (X Premium)\" in the post's X settings. Posta also allows 4,000 when X reports your account as verified at sign-in. The first post's setting applies to the whole thread.",
-      "You can: Repost or reply to your post by itself once it has the number of likes you choose (channel menu, \"Repost or reply after likes\"), and have another X account you connected repost it. Each likes check is a paid read, so Posta checks a post at most 3 times, 6 hours apart, while it is open.",
+      "You can: Publish posts to your own X account from Dandipost, at the time you choose.",
+      "You can: Publish threads: each reply in a Dandipost thread is posted as a reply to the one before.",
+      "You can: Posts up to 280 characters, counted the way X counts them (links count as 23). With X Premium, up to 4,000: turn on \"Verified account (X Premium)\" in the post's X settings. Dandipost also allows 4,000 when X reports your account as verified at sign-in. The first post's setting applies to the whole thread.",
+      "You can: Repost or reply to your post by itself once it has the number of likes you choose (channel menu, \"Repost or reply after likes\"), and have another X account you connected repost it. Each likes check is a paid read, so Dandipost checks a post at most 3 times, 6 hours apart, while it is open.",
       "You can't: Post for free. X charges for every post. Its pricing page lists $0.015 for each post and $0.200 for each post that contains a link. You buy credits (prepaid API balance) in advance.",
-      "You can't: Post when your computer is off, unless you set up Posta Relay (Settings → Computer off). X has no way to hold a post until later, so otherwise Posta sends it at the scheduled time from your computer.",
-      "You can't: Read statistics for free. The Analytics screen reads your recent posts and their counts from X, and X charges reads from your credits too. Posta reads once when you open a channel or post and keeps the answer for an hour. A channel's figures read every post you published in the chosen period, so a 90-day view of a busy account reads the most.",
-      "If you would rather skip this setup, \"Connect with Posta\" will connect X in one click. It is coming later and will be part of the paid service."
+      "You can't: Post when your computer is off, unless you set up Dandipost Relay (Settings → Computer off). X has no way to hold a post until later, so otherwise Dandipost sends it at the scheduled time from your computer.",
+      "You can't: Read statistics for free. The Analytics screen reads your recent posts and their counts from X, and X charges reads from your credits too. Dandipost reads once when you open a channel or post and keeps the answer for an hour. A channel's figures read every post you published in the chosen period, so a 90-day view of a busy account reads the most.",
+      "If you would rather skip this setup, \"Connect with Dandipost\" will connect X in one click. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will create a developer app: a registration that lets Posta post for you. It lives in your own X account.",
+      "You will create a developer app: a registration that lets Dandipost post for you. It lives in your own X account.",
       "An X account.",
       "A payment card, to buy X API credits.",
-      "Posta open on the X setup screen, so you can copy the values it shows you."
+      "Dandipost open on the X setup screen, so you can copy the values it shows you."
     ],
     "steps": [
       {
@@ -32,7 +32,7 @@
       {
         "title": "Fill in your profile.",
         "part": "Create the app",
-        "body": "When asked how you will use the API, type: Scheduling and publishing my own posts with the Posta desktop app.",
+        "body": "When asked how you will use the API, type: Scheduling and publishing my own posts with the Dandipost desktop app.",
         "link": null
       },
       {
@@ -42,7 +42,7 @@
         "link": null
       },
       {
-        "title": "Enter a name (for example Posta for <your name>), a description and a use case.",
+        "title": "Enter a name (for example Dandipost for <your name>), a description and a use case.",
         "part": "Create the app",
         "body": "Any short plain description works, for example: Posts to my own account from my computer.",
         "link": null
@@ -62,11 +62,11 @@
       {
         "title": "For the type of app, choose Native App.",
         "part": "Turn on sign-in and add the redirect address",
-        "body": "This kind of app has no secret, which is what Posta needs.",
+        "body": "This kind of app has no secret, which is what Dandipost needs.",
         "link": null
       },
       {
-        "title": "In the callback address list, paste {{redirect_uri}} exactly as Posta shows it.",
+        "title": "In the callback address list, paste {{redirect_uri}} exactly as Dandipost shows it.",
         "part": "Turn on sign-in and add the redirect address",
         "body": "It is http://127.0.0.1:8723/callback. Do not add or remove a slash at the end.",
         "link": null
@@ -102,8 +102,8 @@
         "link": null
       },
       {
-        "title": "In Posta, paste the Client ID and click the button to sign in.",
-        "part": "Sign in from Posta",
+        "title": "In Dandipost, paste the Client ID and click the button to sign in.",
+        "part": "Sign in from Dandipost",
         "body": "Your browser opens X. Approve access.",
         "link": null
       }
@@ -118,7 +118,7 @@
     "troubleshooting": [
       {
         "problem": "\"Callback URL not approved\" (error 415)",
-        "fix": "The callback address on X does not match Posta's. Copy {{redirect_uri}} from Posta again and paste it exactly, including any slash at the end."
+        "fix": "The callback address on X does not match Dandipost's. Copy {{redirect_uri}} from Dandipost again and paste it exactly, including any slash at the end."
       },
       {
         "problem": "X asks for a client secret, or you see one",
@@ -130,29 +130,29 @@
       },
       {
         "problem": "Sign-in fails after waiting on the X page",
-        "fix": "X's sign-in code lasts 30 seconds after you approve. Start the sign-in again from Posta and approve straight away."
+        "fix": "X's sign-in code lasts 30 seconds after you approve. Start the sign-in again from Dandipost and approve straight away."
       },
       {
         "problem": "You lost the keys X showed once",
-        "fix": "Posta only needs the Client ID, which stays in Keys and Tokens."
+        "fix": "Dandipost only needs the Client ID, which stays in Keys and Tokens."
       }
     ]
   },
   "linkedin": {
     "limits": [
-      "You can: Publish posts to your personal LinkedIn profile from Posta: text and links, with up to 20 images or one video.",
-      "You can: Add comments under your post: each reply in a Posta thread becomes a text comment on the post.",
+      "You can: Publish posts to your personal LinkedIn profile from Dandipost: text and links, with up to 20 images or one video.",
+      "You can: Add comments under your post: each reply in a Dandipost thread becomes a text comment on the post.",
       "You can: Post up to 150 times a day. That is LinkedIn's daily limit per member for its posting service.",
       "You can: Have another LinkedIn account you connected comment on or repost your post, right away or up to 24 hours later (\"Other accounts\" in the composer).",
       "You can't: Post to a company page. Company pages need a LinkedIn product that only approved, registered businesses can get.",
-      "You can't: Post when your computer is off. LinkedIn has no way to hold a post until later, so Posta sends it at the scheduled time from your computer.",
-      "If you would rather skip this setup, \"Connect with Posta\" will connect LinkedIn in one click. It is coming later and will be part of the paid service."
+      "You can't: Post when your computer is off. LinkedIn has no way to hold a post until later, so Dandipost sends it at the scheduled time from your computer.",
+      "If you would rather skip this setup, \"Connect with Dandipost\" will connect LinkedIn in one click. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will create a developer app: a registration that lets Posta post for you. It lives in your own LinkedIn account.",
+      "You will create a developer app: a registration that lets Dandipost post for you. It lives in your own LinkedIn account.",
       "A LinkedIn account.",
       "A LinkedIn Page. LinkedIn's app form asks for one. If you have none, the form offers to create one.",
-      "Posta open on the LinkedIn setup screen, so you can copy the values it shows you."
+      "Dandipost open on the LinkedIn setup screen, so you can copy the values it shows you."
     ],
     "steps": [
       {
@@ -168,7 +168,7 @@
         "link": null
       },
       {
-        "title": "In App name, type a name, for example Posta for <your name>.",
+        "title": "In App name, type a name, for example Dandipost for <your name>.",
         "part": "Create the app",
         "body": "",
         "link": null
@@ -218,7 +218,7 @@
       {
         "title": "Find Sign in with LinkedIn using OpenID Connect and add it.",
         "part": "Add the products",
-        "body": "Posta uses it to know which profile you are.",
+        "body": "Dandipost uses it to know which profile you are.",
         "link": null
       },
       {
@@ -228,9 +228,9 @@
         "link": null
       },
       {
-        "title": "Under the redirect addresses, add {{redirect_uri}} exactly as Posta shows it, with the slash at the end.",
+        "title": "Under the redirect addresses, add {{redirect_uri}} exactly as Dandipost shows it, with the slash at the end.",
         "part": "Add the redirect address",
-        "body": "Unless you changed it in Posta, it is https://posta.undivided.app/oauth/",
+        "body": "Unless you changed it in Dandipost, it is https://dandipost.com/oauth/",
         "link": null
       },
       {
@@ -246,7 +246,7 @@
         "link": null
       },
       {
-        "title": "In Posta, paste both values and click the button to sign in.",
+        "title": "In Dandipost, paste both values and click the button to sign in.",
         "part": "Copy the keys and sign in",
         "body": "Your browser opens LinkedIn. Click Allow.",
         "link": null
@@ -267,7 +267,7 @@
     "troubleshooting": [
       {
         "problem": "\"Redirect_uri doesn't match\"",
-        "fix": "The address on the Auth tab differs from Posta's. Copy {{redirect_uri}} from Posta again and paste it exactly."
+        "fix": "The address on the Auth tab differs from Dandipost's. Copy {{redirect_uri}} from Dandipost again and paste it exactly."
       },
       {
         "problem": "\"Client_id doesn't match\"",
@@ -279,36 +279,36 @@
       },
       {
         "problem": "\"authorization code not found\" or \"authorization code expired\"",
-        "fix": "The sign-in took too long or was used twice. Start the sign-in again from Posta."
+        "fix": "The sign-in took too long or was used twice. Start the sign-in again from Dandipost."
       },
       {
         "problem": "\"user_cancelled_authorize\"",
         "fix": "You clicked cancel on LinkedIn's screen. Start again and click Allow."
       },
       {
-        "problem": "Posta says you must sign in again after about two months",
-        "fix": "LinkedIn sign-ins last 60 days. Sign in again from Posta."
+        "problem": "Dandipost says you must sign in again after about two months",
+        "fix": "LinkedIn sign-ins last 60 days. Sign in again from Dandipost."
       }
     ]
   },
   "facebook": {
     "limits": [
       "You can: Publish posts with text, photos and videos to a Facebook Page you manage.",
-      "You can: Add comments under your post, if you turn on \"Comments: post and reply\" when you connect: each reply in a Posta thread becomes a comment from the Page, with text and at most one photo. It needs two more permissions in your app.",
+      "You can: Add comments under your post, if you turn on \"Comments: post and reply\" when you connect: each reply in a Dandipost thread becomes a comment from the Page, with text and at most one photo. It needs two more permissions in your app.",
       "You can: Let Facebook hold a scheduled post, from 10 minutes to 30 days ahead, so it goes out even when your computer is off.",
       "You can't: Reach the public straight away. Your app stays in development mode (Meta's unreviewed test state). Meta says that anything created in development mode \"can only be seen by role users\": people with a role on your app. Your posts may be visible only to you until Meta reviews your app. Review needs Meta's App Review and Business Verification.",
-      "You can't: Post to a personal Facebook profile. No app can: Meta removed posting to profiles in 2018 and posting to Groups in 2024, so its API only posts to Pages (Postiz, Buffer and others have the same limit). Instead: make a Page for yourself (a public figure or creator Page) and connect it; or let Posta post to your Page and tap Share on that post to put it on your profile; or let Instagram share your Instagram posts to Facebook (Meta's Accounts Center setting, not every account type).",
-      "If you would rather skip this setup, \"Connect with Posta\" will connect Facebook in one click with an app Meta has already reviewed. It is coming later and will be part of the paid service."
+      "You can't: Post to a personal Facebook profile. No app can: Meta removed posting to profiles in 2018 and posting to Groups in 2024, so its API only posts to Pages (Postiz, Buffer and others have the same limit). Instead: make a Page for yourself (a public figure or creator Page) and connect it; or let Dandipost post to your Page and tap Share on that post to put it on your profile; or let Instagram share your Instagram posts to Facebook (Meta's Accounts Center setting, not every account type).",
+      "If you would rather skip this setup, \"Connect with Dandipost\" will connect Facebook in one click with an app Meta has already reviewed. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will create a developer app: a registration that lets Posta post for you. It lives in your own Meta developer account. You don't need to publish it: unpublished, it works for you and anyone with a role on it.",
+      "You will create a developer app: a registration that lets Dandipost post for you. It lives in your own Meta developer account. You don't need to publish it: unpublished, it works for you and anyone with a role on it.",
       "A Facebook account.",
       "A Facebook Page on which you can create content.",
       {
-        "text": "A storage bucket connected in Posta, if you will post video stories. See storage-bucket.md.",
+        "text": "A storage bucket connected in Dandipost, if you will post video stories. See storage-bucket.md.",
         "check": "bucket"
       },
-      "Posta open on the Facebook setup screen, so you can copy the values it shows you."
+      "Dandipost open on the Facebook setup screen, so you can copy the values it shows you."
     ],
     "steps": [
       {
@@ -318,7 +318,7 @@
         "link": "https://developers.facebook.com/apps/creation/"
       },
       {
-        "title": "Enter an app name, for example Posta for <your name>, and your contact email.",
+        "title": "Enter an app name, for example Dandipost for <your name>, and your contact email.",
         "part": "Create the app",
         "body": "Click Next.",
         "link": null
@@ -356,7 +356,7 @@
       {
         "title": "Click Add next to pages_show_list.",
         "part": "Add the permissions",
-        "body": "Posta uses it to list your Pages when you sign in.",
+        "body": "Dandipost uses it to list your Pages when you sign in.",
         "link": null
       },
       {
@@ -372,16 +372,16 @@
         "link": null
       },
       {
-        "title": "Only if you turn on \"Comments: post and reply\" in Posta: click Add next to pages_manage_engagement, and also next to pages_read_user_content.",
+        "title": "Only if you turn on \"Comments: post and reply\" in Dandipost: click Add next to pages_manage_engagement, and also next to pages_read_user_content.",
         "part": "Add the permissions",
-        "body": "Posta uses the first to post thread replies as comments on your post. Meta will not accept it unless the second is added too. Leave this step out if you won't post threads: Posta then does not ask for either.",
+        "body": "Dandipost uses the first to post thread replies as comments on your post. Meta will not accept it unless the second is added too. Leave this step out if you won't post threads: Dandipost then does not ask for either.",
         "link": null,
         "option": "comments"
       },
       {
-        "title": "Only if you turn on \"Also read statistics (Analytics)\" in Posta: click Add next to read_insights.",
+        "title": "Only if you turn on \"Also read statistics (Analytics)\" in Dandipost: click Add next to read_insights.",
         "part": "Add the permissions",
-        "body": "Posta uses it to read the Page's views, engagement and follows, and the statistics of each post, on the Analytics screen. Leave this step out if you won't use Analytics: Posta then does not ask for it.",
+        "body": "Dandipost uses it to read the Page's views, engagement and follows, and the statistics of each post, on the Analytics screen. Leave this step out if you won't use Analytics: Dandipost then does not ask for it.",
         "link": null,
         "option": "analytics"
       },
@@ -392,9 +392,9 @@
         "link": null
       },
       {
-        "title": "Under Client OAuth settings, paste {{redirect_uri}} into Valid OAuth redirect URIs, exactly as Posta shows it, with the slash at the end.",
+        "title": "Under Client OAuth settings, paste {{redirect_uri}} into Valid OAuth redirect URIs, exactly as Dandipost shows it, with the slash at the end.",
         "part": "Add the redirect address",
-        "body": "Unless you changed it in Posta, it is https://posta.undivided.app/oauth/",
+        "body": "Unless you changed it in Dandipost, it is https://dandipost.com/oauth/",
         "link": null
       },
       {
@@ -422,7 +422,7 @@
         "link": null
       },
       {
-        "title": "In Posta, paste both values and click the button to sign in.",
+        "title": "In Dandipost, paste both values and click the button to sign in.",
         "part": "Copy the keys and sign in",
         "body": "Your browser opens Facebook. Choose your Page and approve every permission.",
         "link": null
@@ -443,31 +443,31 @@
     "troubleshooting": [
       {
         "problem": "Facebook says the address is not allowed",
-        "fix": "The address in Valid OAuth redirect URIs differs from Posta's. Copy {{redirect_uri}} from Posta again and paste it exactly."
+        "fix": "The address in Valid OAuth redirect URIs differs from Dandipost's. Copy {{redirect_uri}} from Dandipost again and paste it exactly."
       },
       {
         "problem": "Your Page is not in the list during sign-in, or fewer Pages than you ticked",
-        "fix": "Facebook remembers which Pages you chose for your app last time and reuses that choice. Sign in again, click **Edit settings** (or **Edit previous settings**) on Facebook's first screen and tick the Page. If Facebook skips the Pages step, change it on Facebook instead: **Settings & privacy**, then **Settings**, then **Business integrations**, your app, **View and edit**. Posta lists every Page the sign-in covers, including Pages held through a business portfolio, which Facebook's own Page list can leave out. You need permission to create content on the Page."
+        "fix": "Facebook remembers which Pages you chose for your app last time and reuses that choice. Sign in again, click **Edit settings** (or **Edit previous settings**) on Facebook's first screen and tick the Page. If Facebook skips the Pages step, change it on Facebook instead: **Settings & privacy**, then **Settings**, then **Business integrations**, your app, **View and edit**. Dandipost lists every Page the sign-in covers, including Pages held through a business portfolio, which Facebook's own Page list can leave out. You need permission to create content on the Page."
       },
       {
         "problem": "Facebook shows \"Invalid Scopes\" followed by a permission name when you sign in",
-        "fix": "Posta asked for a permission that is not added to your developer app. Go back to the permission steps, click Add next to the permission Facebook named, then sign in again. If Facebook names pages_manage_engagement or pages_read_user_content and you don't need thread replies, turn off \"Comments: post and reply\" in Posta instead."
+        "fix": "Dandipost asked for a permission that is not added to your developer app. Go back to the permission steps, click Add next to the permission Facebook named, then sign in again. If Facebook names pages_manage_engagement or pages_read_user_content and you don't need thread replies, turn off \"Comments: post and reply\" in Dandipost instead."
       },
       {
         "problem": "You are not sure whether to publish the app",
         "fix": "Leave it unpublished. An unpublished app works for you and anyone with a role on it."
       },
       {
-        "problem": "Posta says a permission is missing",
+        "problem": "Dandipost says a permission is missing",
         "fix": "Go back to the permission steps and check that pages_show_list, pages_manage_posts and pages_read_engagement are added, plus pages_manage_engagement and pages_read_user_content if you turned on \"Comments: post and reply\". Then sign in again and approve every permission."
       },
       {
-        "problem": "Posta says thread replies need permission to comment",
-        "fix": "The channel was connected without \"Comments: post and reply\". Add pages_manage_engagement and pages_read_user_content to your app, then reconnect the channel in Posta with that choice turned on. Or post without replies."
+        "problem": "Dandipost says thread replies need permission to comment",
+        "fix": "The channel was connected without \"Comments: post and reply\". Add pages_manage_engagement and pages_read_user_content to your app, then reconnect the channel in Dandipost with that choice turned on. Or post without replies."
       },
       {
         "problem": "Friends cannot see your posts",
-        "fix": "Expected for an unreviewed app: development mode posts are visible to people with a role on the app. Add them under App roles, use \"Connect with Posta\" when it is available, or submit your app for App Review."
+        "fix": "Expected for an unreviewed app: development mode posts are visible to people with a role on the app. Add them under App roles, use \"Connect with Dandipost\" when it is available, or submit your app for App Review."
       },
       {
         "problem": "\"access_denied\"",
@@ -475,32 +475,32 @@
       },
       {
         "problem": "Analytics says statistics need one more permission",
-        "fix": "The channel was connected without \"Also read statistics (Analytics)\", so Facebook never granted `read_insights` (without it Facebook answers with empty statistics, so Posta checks first). Adding the permission to your app does not change a channel that is already connected. Add `read_insights` to your app, click **Reconnect channel** on the Analytics screen (the choice is turned on for you), approve every permission, then click **Check again**. **Check again** asks Facebook for the channel's permissions again."
+        "fix": "The channel was connected without \"Also read statistics (Analytics)\", so Facebook never granted `read_insights` (without it Facebook answers with empty statistics, so Dandipost checks first). Adding the permission to your app does not change a channel that is already connected. Add `read_insights` to your app, click **Reconnect channel** on the Analytics screen (the choice is turned on for you), approve every permission, then click **Check again**. **Check again** asks Facebook for the channel's permissions again."
       }
     ]
   },
   "instagram": {
     "limits": [
-      "Only if your Meta app's Instagram use case shows \"API setup with Instagram login\". Most apps today show only \"API setup with Unified login\" and \"API setup with Facebook login\" (in the app we tested, there was no Instagram login and no Instagram App ID or secret): then choose Through Facebook above, Posta's default.",
-      "You can: Publish photos, videos and carousels (up to 20 items) to your Instagram professional account from Posta.",
-      "You can: Add text comments under your post, such as a first comment, if you turn on \"Comments: post and reply\" when you connect: each reply in a Posta thread becomes a comment. The same choice lets Posta answer comments automatically. It needs one more permission in your app.",
+      "Only if your Meta app's Instagram use case shows \"API setup with Instagram login\". Most apps today show only \"API setup with Unified login\" and \"API setup with Facebook login\" (in the app we tested, there was no Instagram login and no Instagram App ID or secret): then choose Through Facebook above, Dandipost's default.",
+      "You can: Publish photos, videos and carousels (up to 20 items) to your Instagram professional account from Dandipost.",
+      "You can: Add text comments under your post, such as a first comment, if you turn on \"Comments: post and reply\" when you connect: each reply in a Dandipost thread becomes a comment. The same choice lets Dandipost answer comments automatically. It needs one more permission in your app.",
       "You can: Post up to 100 times in 24 hours. That is Instagram's limit for posts made through its API.",
       "You can't: Post images without a storage bucket (online file storage Instagram can fetch from). Instagram only takes images from a public web address, and only JPEG. Set up a bucket first: see storage-bucket.md.",
       "You can't: Count on the public seeing your posts. Your app stays in development mode (Meta's unreviewed test state). Meta does not say whether posts from an unreviewed app are public. Meta also says Instagram \"requires successful completion of the App Review process before your app can access live data.\"",
-      "You can't: Post when your computer is off, unless you set up Posta Relay (Settings → Computer off). Instagram has no way to hold a post until later, so otherwise Posta sends it at the scheduled time from your computer.",
+      "You can't: Post when your computer is off, unless you set up Dandipost Relay (Settings → Computer off). Instagram has no way to hold a post until later, so otherwise Dandipost sends it at the scheduled time from your computer.",
       "You can't: Add shopping tags or filters.",
-      "If you would rather skip this setup, \"Connect with Posta\" will connect Instagram in one click, with no bucket needed. It is coming later and will be part of the paid service."
+      "If you would rather skip this setup, \"Connect with Dandipost\" will connect Instagram in one click, with no bucket needed. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will create a developer app: a registration that lets Posta post for you. It lives in your own Meta developer account.",
+      "You will create a developer app: a registration that lets Dandipost post for you. It lives in your own Meta developer account.",
       "An Instagram professional account (Business or Creator). A personal account will not work. To switch, search \"switch to a professional account\" in the Instagram Help Center.",
       "The Instagram account set to public. Meta's setup asks for a public account.",
       "A Facebook account, to sign in to Meta for Developers.",
       {
-        "text": "A storage bucket connected in Posta. See storage-bucket.md.",
+        "text": "A storage bucket connected in Dandipost. See storage-bucket.md.",
         "check": "bucket"
       },
-      "Posta open on the Instagram setup screen, so you can copy the values it shows you."
+      "Dandipost open on the Instagram setup screen, so you can copy the values it shows you."
     ],
     "steps": [
       {
@@ -510,7 +510,7 @@
         "link": "https://developers.facebook.com/apps/creation/"
       },
       {
-        "title": "Enter an app name, for example Posta for <your name>, and your contact email.",
+        "title": "Enter an app name, for example Dandipost for <your name>, and your contact email.",
         "part": "Create the app",
         "body": "Click Next.",
         "link": null
@@ -546,16 +546,16 @@
         "link": null
       },
       {
-        "title": "Only if you turn on \"Comments: post and reply\" in Posta: click Add next to instagram_business_manage_comments too.",
+        "title": "Only if you turn on \"Comments: post and reply\" in Dandipost: click Add next to instagram_business_manage_comments too.",
         "part": "Add the permissions",
-        "body": "Posta uses it to post comments under your post. Leave this step out if you won't post comments: Posta then does not ask for it.",
+        "body": "Dandipost uses it to post comments under your post. Leave this step out if you won't post comments: Dandipost then does not ask for it.",
         "link": null,
         "option": "comments"
       },
       {
-        "title": "Only if you turn on \"Also read statistics (Analytics)\" in Posta: click Add next to instagram_business_manage_insights too.",
+        "title": "Only if you turn on \"Also read statistics (Analytics)\" in Dandipost: click Add next to instagram_business_manage_insights too.",
         "part": "Add the permissions",
-        "body": "Posta uses it to read the account's reach, views and interactions, and the statistics of each post, on the Analytics screen. Leave this step out if you won't use Analytics: Posta then does not ask for it.",
+        "body": "Dandipost uses it to read the account's reach, views and interactions, and the statistics of each post, on the Analytics screen. Leave this step out if you won't use Analytics: Dandipost then does not ask for it.",
         "link": null,
         "option": "analytics"
       },
@@ -578,9 +578,9 @@
         "link": null
       },
       {
-        "title": "In Redirect URL, paste {{redirect_uri}} exactly as Posta shows it, with the slash at the end.",
+        "title": "In Redirect URL, paste {{redirect_uri}} exactly as Dandipost shows it, with the slash at the end.",
         "part": "Set up Instagram login",
-        "body": "Unless you changed it in Posta, it is https://posta.undivided.app/oauth/ Click Save.",
+        "body": "Unless you changed it in Dandipost, it is https://dandipost.com/oauth/ Click Save.",
         "link": null
       },
       {
@@ -590,7 +590,7 @@
         "link": null
       },
       {
-        "title": "Check that OAuth Redirect URIs contains {{redirect_uri}} exactly as Posta shows it.",
+        "title": "Check that OAuth Redirect URIs contains {{redirect_uri}} exactly as Dandipost shows it.",
         "part": "Set up Instagram login",
         "body": "Meta may change the address, for example by adding or removing a slash at the end. If it differs, correct it, then click Save.",
         "link": null
@@ -602,7 +602,7 @@
         "link": null
       },
       {
-        "title": "In Posta, paste both values and click the button to sign in.",
+        "title": "In Dandipost, paste both values and click the button to sign in.",
         "part": "Copy the keys and sign in",
         "body": "Your browser opens Instagram. Approve access.",
         "link": null
@@ -623,31 +623,31 @@
     "troubleshooting": [
       {
         "problem": "Instagram says the redirect address is invalid",
-        "fix": "The address in Business login settings differs from Posta's. Meta may have changed the slash at the end. Make it match {{redirect_uri}} exactly."
+        "fix": "The address in Business login settings differs from Dandipost's. Meta may have changed the slash at the end. Make it match {{redirect_uri}} exactly."
       },
       {
         "problem": "\"Matching code was not found or was already used\"",
-        "fix": "The sign-in code was used or expired (it lasts 1 hour, once). Start the sign-in again from Posta."
+        "fix": "The sign-in code was used or expired (it lasts 1 hour, once). Start the sign-in again from Dandipost."
       },
       {
         "problem": "Sign-in fails and you used the App ID from App settings",
         "fix": "That is the Facebook App ID. Use the Instagram App ID and Instagram app secret from Business login settings."
       },
       {
-        "problem": "Posta says a permission is missing",
+        "problem": "Dandipost says a permission is missing",
         "fix": "Go back to step 7 and check that both permissions are added, plus instagram_business_manage_comments if you turned on \"Comments: post and reply\". Then sign in again and approve every permission."
       },
       {
-        "problem": "Posta says thread replies need permission to comment",
-        "fix": "The channel was connected without \"Comments: post and reply\". Add instagram_business_manage_comments to your app, then reconnect the channel in Posta with that choice turned on. Or post without comments."
+        "problem": "Dandipost says thread replies need permission to comment",
+        "fix": "The channel was connected without \"Comments: post and reply\". Add instagram_business_manage_comments to your app, then reconnect the channel in Dandipost with that choice turned on. Or post without comments."
       },
       {
-        "problem": "Posta cannot post an image",
-        "fix": "Check your storage bucket in Posta. The image must be JPEG and reachable at a public address."
+        "problem": "Dandipost cannot post an image",
+        "fix": "Check your storage bucket in Dandipost. The image must be JPEG and reachable at a public address."
       },
       {
-        "problem": "Posta says to sign in again after about two months",
-        "fix": "Instagram sign-ins last 60 days unless Posta refreshes them. Sign in again from Posta."
+        "problem": "Dandipost says to sign in again after about two months",
+        "fix": "Instagram sign-ins last 60 days unless Dandipost refreshes them. Sign in again from Dandipost."
       },
       {
         "problem": "\"access_denied\"",
@@ -655,33 +655,33 @@
       },
       {
         "problem": "Analytics says statistics need one more permission",
-        "fix": "The channel was connected without \"Also read statistics (Analytics)\". Add `instagram_business_manage_insights` to your app, then reconnect the channel in Posta with that choice turned on."
+        "fix": "The channel was connected without \"Also read statistics (Analytics)\". Add `instagram_business_manage_insights` to your app, then reconnect the channel in Dandipost with that choice turned on."
       }
     ]
   },
   "instagram-facebook": {
     "limits": [
-      "This is Posta's default way to connect Instagram. In the Meta app we tested on 2026-12-10, the Instagram use case offered only \"API setup with Unified login\" and \"API setup with Facebook login\": no Instagram login and no Instagram App ID or secret.",
-      "You can: Publish photos, videos (as Reels), carousels (up to 20 items) and Stories to your Instagram professional account from Posta.",
-      "You can: Add text comments under your post, such as a first comment, if you turn on \"Comments: post and reply\" when you connect: each reply in a Posta thread becomes a comment. The same choice lets Posta answer comments automatically. It needs one more permission in your app.",
+      "This is Dandipost's default way to connect Instagram. In the Meta app we tested on 2026-12-10, the Instagram use case offered only \"API setup with Unified login\" and \"API setup with Facebook login\": no Instagram login and no Instagram App ID or secret.",
+      "You can: Publish photos, videos (as Reels), carousels (up to 20 items) and Stories to your Instagram professional account from Dandipost.",
+      "You can: Add text comments under your post, such as a first comment, if you turn on \"Comments: post and reply\" when you connect: each reply in a Dandipost thread becomes a comment. The same choice lets Dandipost answer comments automatically. It needs one more permission in your app.",
       "You can: Post up to 100 times in 24 hours. That is Instagram's limit for posts made through its API.",
       "You can: Reach the public while your app is unpublished (Meta's development mode): a post sent this way showed to people who weren't logged in to Instagram (checked 2026-12-18).",
       "You can't: Post without a storage bucket (online file storage Instagram can fetch from). Instagram only takes photos and videos from a public web address, and photos only as JPEG. Set up a bucket first: see storage-bucket.md.",
-      "You can't: Post when your computer is off, unless you set up Posta Relay (Settings → Computer off). Instagram has no way to hold a post until later, so otherwise Posta sends it at the scheduled time from your computer.",
-      "You can't: Stay signed in for more than about 60 days. Facebook sign-ins can't be renewed automatically. Posta asks you to reconnect when it ends.",
+      "You can't: Post when your computer is off, unless you set up Dandipost Relay (Settings → Computer off). Instagram has no way to hold a post until later, so otherwise Dandipost sends it at the scheduled time from your computer.",
+      "You can't: Stay signed in for more than about 60 days. Facebook sign-ins can't be renewed automatically. Dandipost asks you to reconnect when it ends.",
       "You can't: Add shopping tags, collaborators or music.",
-      "If you would rather skip this setup, \"Connect with Posta\" will connect Instagram in one click, with no bucket needed. It is coming later and will be part of the paid service."
+      "If you would rather skip this setup, \"Connect with Dandipost\" will connect Instagram in one click, with no bucket needed. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will use a developer app: a registration that lets Posta post for you. It lives in your own Meta developer account. If you already made one for Facebook Pages in Posta, use the same app.",
+      "You will use a developer app: a registration that lets Dandipost post for you. It lives in your own Meta developer account. If you already made one for Facebook Pages in Dandipost, use the same app.",
       "An Instagram professional account (Business or Creator). A personal account will not work. To switch, search \"switch to a professional account\" in the Instagram Help Center.",
       "A Facebook Page you manage, with your Instagram account linked to it. To link them, search \"connect Instagram to a Facebook Page\" in the Facebook Help Center.",
       "A Facebook account, to sign in to Meta for Developers. It must be the account that manages the Page.",
       {
-        "text": "A storage bucket connected in Posta. See storage-bucket.md.",
+        "text": "A storage bucket connected in Dandipost. See storage-bucket.md.",
         "check": "bucket"
       },
-      "Posta open on the Instagram setup screen, with Through Facebook selected, so you can copy the values it shows you."
+      "Dandipost open on the Instagram setup screen, with Through Facebook selected, so you can copy the values it shows you."
     ],
     "steps": [
       {
@@ -691,9 +691,9 @@
         "link": "https://developers.facebook.com/apps/"
       },
       {
-        "title": "Open the app you made for Facebook Pages in Posta.",
+        "title": "Open the app you made for Facebook Pages in Dandipost.",
         "part": "Open your Facebook app",
-        "body": "If you have none, click Create app, enter an app name, for example Posta for <your name>, and your contact email, and click Next.",
+        "body": "If you have none, click Create app, enter an app name, for example Dandipost for <your name>, and your contact email, and click Next.",
         "link": null
       },
       {
@@ -715,29 +715,29 @@
         "link": null
       },
       {
-        "title": "Only if you turn on \"Comments: post and reply\" in Posta: on the same Permissions and features page, click Add next to instagram_manage_comments too.",
+        "title": "Only if you turn on \"Comments: post and reply\" in Dandipost: on the same Permissions and features page, click Add next to instagram_manage_comments too.",
         "part": "Add the permissions",
-        "body": "Posta uses it to post comments under your post, such as a first comment. Leave this step out if you won't post comments: Posta then does not ask for it.",
+        "body": "Dandipost uses it to post comments under your post, such as a first comment. Leave this step out if you won't post comments: Dandipost then does not ask for it.",
         "link": null,
         "option": "comments"
       },
       {
-        "title": "Only if you turn on \"Also read statistics (Analytics)\" in Posta: on the same Permissions and features page, click Add next to instagram_manage_insights too.",
+        "title": "Only if you turn on \"Also read statistics (Analytics)\" in Dandipost: on the same Permissions and features page, click Add next to instagram_manage_insights too.",
         "part": "Add the permissions",
-        "body": "Posta uses it to read the account's reach, views and interactions, and the statistics of each post, on the Analytics screen. Leave this step out if you won't use Analytics: Posta then does not ask for it, and Facebook won't refuse the sign-in over it.",
+        "body": "Dandipost uses it to read the account's reach, views and interactions, and the statistics of each post, on the Analytics screen. Leave this step out if you won't use Analytics: Dandipost then does not ask for it, and Facebook won't refuse the sign-in over it.",
         "link": null,
         "option": "analytics"
       },
       {
         "title": "Check that pages_show_list and pages_read_engagement are added.",
         "part": "Add the permissions",
-        "body": "If you set up Facebook Pages in Posta with this app, they already are, under the Page use case. If not, add them the same way. You don't need pages_read_user_content for Instagram.",
+        "body": "If you set up Facebook Pages in Dandipost with this app, they already are, under the Page use case. If not, add them the same way. You don't need pages_read_user_content for Instagram.",
         "link": null
       },
       {
         "title": "Check that every permission in the steps before says it is added.",
         "part": "Add the permissions",
-        "body": "Meta refuses the whole sign-in (\"Invalid Scopes\") if Posta asks for one that is missing.",
+        "body": "Meta refuses the whole sign-in (\"Invalid Scopes\") if Dandipost asks for one that is missing.",
         "link": null
       },
       {
@@ -749,7 +749,7 @@
       {
         "title": "Under Client OAuth settings, check that Valid OAuth Redirect URIs contains {{redirect_uri}}.",
         "part": "Check the redirect address",
-        "body": "If it is not there yet, paste it exactly as Posta shows it, with the slash at the end, and click Save changes. If you set up Facebook Pages in Posta with this app, it is already there.",
+        "body": "If it is not there yet, paste it exactly as Dandipost shows it, with the slash at the end, and click Save changes. If you set up Facebook Pages in Dandipost with this app, it is already there.",
         "link": null
       },
       {
@@ -771,21 +771,21 @@
         "link": null
       },
       {
-        "title": "In Posta, paste both values.",
+        "title": "In Dandipost, paste both values.",
         "part": "Copy the keys and sign in",
-        "body": "If Posta already has them saved for Facebook Pages, it offers to use those: leave the fields empty.",
+        "body": "If Dandipost already has them saved for Facebook Pages, it offers to use those: leave the fields empty.",
         "link": null
       },
       {
         "title": "Click Sign in with Facebook.",
         "part": "Copy the keys and sign in",
-        "body": "Your browser opens Facebook. When it asks which Pages and Instagram accounts Posta may use, tick the Page your Instagram account is linked to and the Instagram account, and approve every permission.",
+        "body": "Your browser opens Facebook. When it asks which Pages and Instagram accounts Dandipost may use, tick the Page your Instagram account is linked to and the Instagram account, and approve every permission.",
         "link": null
       },
       {
-        "title": "Back in Posta, choose your Instagram account.",
+        "title": "Back in Dandipost, choose your Instagram account.",
         "part": "Copy the keys and sign in",
-        "body": "If Posta says Facebook shared no Pages, see the first row under If something goes wrong.",
+        "body": "If Dandipost says Facebook shared no Pages, see the first row under If something goes wrong.",
         "link": null
       }
     ],
@@ -803,8 +803,8 @@
     ],
     "troubleshooting": [
       {
-        "problem": "Posta says Facebook shared no Pages, or that none of the Pages shared with Posta has an Instagram account linked",
-        "fix": "Facebook decides which Pages and Instagram accounts your app may see, and changing them on its sign-in screen is not always reliable. On Facebook, open Settings & privacy, then Settings, then Business integrations. Find your app, click View and edit, tick the Page and the Instagram account, and save. Then sign in again from Posta."
+        "problem": "Dandipost says Facebook shared no Pages, or that none of the Pages shared with Dandipost has an Instagram account linked",
+        "fix": "Facebook decides which Pages and Instagram accounts your app may see, and changing them on its sign-in screen is not always reliable. On Facebook, open Settings & privacy, then Settings, then Business integrations. Find your app, click View and edit, tick the Page and the Instagram account, and save. Then sign in again from Dandipost."
       },
       {
         "problem": "Facebook shows \"Invalid Scopes\" followed by a permission name when you sign in",
@@ -812,31 +812,31 @@
       },
       {
         "problem": "Facebook says the address is not allowed",
-        "fix": "The address in Valid OAuth Redirect URIs differs from Posta's. Copy {{redirect_uri}} from Posta again and paste it exactly."
+        "fix": "The address in Valid OAuth Redirect URIs differs from Dandipost's. Copy {{redirect_uri}} from Dandipost again and paste it exactly."
       },
       {
-        "problem": "Posta says none of your Pages has an Instagram account linked, and Business integrations already shows both ticked",
+        "problem": "Dandipost says none of your Pages has an Instagram account linked, and Business integrations already shows both ticked",
         "fix": "Link your Instagram professional account to the Page, then sign in again. A personal Instagram account cannot be linked this way: switch it to professional first."
       },
       {
-        "problem": "Posta says a permission is missing",
+        "problem": "Dandipost says a permission is missing",
         "fix": "Go back to the Permissions and features step and check that every permission is added, then sign in again and approve every permission."
       },
       {
-        "problem": "Posta refuses a first comment and names instagram_manage_comments",
+        "problem": "Dandipost refuses a first comment and names instagram_manage_comments",
         "fix": "The channel was connected without comments. Add instagram_manage_comments (the comments step), then reconnect the channel with \"Comments: post and reply\" turned on. Posts without comments still work."
       },
       {
-        "problem": "Posta says you have no permission to manage the Page",
+        "problem": "Dandipost says you have no permission to manage the Page",
         "fix": "Ask a Page admin to give your Facebook account full access to the Page, then reconnect."
       },
       {
-        "problem": "Posta cannot post an image",
-        "fix": "Check your storage bucket in Posta. The image must be reachable at a public address."
+        "problem": "Dandipost cannot post an image",
+        "fix": "Check your storage bucket in Dandipost. The image must be reachable at a public address."
       },
       {
-        "problem": "Posta asks you to reconnect after about two months",
-        "fix": "Facebook sign-ins last about 60 days. Reconnect the channel from Posta's Channels screen."
+        "problem": "Dandipost asks you to reconnect after about two months",
+        "fix": "Facebook sign-ins last about 60 days. Reconnect the channel from Dandipost's Channels screen."
       },
       {
         "problem": "\"access_denied\"",
@@ -864,20 +864,20 @@
       "You can: Post up to 100 times in 24 hours. That is Instagram's limit for posts made through its API.",
       "You can't: Post without a storage bucket (online file storage Instagram can fetch from). Set one up first: see storage-bucket.md.",
       "You can't: Count on the public seeing your posts before Meta reviews your app. A new configuration gives Standard Access: it works for accounts of people with a role on your app.",
-      "You can't: Post when your computer is off, unless you set up Posta Relay (Settings → Computer off).",
-      "You can't: Stay connected after the sign-in ends. Its lifetime is set in your configuration; when it ends, or the app is removed from your business portfolio, Posta asks you to reconnect.",
-      "If you would rather skip this setup, \"Connect with Posta\" will connect Instagram in one click. It is coming later and will be part of the paid service."
+      "You can't: Post when your computer is off, unless you set up Dandipost Relay (Settings → Computer off).",
+      "You can't: Stay connected after the sign-in ends. Its lifetime is set in your configuration; when it ends, or the app is removed from your business portfolio, Dandipost asks you to reconnect.",
+      "If you would rather skip this setup, \"Connect with Dandipost\" will connect Instagram in one click. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will use a developer app: a registration that lets Posta post for you, in your own Meta developer account. It must belong to a business portfolio.",
+      "You will use a developer app: a registration that lets Dandipost post for you, in your own Meta developer account. It must belong to a business portfolio.",
       "An Instagram professional account (Business or Creator). A personal account will not work.",
       "A business portfolio (free, at business.facebook.com) that owns your Meta app and has your Instagram account in it. No Facebook Page is needed.",
       "A Facebook account, to sign in to Meta for Developers.",
       {
-        "text": "A storage bucket connected in Posta. See storage-bucket.md.",
+        "text": "A storage bucket connected in Dandipost. See storage-bucket.md.",
         "check": "bucket"
       },
-      "Posta open on this screen, so you can copy the address it shows you."
+      "Dandipost open on this screen, so you can copy the address it shows you."
     ],
     "steps": [
       {
@@ -887,9 +887,9 @@
         "link": "https://developers.facebook.com/apps/"
       },
       {
-        "title": "Create an app, or open the one you use with Posta.",
+        "title": "Create an app, or open the one you use with Dandipost.",
         "part": "Open the Instagram use case",
-        "body": "For a new app: click Create app, enter a name such as Posta for <your name> and your email, choose the use case Manage messaging and content on Instagram, and connect your business portfolio when asked. The Unified login setup only appears for apps owned by a business portfolio.",
+        "body": "For a new app: click Create app, enter a name such as Dandipost for <your name> and your email, choose the use case Manage messaging and content on Instagram, and connect your business portfolio when asked. The Unified login setup only appears for apps owned by a business portfolio.",
         "link": null
       },
       {
@@ -913,7 +913,7 @@
       {
         "title": "Check the configuration's permissions.",
         "part": "Make a configuration",
-        "body": "Open its preview and use Edit permissions so it includes instagram_basic and instagram_content_publish. Meta's default also has instagram_manage_comments (comments). Add instagram_manage_insights if you want statistics in Posta's Analytics. Then choose Use this configuration.",
+        "body": "Open its preview and use Edit permissions so it includes instagram_basic and instagram_content_publish. Meta's default also has instagram_manage_comments (comments). Add instagram_manage_insights if you want statistics in Dandipost's Analytics. Then choose Use this configuration.",
         "link": null
       },
       {
@@ -925,7 +925,7 @@
       {
         "title": "Under Redirect URL, paste {{redirect_uri}} and click Save.",
         "part": "Add the redirect address",
-        "body": "Paste it exactly as Posta shows it, with the slash at the end.",
+        "body": "Paste it exactly as Dandipost shows it, with the slash at the end.",
         "link": null
       },
       {
@@ -935,7 +935,7 @@
         "link": null
       },
       {
-        "title": "In Posta, paste the App ID, App secret and configuration ID.",
+        "title": "In Dandipost, paste the App ID, App secret and configuration ID.",
         "part": "Copy the keys and sign in",
         "body": "",
         "link": null
@@ -947,7 +947,7 @@
         "link": null
       },
       {
-        "title": "Back in Posta, choose your Instagram account.",
+        "title": "Back in Dandipost, choose your Instagram account.",
         "part": "Copy the keys and sign in",
         "body": "",
         "link": null
@@ -977,57 +977,57 @@
       },
       {
         "problem": "Meta says the redirect address is not allowed",
-        "fix": "The configuration's Redirect URL differs from Posta's. Copy {{redirect_uri}} from Posta again and paste it exactly."
+        "fix": "The configuration's Redirect URL differs from Dandipost's. Copy {{redirect_uri}} from Dandipost again and paste it exactly."
       },
       {
-        "problem": "Posta says Meta shared no Instagram account",
+        "problem": "Dandipost says Meta shared no Instagram account",
         "fix": "Sign in again and pick your Instagram account on Meta's screen. It must be a Business or Creator account, in the business portfolio you approve."
       },
       {
-        "problem": "Posta says the sign-in didn't grant a permission",
-        "fix": "Open your configuration, use Edit permissions to add the permission Posta named, save, then sign in again."
+        "problem": "Dandipost says the sign-in didn't grant a permission",
+        "fix": "Open your configuration, use Edit permissions to add the permission Dandipost named, save, then sign in again."
       },
       {
-        "problem": "Posta asks you to reconnect",
-        "fix": "The sign-in ended (its lifetime is set in your configuration) or the app was removed from your business portfolio. Reconnect the channel from Posta's Channels screen."
+        "problem": "Dandipost asks you to reconnect",
+        "fix": "The sign-in ended (its lifetime is set in your configuration) or the app was removed from your business portfolio. Reconnect the channel from Dandipost's Channels screen."
       },
       {
         "problem": "Analytics says statistics need one more permission",
-        "fix": "Your configuration does not ask for `instagram_manage_insights`. Adding it to the app's **Permissions** list is not enough: with Unified login, Meta asks only for what the configuration lists. In Meta's dashboard, open **Facebook Login for Business**, then **Configurations**, click **Edit** on the configuration whose ID you gave Posta, tick `instagram_manage_insights` on the permissions step and save (the ID stays the same). Then click **Reconnect channel** for each Instagram channel signed in with it: a sign-in keeps the permissions it was given."
+        "fix": "Your configuration does not ask for `instagram_manage_insights`. Adding it to the app's **Permissions** list is not enough: with Unified login, Meta asks only for what the configuration lists. In Meta's dashboard, open **Facebook Login for Business**, then **Configurations**, click **Edit** on the configuration whose ID you gave Dandipost, tick `instagram_manage_insights` on the permissions step and save (the ID stays the same). Then click **Reconnect channel** for each Instagram channel signed in with it: a sign-in keeps the permissions it was given."
       },
       {
         "problem": "Analytics shows a small Follower Count",
         "fix": "It is the number of new followers each day, as Instagram reports it, not your total."
       },
       {
-        "problem": "Posta cannot post an image",
-        "fix": "Check your storage bucket in Posta. The image must be JPEG and reachable at a public address."
+        "problem": "Dandipost cannot post an image",
+        "fix": "Check your storage bucket in Dandipost. The image must be JPEG and reachable at a public address."
       }
     ]
   },
   "threads": {
     "limits": [
-      "You can: Publish text posts, photos, videos and carousels (up to 20 items) to your Threads profile from Posta.",
-      "You can: Publish threads: each reply in a Posta thread is posted as a reply to the one before.",
+      "You can: Publish text posts, photos, videos and carousels (up to 20 items) to your Threads profile from Dandipost.",
+      "You can: Publish threads: each reply in a Dandipost thread is posted as a reply to the one before.",
       "You can: Write up to 500 characters per post. Threads counts an emoji as several characters (its size in bytes), so a post full of emoji holds fewer.",
       "You can: Post up to 250 times in 24 hours, plus up to 1,000 replies. Those are Threads' limits for posts made through its API.",
       "You can: Post text without a storage bucket.",
       "You can: Reply to your post by itself once it has the number of likes you choose (channel menu, \"Repost or reply after likes\"). Reading likes needs the statistics choice when you connect.",
       "You can: Reach the public while your app is unreviewed (Meta's test state): a post sent this way showed to people who weren't logged in to Threads (checked 2026-12-18). Only you and other testers on your app can connect, as Meta says an unapproved app can \"only post on behalf of Threads testers on your app\".",
       "You can't: Post photos or videos without a storage bucket (online file storage Threads can fetch from). Threads only takes media from a public web address. Set up a bucket first: see storage-bucket.md.",
-      "You can't: Post when your computer is off, unless you set up Posta Relay (Settings → Computer off). Threads has no way to hold a post until later, so otherwise Posta sends it at the scheduled time from your computer.",
+      "You can't: Post when your computer is off, unless you set up Dandipost Relay (Settings → Computer off). Threads has no way to hold a post until later, so otherwise Dandipost sends it at the scheduled time from your computer.",
       "You can't: Put more than 5 links in one post, or add polls, topic tags, link previews or location tags.",
-      "If you would rather skip this setup, \"Connect with Posta\" will connect Threads in one click, with no bucket needed. It is coming later and will be part of the paid service."
+      "If you would rather skip this setup, \"Connect with Dandipost\" will connect Threads in one click, with no bucket needed. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will create a developer app: a registration that lets Posta post for you. It lives in your own Meta developer account. You don't need to publish it, but your Threads account must accept the app's tester invitation (step 12) before you can sign in.",
+      "You will create a developer app: a registration that lets Dandipost post for you. It lives in your own Meta developer account. You don't need to publish it, but your Threads account must accept the app's tester invitation (step 12) before you can sign in.",
       "A Threads profile, and the Threads app or threads.com signed in to it.",
       "A Facebook account, to sign in to Meta for Developers.",
       {
-        "text": "A storage bucket connected in Posta, if you will post photos or videos. See storage-bucket.md.",
+        "text": "A storage bucket connected in Dandipost, if you will post photos or videos. See storage-bucket.md.",
         "check": "bucket"
       },
-      "Posta open on the Threads setup screen, so you can copy the values it shows you."
+      "Dandipost open on the Threads setup screen, so you can copy the values it shows you."
     ],
     "steps": [
       {
@@ -1037,7 +1037,7 @@
         "link": "https://developers.facebook.com/apps/creation/"
       },
       {
-        "title": "Enter an app name, for example Posta for <your name>, and your contact email.",
+        "title": "Enter an app name, for example Dandipost for <your name>, and your contact email.",
         "part": "Create the app",
         "body": "Click Next.",
         "link": null
@@ -1063,13 +1063,13 @@
       {
         "title": "In the left menu, click Use cases, then open Access the Threads API. Click Add next to threads_content_publish and threads_manage_replies.",
         "part": "Add the permissions",
-        "body": "threads_basic is already there and can't be removed. Posta uses threads_manage_replies to post the replies of a thread.",
+        "body": "threads_basic is already there and can't be removed. Dandipost uses threads_manage_replies to post the replies of a thread.",
         "link": null
       },
       {
-        "title": "Only if you turn on \"Also read statistics (Analytics)\" in Posta: on the same page, click Add next to threads_manage_insights.",
+        "title": "Only if you turn on \"Also read statistics (Analytics)\" in Dandipost: on the same page, click Add next to threads_manage_insights.",
         "part": "Add the permissions",
-        "body": "Posta uses it to read your profile's views, likes, replies, reposts and quotes, and those of each post, on the Analytics screen. Leave this step out if you won't use Analytics: Posta then does not ask for it.",
+        "body": "Dandipost uses it to read your profile's views, likes, replies, reposts and quotes, and those of each post, on the Analytics screen. Leave this step out if you won't use Analytics: Dandipost then does not ask for it.",
         "link": null,
         "option": "analytics"
       },
@@ -1080,9 +1080,9 @@
         "link": null
       },
       {
-        "title": "In Client OAuth Settings, add {{redirect_uri}} as a valid OAuth redirect URI, exactly as Posta shows it, with the slash at the end.",
+        "title": "In Client OAuth Settings, add {{redirect_uri}} as a valid OAuth redirect URI, exactly as Dandipost shows it, with the slash at the end.",
         "part": "Add the redirect address and copy the keys",
-        "body": "Unless you changed it in Posta, it is https://posta.undivided.app/oauth/ If Meta also asks for a Deauthorize callback URL and a Data Deletion Requests URL, enter the same address in both. Click Save.",
+        "body": "Unless you changed it in Dandipost, it is https://dandipost.com/oauth/ If Meta also asks for a Deauthorize callback URL and a Data Deletion Requests URL, enter the same address in both. Click Save.",
         "link": null
       },
       {
@@ -1104,7 +1104,7 @@
         "link": null
       },
       {
-        "title": "In Posta, paste both values and click the button to sign in.",
+        "title": "In Dandipost, paste both values and click the button to sign in.",
         "part": "Add yourself as a tester and sign in",
         "body": "Your browser opens Threads. Approve access.",
         "link": null
@@ -1125,15 +1125,15 @@
     "troubleshooting": [
       {
         "problem": "Threads says the redirect address is invalid",
-        "fix": "The address in Client OAuth Settings differs from Posta's. Meta may have added or removed the slash at the end. Make it match {{redirect_uri}} exactly."
+        "fix": "The address in Client OAuth Settings differs from Dandipost's. Meta may have added or removed the slash at the end. Make it match {{redirect_uri}} exactly."
       },
       {
         "problem": "\"The user has not accepted the invite to test the app\"",
-        "fix": "Accept the invitation in Threads (step 12), then sign in again from Posta."
+        "fix": "Accept the invitation in Threads (step 12), then sign in again from Dandipost."
       },
       {
         "problem": "\"Matching code was not found or was already used\"",
-        "fix": "The sign-in code was used or expired (it lasts 1 hour, once). Start the sign-in again from Posta."
+        "fix": "The sign-in code was used or expired (it lasts 1 hour, once). Start the sign-in again from Dandipost."
       },
       {
         "problem": "Sign-in fails and you used the App ID from App settings",
@@ -1141,19 +1141,19 @@
       },
       {
         "problem": "The first post works but the replies of a thread fail",
-        "fix": "threads_manage_replies is missing. Go back to step 6, add it, then sign in again from Posta and approve every permission."
+        "fix": "threads_manage_replies is missing. Go back to step 6, add it, then sign in again from Dandipost and approve every permission."
       },
       {
-        "problem": "Posta cannot post a photo or video",
-        "fix": "Check your storage bucket in Posta. Photos must be JPEG or PNG, videos MP4 or MOV, at most 5 minutes."
+        "problem": "Dandipost cannot post a photo or video",
+        "fix": "Check your storage bucket in Dandipost. Photos must be JPEG or PNG, videos MP4 or MOV, at most 5 minutes."
       },
       {
         "problem": "Analytics says statistics need one more permission",
-        "fix": "The channel was connected without \"Also read statistics (Analytics)\". Add threads_manage_insights to your app (step 7), then reconnect the channel in Posta with that choice turned on."
+        "fix": "The channel was connected without \"Also read statistics (Analytics)\". Add threads_manage_insights to your app (step 7), then reconnect the channel in Dandipost with that choice turned on."
       },
       {
-        "problem": "Posta says to sign in again after about two months",
-        "fix": "Threads sign-ins last 60 days unless Posta renews them. Sign in again from Posta."
+        "problem": "Dandipost says to sign in again after about two months",
+        "fix": "Threads sign-ins last 60 days unless Dandipost renews them. Sign in again from Dandipost."
       },
       {
         "problem": "\"access_denied\"",
@@ -1163,22 +1163,22 @@
   },
   "tiktok": {
     "limits": [
-      "You can: Upload a video, or a photo post (a slideshow) of up to 35 photos, from Posta to your TikTok account as a private post that only you can see.",
+      "You can: Upload a video, or a photo post (a slideshow) of up to 35 photos, from Dandipost to your TikTok account as a private post that only you can see.",
       "You can: Send a post to your TikTok inbox as a draft instead (\"Send to my TikTok inbox as a draft\" in the post's TikTok settings), then finish and publish it in the TikTok app.",
       "You can: Make a post public later by hand, in the TikTok app.",
-      "You can't: Publish public posts. An app TikTok has not audited can only post as \"only me\". Your whole account must also be set to private when Posta posts. To make a post public afterwards, switch your account to public, then set each post's privacy to \"Everyone\".",
-      "You can't: Post photos without your own domain. Videos upload straight from your computer. Photos are different: TikTok downloads each one from a web address on a domain you have proven you own, so photo posts and slideshows need a storage bucket in Posta with a public address on your domain, verified with TikTok (steps 16 to 20). Posta refuses to schedule a photo post until a bucket is connected. A slideshow is a photo post, so the same applies to every slide.",
+      "You can't: Publish public posts. An app TikTok has not audited can only post as \"only me\". Your whole account must also be set to private when Dandipost posts. To make a post public afterwards, switch your account to public, then set each post's privacy to \"Everyone\".",
+      "You can't: Post photos without your own domain. Videos upload straight from your computer. Photos are different: TikTok downloads each one from a web address on a domain you have proven you own, so photo posts and slideshows need a storage bucket in Dandipost with a public address on your domain, verified with TikTok (steps 16 to 20). Dandipost refuses to schedule a photo post until a bucket is connected. A slideshow is a photo post, so the same applies to every slide.",
       "You can't: Add music from TikTok's library, or edit or delete a post after it is up.",
-      "You can't: Post when your computer is off, unless you set up Posta Relay (Settings → Computer off). TikTok has no way to hold a post until later, so otherwise Posta sends it at the scheduled time from your computer.",
+      "You can't: Post when your computer is off, unless you set up Dandipost Relay (Settings → Computer off). TikTok has no way to hold a post until later, so otherwise Dandipost sends it at the scheduled time from your computer.",
       "You can't: Post many times a day. TikTok limits each account to a number of posts a day, typically around 15.",
-      "If you would rather skip this setup, \"Connect with Posta\" will post publicly to TikTok with an app TikTok has audited. It is coming later and will be part of the paid service."
+      "If you would rather skip this setup, \"Connect with Dandipost\" will post publicly to TikTok with an app TikTok has audited. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will create a developer app: a registration that lets Posta post for you. You will use it in sandbox mode (TikTok's private test mode), which needs no review.",
+      "You will create a developer app: a registration that lets Dandipost post for you. You will use it in sandbox mode (TikTok's private test mode), which needs no review.",
       "A TikTok account, set to private while you use this.",
-      "Posta open on the TikTok setup screen, so you can copy the values it shows you.",
+      "Dandipost open on the TikTok setup screen, so you can copy the values it shows you.",
       {
-        "text": "For photo posts and slideshows: a storage bucket in Posta (see storage-bucket.md) and a domain you own on Cloudflare. Videos need neither.",
+        "text": "For photo posts and slideshows: a storage bucket in Dandipost (see storage-bucket.md) and a domain you own on Cloudflare. Videos need neither.",
         "check": "bucket"
       }
     ],
@@ -1214,7 +1214,7 @@
         "link": null
       },
       {
-        "title": "Click Create Sandbox, type a name such as Posta, and click Confirm.",
+        "title": "Click Create Sandbox, type a name such as Dandipost, and click Confirm.",
         "part": "Create the sandbox app",
         "body": "",
         "link": null
@@ -1222,7 +1222,7 @@
       {
         "title": "Upload {{app_logo}} as the app icon.",
         "part": "Create the sandbox app",
-        "body": "Type a name, for example Posta for <your name>, pick a category, and type a short description such as Posts my own videos from my computer.",
+        "body": "Type a name, for example Dandipost for <your name>, pick a category, and type a short description such as Posts my own videos from my computer.",
         "link": null
       },
       {
@@ -1244,7 +1244,7 @@
         "link": null
       },
       {
-        "title": "In Login Kit, add the redirect address {{redirect_uri}} exactly as Posta shows it.",
+        "title": "In Login Kit, add the redirect address {{redirect_uri}} exactly as Dandipost shows it.",
         "part": "Add the products",
         "body": "It is http://127.0.0.1:*/callback/ with the * as the port and the slash at the end.",
         "link": null
@@ -1268,14 +1268,14 @@
         "link": null
       },
       {
-        "title": "Only if you turn on \"Also read statistics (Analytics)\" in Posta: in the scopes section, also add user.info.stats and video.list.",
+        "title": "Only if you turn on \"Also read statistics (Analytics)\" in Dandipost: in the scopes section, also add user.info.stats and video.list.",
         "part": "Add the products",
-        "body": "If video.list is not offered, click Add products and add Display API first. Posta uses them to read your follower, like and video counts and the views, likes, comments and shares of your videos, on the Analytics screen. Leave this step out if you won't use Analytics: Posta then does not ask for them.",
+        "body": "If video.list is not offered, click Add products and add Display API first. Dandipost uses them to read your follower, like and video counts and the views, likes, comments and shares of your videos, on the Analytics screen. Leave this step out if you won't use Analytics: Dandipost then does not ask for them.",
         "link": null,
         "option": "analytics"
       },
       {
-        "title": "Connect a storage bucket in Posta, if you haven't yet.",
+        "title": "Connect a storage bucket in Dandipost, if you haven't yet.",
         "part": "Let TikTok fetch your photos",
         "check": "bucket",
         "body": "Follow the storage bucket guide. TikTok downloads each photo, and each slide of a slideshow, from the bucket, so neither works without one. Videos upload straight from your computer and need none of this part.",
@@ -1289,10 +1289,10 @@
         "link": "https://dash.cloudflare.com"
       },
       {
-        "title": "In Posta, paste https://media.example.com (your subdomain) into the bucket's public address field and test the bucket.",
+        "title": "In Dandipost, paste https://media.example.com (your subdomain) into the bucket's public address field and test the bucket.",
         "part": "Let TikTok fetch your photos",
         "check": "bucket_domain",
-        "body": "Posta then gives TikTok addresses on your domain.",
+        "body": "Dandipost then gives TikTok addresses on your domain.",
         "link": null
       },
       {
@@ -1329,11 +1329,11 @@
       {
         "title": "In the TikTok app on your phone, set your account to private.",
         "part": "Copy the keys and sign in",
-        "body": "Why: TikTok lets an app it has not audited post only to private accounts, as \"Only me\". While your account is public, every post fails with unaudited_client_can_only_post_to_private_accounts. How: tap Profile, then the ☰ menu, then Settings and privacy, then Privacy, and turn on Private account. If there is no such switch, your account is a business account, which can't be private: switch it to a personal account under Settings and privacy, then Account. To make a post public later, set your account to public, change that post's privacy to Everyone, then set your account back to private before Posta's next post.",
+        "body": "Why: TikTok lets an app it has not audited post only to private accounts, as \"Only me\". While your account is public, every post fails with unaudited_client_can_only_post_to_private_accounts. How: tap Profile, then the ☰ menu, then Settings and privacy, then Privacy, and turn on Private account. If there is no such switch, your account is a business account, which can't be private: switch it to a personal account under Settings and privacy, then Account. To make a post public later, set your account to public, change that post's privacy to Everyone, then set your account back to private before Dandipost's next post.",
         "link": null
       },
       {
-        "title": "In Posta, paste both values and click the button to sign in.",
+        "title": "In Dandipost, paste both values and click the button to sign in.",
         "part": "Copy the keys and sign in",
         "body": "Your browser opens TikTok. Approve access.",
         "link": null
@@ -1358,23 +1358,23 @@
       },
       {
         "problem": "TikTok says the redirect address is wrong",
-        "fix": "The address in Login Kit differs from Posta's. Copy {{redirect_uri}} from Posta again and paste it exactly."
+        "fix": "The address in Login Kit differs from Dandipost's. Copy {{redirect_uri}} from Dandipost again and paste it exactly."
       },
       {
         "problem": "\"scope_not_authorized\"",
-        "fix": "Your sign-in does not include posting. Check video.publish in step 15, then sign in again from Posta."
+        "fix": "Your sign-in does not include posting. Check video.publish in step 15, then sign in again from Dandipost."
       },
       {
         "problem": "\"access_token_invalid\"",
-        "fix": "Your sign-in expired. Sign in again from Posta."
+        "fix": "Your sign-in expired. Sign in again from Dandipost."
       },
       {
         "problem": "\"spam_risk_too_many_posts\"",
         "fix": "You reached TikTok's daily post limit for your account. Try again tomorrow."
       },
       {
-        "problem": "Posta says photo posts need a storage bucket, or TikTok says the URL or domain is not verified",
-        "fix": "Connect a storage bucket in Posta, then verify its address with TikTok (step 14)."
+        "problem": "Dandipost says photo posts need a storage bucket, or TikTok says the URL or domain is not verified",
+        "fix": "Connect a storage bucket in Dandipost, then verify its address with TikTok (step 14)."
       },
       {
         "problem": "\"reached_active_user_cap\"",
@@ -1386,7 +1386,7 @@
       },
       {
         "problem": "Analytics says statistics need one more permission, or \"scope_not_authorized\" on the Analytics screen",
-        "fix": "The channel was connected without \"Also read statistics (Analytics)\". Add `user.info.stats` and `video.list` to your app, then reconnect the channel in Posta with that choice turned on."
+        "fix": "The channel was connected without \"Also read statistics (Analytics)\". Add `user.info.stats` and `video.list` to your app, then reconnect the channel in Dandipost with that choice turned on."
       }
     ]
   },
@@ -1394,16 +1394,16 @@
     "limits": [
       "You can: Publish a video to your channel, with a title, description, tags, thumbnail and who can watch it.",
       "You can: Schedule a video up to a year ahead, and turn your computer off once the upload has finished. YouTube publishes a public video at its time. A private or unlisted one is uploaded right away and stays as it is.",
-      "You can: Edit, move or delete a scheduled video in Posta, also while YouTube holds it.",
+      "You can: Edit, move or delete a scheduled video in Dandipost, also while YouTube holds it.",
       "You can: Post Shorts and longer videos. YouTube decides which it is: up to 3 minutes, square or vertical, is a Short.",
       "You can't: Keep an unlisted video's link from working until its time. YouTube can only time public videos.",
-      "You can't: Change or delete a video in Posta after it is published. Do that in YouTube Studio.",
+      "You can't: Change or delete a video in Dandipost after it is published. Do that in YouTube Studio.",
       "You can't: Repeat a post. YouTube refuses the same video twice.",
       "You can't: Upload more than 100 videos a day. That is Google's limit for one project.",
-      "If you would rather skip this setup, \"Connect with Posta\" will connect YouTube in one click. It is coming later and will be part of the paid service."
+      "If you would rather skip this setup, \"Connect with Dandipost\" will connect YouTube in one click. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will create a developer app: a registration that lets Posta post for you. It lives in your own Google Account, in Google's \"Personal mode\", which needs no review.",
+      "You will create a developer app: a registration that lets Dandipost post for you. It lives in your own Google Account, in Google's \"Personal mode\", which needs no review.",
       "The Google Account that owns your YouTube channel. Only the account that creates the app can sign in with it.",
       "A YouTube channel in that account. If you have none, create one at youtube.com first.",
       "For videos over 15 minutes and for thumbnails: a channel verified by phone at youtube.com/verify."
@@ -1434,7 +1434,7 @@
         "link": null
       },
       {
-        "title": "In OAuth client created, copy the Client ID and the Client secret into Posta.",
+        "title": "In OAuth client created, copy the Client ID and the Client secret into Dandipost.",
         "part": "Create the app",
         "body": "Google shows the whole secret only this once.",
         "link": null
@@ -1446,9 +1446,9 @@
         "link": "https://console.cloud.google.com/apis/library/youtube.googleapis.com"
       },
       {
-        "title": "In Posta, click the button to sign in.",
+        "title": "In Dandipost, click the button to sign in.",
         "part": "Sign in",
-        "body": "Your browser opens Google. Choose your account, then your channel if Google asks, and allow access. Google says Posta can permanently delete your videos: Posta needs this to change or delete a video you scheduled. It never deletes a published one.",
+        "body": "Your browser opens Google. Choose your account, then your channel if Google asks, and allow access. Google says Dandipost can permanently delete your videos: Dandipost needs this to change or delete a video you scheduled. It never deletes a published one.",
         "link": null
       }
     ],
@@ -1478,7 +1478,7 @@
         "fix": "Create a channel at youtube.com, then connect again."
       },
       {
-        "problem": "Posta asks you to reconnect every 7 days",
+        "problem": "Dandipost asks you to reconnect every 7 days",
         "fix": "Your app is External and still in \"Testing\". Open Audience in the Google console and click Publish app, then reconnect."
       },
       {
@@ -1487,7 +1487,7 @@
       },
       {
         "problem": "You lost the Client secret",
-        "fix": "In the Google console, open Clients, then your client, and click Add Secret. Paste the new one into Posta."
+        "fix": "In the Google console, open Clients, then your client, and click Add Secret. Paste the new one into Dandipost."
       },
       {
         "problem": "\"Your Google project has used up YouTube's daily limit\"",
@@ -1499,16 +1499,16 @@
     "limits": [
       "Only for an app that Pinterest has given Standard access. A new app has Trial access: connect it with \"My app has Trial access\" first.",
       "You can: Pin a picture, a carousel of 2 to 5 pictures, or a video to one of your boards, with a title, a description, a link and alt text. Pins are public.",
-      "You can: Edit, move or delete a pin in Posta until it goes out.",
-      "You can: Have a scheduled pin sent while your computer is off, with Posta Relay (Settings → Computer off) and a storage bucket. Videos over 40 MB are sent from your computer.",
-      "You can't: Have Pinterest hold a scheduled pin. Posta or your relay sends it at its time.",
-      "You can't: Change or delete a pin in Posta after it is published. Do that on Pinterest.",
+      "You can: Edit, move or delete a pin in Dandipost until it goes out.",
+      "You can: Have a scheduled pin sent while your computer is off, with Dandipost Relay (Settings → Computer off) and a storage bucket. Videos over 40 MB are sent from your computer.",
+      "You can't: Have Pinterest hold a scheduled pin. Dandipost or your relay sends it at its time.",
+      "You can't: Change or delete a pin in Dandipost after it is published. Do that on Pinterest.",
       "You can't: Post GIF pictures, or a carousel whose pictures have different sizes.",
-      "If you would rather skip this setup, \"Connect with Posta\" will connect Pinterest in one click. It is coming later and will be part of the paid service."
+      "If you would rather skip this setup, \"Connect with Dandipost\" will connect Pinterest in one click. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will use the developer app you made for Trial access: a registration that lets Posta post for you. Pinterest has to have approved it for Standard access.",
-      "Standard access. Ask for it in My apps with Upgrade, the address of your privacy policy, and a video that shows the whole sign-in and Posta creating a pin. The test area is enough for the video. Pinterest answers by email; people report waiting weeks.",
+      "You will use the developer app you made for Trial access: a registration that lets Dandipost post for you. Pinterest has to have approved it for Standard access.",
+      "Standard access. Ask for it in My apps with Upgrade, the address of your privacy policy, and a video that shows the whole sign-in and Dandipost creating a pin. The test area is enough for the video. Pinterest answers by email; people report waiting weeks.",
       "A Pinterest business account. It is free, and Pinterest asks for one to manage apps. Its email address has to be confirmed."
     ],
     "steps": [
@@ -1519,19 +1519,19 @@
         "link": "https://developers.pinterest.com/apps/"
       },
       {
-        "title": "Under Redirect URIs, enter {{redirect_uri}} exactly as Posta shows it, with the slash at the end, and click Add.",
+        "title": "Under Redirect URIs, enter {{redirect_uri}} exactly as Dandipost shows it, with the slash at the end, and click Add.",
         "part": "Add the redirect address",
-        "body": "Unless you changed it in Posta, it is https://posta.undivided.app/oauth/",
+        "body": "Unless you changed it in Dandipost, it is https://dandipost.com/oauth/",
         "link": null
       },
       {
-        "title": "On the Configure tab, copy the app ID and the app secret into Posta.",
+        "title": "On the Configure tab, copy the app ID and the app secret into Dandipost.",
         "part": "Copy the keys and sign in",
         "body": "",
         "link": null
       },
       {
-        "title": "In Posta, click the button to sign in.",
+        "title": "In Dandipost, click the button to sign in.",
         "part": "Copy the keys and sign in",
         "body": "Your browser opens Pinterest. Allow access.",
         "link": null
@@ -1564,7 +1564,7 @@
       },
       {
         "problem": "Pinterest says the redirect address is wrong",
-        "fix": "The address under Redirect URIs has to be exactly the one Posta shows, with the slash at the end."
+        "fix": "The address under Redirect URIs has to be exactly the one Dandipost shows, with the slash at the end."
       },
       {
         "problem": "\"Pinterest doesn't let this app read the account's boards\"",
@@ -1572,7 +1572,7 @@
       },
       {
         "problem": "You lost the app secret, or someone else saw it",
-        "fix": "On the Configure tab click Reset app secret, then Reset. Paste the new one into Posta and sign in again."
+        "fix": "On the Configure tab click Reset app secret, then Reset. Paste the new one into Dandipost and sign in again."
       },
       {
         "problem": "\"Pinterest blocked the link of this pin\"",
@@ -1583,14 +1583,14 @@
   "pinterest-sandbox": {
     "limits": [
       "Pins from a new Pinterest app go to Pinterest's test area, where only you can see them. You find them in your own Pinterest profile.",
-      "For public pins, Pinterest has to give your app Standard access. You ask for it with a privacy policy and a short video of Posta signing in and creating a pin, also when you are the only person who uses it. People report waiting weeks for the answer.",
+      "For public pins, Pinterest has to give your app Standard access. You ask for it with a privacy policy and a short video of Dandipost signing in and creating a pin, also when you are the only person who uses it. People report waiting weeks for the answer.",
       "You can: Try everything with pictures: single pins, carousels of 2 to 5 pictures, titles, links and scheduling.",
       "You can't: Post a video. Pinterest's test area doesn't take any.",
       "You can't: Use the boards you have on Pinterest. The test area has its own, and you make the first one with a command (last step).",
-      "If you would rather skip this setup, \"Connect with Posta\" will connect Pinterest in one click. It is coming later and will be part of the paid service."
+      "If you would rather skip this setup, \"Connect with Dandipost\" will connect Pinterest in one click. It is coming later and will be part of the paid service."
     ],
     "before": [
-      "You will create a developer app: a registration that lets Posta post for you.",
+      "You will create a developer app: a registration that lets Dandipost post for you.",
       "A Pinterest business account. It is free, and Pinterest asks for one to manage apps. Its email address has to be confirmed.",
       "The address of your privacy policy. Pinterest turns down apps whose policy can't be opened or isn't on the app's own website."
     ],
@@ -1620,19 +1620,19 @@
         "link": "https://developers.pinterest.com/apps/"
       },
       {
-        "title": "Under Redirect URIs, enter {{redirect_uri}} exactly as Posta shows it, with the slash at the end, and click Add.",
+        "title": "Under Redirect URIs, enter {{redirect_uri}} exactly as Dandipost shows it, with the slash at the end, and click Add.",
         "part": "Add the redirect address",
-        "body": "Unless you changed it in Posta, it is https://posta.undivided.app/oauth/",
+        "body": "Unless you changed it in Dandipost, it is https://dandipost.com/oauth/",
         "link": null
       },
       {
-        "title": "On the Configure tab, copy the app ID and the app secret into Posta.",
+        "title": "On the Configure tab, copy the app ID and the app secret into Dandipost.",
         "part": "Copy the keys and sign in",
         "body": "",
         "link": null
       },
       {
-        "title": "In Posta, click the button to sign in.",
+        "title": "In Dandipost, click the button to sign in.",
         "part": "Copy the keys and sign in",
         "body": "Your browser opens Pinterest. Allow access.",
         "link": null
@@ -1646,8 +1646,8 @@
       {
         "title": "On a Mac or Linux, open Terminal, paste the command below and press Enter.",
         "part": "Make a test board",
-        "body": "It asks for the token and doesn't show it while you paste. The answer names the new board, which you can then choose in Posta.",
-        "copy": "printf 'Token: '; read -rs T; echo; printf 'Authorization: Bearer %s' \"$T\" | curl -sS -H @- -H 'Content-Type: application/json' -d '{\"name\": \"Posta test\"}' https://api-sandbox.pinterest.com/v5/boards; unset T",
+        "body": "It asks for the token and doesn't show it while you paste. The answer names the new board, which you can then choose in Dandipost.",
+        "copy": "printf 'Token: '; read -rs T; echo; printf 'Authorization: Bearer %s' \"$T\" | curl -sS -H @- -H 'Content-Type: application/json' -d '{\"name\": \"Dandipost test\"}' https://api-sandbox.pinterest.com/v5/boards; unset T",
         "link": null
       }
     ],
@@ -1670,7 +1670,7 @@
       },
       {
         "problem": "Pinterest says the redirect address is wrong",
-        "fix": "The address under Redirect URIs has to be exactly the one Posta shows, with the slash at the end."
+        "fix": "The address under Redirect URIs has to be exactly the one Dandipost shows, with the slash at the end."
       },
       {
         "problem": "\"Pinterest doesn't let this app read the account's boards\"",
@@ -1678,21 +1678,21 @@
       },
       {
         "problem": "You lost the app secret, or someone else saw it",
-        "fix": "On the Configure tab click Reset app secret, then Reset. Paste the new one into Posta and sign in again."
+        "fix": "On the Configure tab click Reset app secret, then Reset. Paste the new one into Dandipost and sign in again."
       }
     ]
   },
   "storage-bucket": {
     "limits": [
-      "Why: Instagram does not accept image files sent directly. It fetches each image from a public web address. A storage bucket (online file storage you own) gives Posta that address. Posta uploads the image just before posting and deletes it afterwards.",
-      "Why: This guide uses Cloudflare R2. Posta also works with other S3-compatible buckets (S3: a common storage standard).",
-      "You can: Post images to Instagram from Posta.",
+      "Why: Instagram does not accept image files sent directly. It fetches each image from a public web address. A storage bucket (online file storage you own) gives Dandipost that address. Dandipost uploads the image just before posting and deletes it afterwards.",
+      "Why: This guide uses Cloudflare R2. Dandipost also works with other S3-compatible buckets (S3: a common storage standard).",
+      "You can: Post images to Instagram from Dandipost.",
       "You can't: Use it without a Cloudflare account and an R2 subscription. Cloudflare's free tier for standard storage is 10 GB-month of storage, 1 million Class A operations (mostly uploads) and 10 million Class B operations (mostly reads) a month, with free data transfer. Cloudflare bills usage above that monthly.",
-      "If you would rather skip this setup, \"Connect with Posta\" will hold images for you for a few minutes. It is coming later and will be part of the paid service."
+      "If you would rather skip this setup, \"Connect with Dandipost\" will hold images for you for a few minutes. It is coming later and will be part of the paid service."
     ],
     "before": [
       "A Cloudflare account. Sign up at dash.cloudflare.com.",
-      "Posta open on the storage bucket screen."
+      "Dandipost open on the storage bucket screen."
     ],
     "steps": [
       {
@@ -1716,7 +1716,7 @@
       {
         "title": "Create a bucket.",
         "part": "Create the bucket",
-        "body": "Name it posta-media. Names may use lowercase letters, numbers and hyphens, 3 to 63 characters.",
+        "body": "Name it dandipost-media. Names may use lowercase letters, numbers and hyphens, 3 to 63 characters.",
         "link": null
       },
       {
@@ -1738,7 +1738,7 @@
         "link": null
       },
       {
-        "title": "Limit the token to the posta-media bucket.",
+        "title": "Limit the token to the dandipost-media bucket.",
         "part": "Make an access token",
         "body": "",
         "link": null
@@ -1757,20 +1757,20 @@
       },
       {
         "title": "Find your Account ID: press Cmd+K (Mac) or Ctrl+K (Windows), type Copy account ID and select the result.",
-        "part": "Fill in Posta",
+        "part": "Fill in Dandipost",
         "body": "",
         "link": null
       },
       {
-        "title": "In Posta, fill in the fields below and click the button to test the bucket.",
-        "part": "Fill in Posta",
-        "body": "Posta uploads a test file, fetches it and deletes it.",
+        "title": "In Dandipost, fill in the fields below and click the button to test the bucket.",
+        "part": "Fill in Dandipost",
+        "body": "Dandipost uploads a test file, fetches it and deletes it.",
         "link": null
       },
       {
         "title": "Optional: In R2, select your bucket, then Settings.",
         "part": "Optional: a public address",
-        "body": "Posta works without this step for most platforms: it hands them a private link that lasts 15 minutes. TikTok photo posts and slideshows do need it, on a domain you own (see the TikTok guide). Otherwise add a public address only if Instagram fails to fetch your images.",
+        "body": "Dandipost works without this step for most platforms: it hands them a private link that lasts 15 minutes. TikTok photo posts and slideshows do need it, on a domain you own (see the TikTok guide). Otherwise add a public address only if Instagram fails to fetch your images.",
         "link": null
       },
       {
@@ -1786,7 +1786,7 @@
         "link": null
       },
       {
-        "title": "Optional: Copy the address it shows and paste it into Posta's public address field.",
+        "title": "Optional: Copy the address it shows and paste it into Dandipost's public address field.",
         "part": "Optional: a public address",
         "body": "Cloudflare says this address \"is rate-limited and should only be used for development purposes.\" If you own a domain on Cloudflare, use Custom Domains on the same Settings page instead.",
         "link": null
@@ -1805,8 +1805,8 @@
       },
       {
         "key": "bucket",
-        "platformLabel": "posta-media (your bucket name)",
-        "help": "Type your bucket name, for example posta-media."
+        "platformLabel": "dandipost-media (your bucket name)",
+        "help": "Type your bucket name, for example dandipost-media."
       },
       {
         "key": "access_key_id",
@@ -1849,19 +1849,19 @@
   },
   "sync-lost-computer": {
     "limits": [
-      "You can: Lock the lost computer out. Posta has already changed your relay's key and your workspace's key, so it gets nothing new.",
+      "You can: Lock the lost computer out. Dandipost has already changed your relay's key and your workspace's key, so it gets nothing new.",
       "You can't: Delete what is on it. It keeps the posts, pictures and sign-ins it had, which is why the last steps are about those."
     ],
     "before": [
-      "Posta open on this computer.",
+      "Dandipost open on this computer.",
       "Your Cloudflare sign-in."
     ],
     "steps": [
       {
         "title": "Open Cloudflare's token page.",
         "part": "Change the Cloudflare token",
-        "body": "The lost computer has the token Posta used until now. This link fills in the permissions for a new one.",
-        "link": "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers%5Fscripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account%5Fsettings%22%2C%22type%22%3A%22read%22%7D%5D&accountId=*&zoneId=all&name=Posta%20Relay"
+        "body": "The lost computer has the token Dandipost used until now. This link fills in the permissions for a new one.",
+        "link": "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers%5Fscripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account%5Fsettings%22%2C%22type%22%3A%22read%22%7D%5D&accountId=*&zoneId=all&name=Dandipost%20Relay"
       },
       {
         "title": "Check that the permissions read Workers Scripts: Edit and Account Settings: Read, then choose Continue to summary and Create Token.",
@@ -1870,17 +1870,17 @@
         "link": null
       },
       {
-        "title": "Copy the token, paste it into Posta and choose Use this token.",
+        "title": "Copy the token, paste it into Dandipost and choose Use this token.",
         "part": "Change the Cloudflare token",
         "check": "new_token",
-        "body": "Posta tries the token before it saves it.",
+        "body": "Dandipost tries the token before it saves it.",
         "link": null
       },
       {
         "title": "Delete the old token in Cloudflare.",
         "part": "Change the Cloudflare token",
         "check": "old_token",
-        "body": "It is the older of the two named Posta Relay. Open the menu at the end of its row and choose Delete.",
+        "body": "It is the older of the two named Dandipost Relay. Open the menu at the end of its row and choose Delete.",
         "link": "https://dash.cloudflare.com/profile/api-tokens"
       },
       {
@@ -1890,7 +1890,7 @@
         "link": "https://dash.cloudflare.com"
       },
       {
-        "title": "Create a token with Object Read and Write for your bucket, and enter its two keys in Posta under Settings, Media hosting.",
+        "title": "Create a token with Object Read and Write for your bucket, and enter its two keys in Dandipost under Settings, Media hosting.",
         "part": "Change the bucket's access key",
         "body": "",
         "link": null
@@ -1915,7 +1915,7 @@
         "link": null
       },
       {
-        "title": "In Posta, open Channels and choose Reconnect for each channel.",
+        "title": "In Dandipost, open Channels and choose Reconnect for each channel.",
         "part": "Reconnect your channels",
         "body": "",
         "link": null
@@ -1924,11 +1924,11 @@
     "fields": [],
     "troubleshooting": [
       {
-        "problem": "\"this Cloudflare token is missing a permission Posta needs\"",
+        "problem": "\"this Cloudflare token is missing a permission Dandipost needs\"",
         "fix": "Create the token with the link in the first step and don't change the permissions it fills in."
       },
       {
-        "problem": "Posta says that the old token still works",
+        "problem": "Dandipost says that the old token still works",
         "fix": "The other token was deleted, or Cloudflare needs a minute. Look at the list of tokens again and check the dates."
       },
       {

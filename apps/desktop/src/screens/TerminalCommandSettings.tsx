@@ -1,5 +1,5 @@
-// Settings → Assistants, below the assistants: makes typing `posta` in a
-// terminal work (crates/posta-core/src/terminal_command.rs). The state shown
+// Settings → Assistants, below the assistants: makes typing `dandipost` in a
+// terminal work (crates/dandipost-core/src/terminal_command.rs). The state shown
 // is always what the core last found, never what a click should have done.
 
 import { useCallback, useEffect, useState } from "react";
@@ -7,13 +7,13 @@ import { RefreshIcon, Tick02Icon } from "../components/icons";
 import { Button, ErrorNote, Spinner } from "../components/ui";
 import * as api from "../lib/api";
 import type { CommandReport, NoServer } from "../lib/aiTypes";
-import { PostaError } from "../lib/errors";
+import { DandipostError } from "../lib/errors";
 import { offersByHand } from "../lib/terminalCommand";
 import { errorText, t, tr } from "../i18n";
 import { CopyBlock, Path } from "./AssistantSettings";
 
-const NAME = "posta"; // i18n-ignore
-const TRY = <Path>posta status</Path>; // i18n-ignore
+const NAME = "dandipost"; // i18n-ignore
+const TRY = <Path>dandipost status</Path>; // i18n-ignore
 
 /** What the state means, in words, under the command's name. */
 function StateText({ report, justAdded }: { report: CommandReport; justAdded: boolean }) {
@@ -39,7 +39,7 @@ function StateText({ report, justAdded }: { report: CommandReport; justAdded: bo
   }
 }
 
-/** Why this copy of Posta can't add the command. */
+/** Why this copy of Dandipost can't add the command. */
 function whyNot(why: NoServer): string {
   switch (why) {
     case "moveToApplications":
@@ -77,7 +77,7 @@ export function TerminalCommandSettings() {
     try {
       await work();
     } catch (e) {
-      setFailed({ message: errorText(e), code: what === "add" && e instanceof PostaError ? (e.coded?.code ?? null) : null });
+      setFailed({ message: errorText(e), code: what === "add" && e instanceof DandipostError ? (e.coded?.code ?? null) : null });
       if (what !== "check") await load().catch(() => {});
     } finally {
       setBusy(null);

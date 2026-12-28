@@ -5,7 +5,7 @@
 // "credit" (no credit) or "busy" (rate limit), or the model "claude-nope".
 
 import { stopMockTurn } from "./agentMock";
-import { PostaError } from "./errors";
+import { DandipostError } from "./errors";
 import type { Channel, Media, ProviderInfo } from "./types";
 import type {
   AiDraft,
@@ -55,7 +55,7 @@ interface Stored {
   toolModels?: Record<string, string>;
 }
 
-const STORE_KEY = "posta.mock.ai";
+const STORE_KEY = "dandipost.mock.ai";
 const EMPTY: Stored = { provider: "anthropic", model: null, openaiModel: null, baseUrl: null, openaiBaseUrl: null, imageBaseUrl: null, imageModel: null, localBaseUrl: null, localModel: null };
 
 // Only flags are kept between reloads; the mock never stores a key.
@@ -112,7 +112,7 @@ function checkUrl(s: string): string {
   } catch {
     /* below */
   }
-  throw new PostaError("invalid", `“${t}” isn’t a web address. It should start with https:// (or http:// for a service on this computer)`);
+  throw new DandipostError("invalid", `“${t}” isn’t a web address. It should start with https:// (or http:// for a service on this computer)`);
 }
 
 function checkInput(i: AiSettingsInput): { model: string; base: string | null } {
@@ -127,15 +127,15 @@ function checkInput(i: AiSettingsInput): { model: string; base: string | null } 
   if (i.provider === "local") {
     const b = checkUrl(base ?? "http://127.0.0.1:11434/v1").replace("//localhost", "//127.0.0.1");
     if (!/^https?:\/\/(127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(\/|$)/.test(b))
-      throw new PostaError(
+      throw new DandipostError(
         "invalid",
         "A model on this computer needs an address on this computer, such as http://127.0.0.1:11434/v1. For a service elsewhere, choose “Another service” in Settings → AI",
       );
-    if (!model) throw new PostaError("invalid", "Pick a model in Settings → AI to use the model on this computer.");
+    if (!model) throw new DandipostError("invalid", "Pick a model in Settings → AI to use the model on this computer.");
     return { model, base: b };
   }
-  if (!base) throw new PostaError("invalid", "Fill in the address of the AI service");
-  if (!model) throw new PostaError("invalid", "Fill in the model name");
+  if (!base) throw new DandipostError("invalid", "Fill in the address of the AI service");
+  if (!model) throw new DandipostError("invalid", "Fill in the model name");
   return { model, base: checkUrl(base) };
 }
 
@@ -145,22 +145,22 @@ const who = (p: AiProvider, base: string | null) =>
 /** Fails like the core for the trigger words above. */
 function simulateErrors(p: AiProvider, base: string | null, key: string | undefined, model: string) {
   const name = who(p, base);
-  if (p === "anthropic" && !key) throw new PostaError("ai_no_key", "Add your Anthropic API key in Settings → AI to use the AI tools.");
+  if (p === "anthropic" && !key) throw new DandipostError("ai_no_key", "Add your Anthropic API key in Settings → AI to use the AI tools.");
   const k = (key ?? "").toLowerCase();
   if (k.includes("wrong"))
-    throw new PostaError("ai_wrong_key", `${name} didn’t accept the API key. Check that you pasted the whole key, or make a new one, then save it in Settings → AI.`);
+    throw new DandipostError("ai_wrong_key", `${name} didn’t accept the API key. Check that you pasted the whole key, or make a new one, then save it in Settings → AI.`);
   if (k.includes("credit"))
-    throw new PostaError("ai_no_credit", `${name} says this account has no credit left. Add credit or a payment method in your ${name} account, then try again.`);
-  if (k.includes("busy")) throw new PostaError("ai_rate_limited", `${name} is limiting requests from this key right now. Wait a minute and try again.`);
+    throw new DandipostError("ai_no_credit", `${name} says this account has no credit left. Add credit or a payment method in your ${name} account, then try again.`);
+  if (k.includes("busy")) throw new DandipostError("ai_rate_limited", `${name} is limiting requests from this key right now. Wait a minute and try again.`);
   if (model.includes("nope"))
-    throw new PostaError("ai_model_not_found", `${name} doesn’t know the model “${model}”, or this key can’t use it. Pick another model in Settings → AI.`);
+    throw new DandipostError("ai_model_not_found", `${name} doesn’t know the model “${model}”, or this key can’t use it. Pick another model in Settings → AI.`);
 }
 
 /** Like the saved settings would be used for a request. */
 function ready(): { p: AiProvider; model: string; base: string | null; key?: string } {
   const v = view();
   if (!v.ready) {
-    throw new PostaError(
+    throw new DandipostError(
       "ai_no_key",
       v.provider === "anthropic" ? "Add your Anthropic API key in Settings → AI to use the AI tools." : "Set up the AI service’s address in Settings → AI to use the AI tools.",
     );
@@ -274,12 +274,12 @@ const aiScene = typeof window !== "undefined" ? new URLSearchParams(window.locat
 
 /** `?setup=` shows a state of Settings → Assistants: `none`, `moved`, `foreign`, `unreadable`, `fails`, `notIncluded`, `moveToApplications` or `appImage`. */
 const setupScene = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("setup") : null;
-const SERVER = "/Applications/Posta.app/Contents/MacOS/posta-mcp";
+const SERVER = "/Applications/Dandipost.app/Contents/MacOS/dandipost-mcp";
 const codexSetup: SetupState =
   setupScene === "none"
     ? { state: "notFound" }
     : setupScene === "moved"
-      ? { state: "moved", command: "/Users/you/Downloads/Posta.app/Contents/MacOS/posta-mcp" }
+      ? { state: "moved", command: "/Users/you/Downloads/Dandipost.app/Contents/MacOS/dandipost-mcp" }
       : setupScene === "foreign"
         ? { state: "foreign", command: "/usr/local/bin/node" }
         : setupScene === "unreadable"
@@ -292,15 +292,15 @@ const setups: AssistantSetup[] = [
   { tool: "codex", name: "Codex", place: setupScene === "none" ? null : "ChatGPT.app", setup: codexSetup },
 ];
 
-/** `?command=` shows a state of the `posta` command in Settings → Assistants: `added`, `password`, `moved`, `foreign`, `hidden`, `notOnPath`, `unchecked`, `broken`, `fails`, `notIncluded`, `moveToApplications`, `movedFromImage` or `appImage`. */
+/** `?command=` shows a state of the `dandipost` command in Settings → Assistants: `added`, `password`, `moved`, `foreign`, `hidden`, `notOnPath`, `unchecked`, `broken`, `fails`, `notIncluded`, `moveToApplications`, `movedFromImage` or `appImage`. */
 const commandScene = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("command") : null;
-const COMMAND = "/usr/local/bin/posta";
+const COMMAND = "/usr/local/bin/dandipost";
 const commandScenes: Record<string, CommandState> = {
   added: { state: "added", path: COMMAND },
-  moved: { state: "moved", path: COMMAND, target: "/Users/you/Downloads/Posta.app/Contents/MacOS/posta" },
-  movedFromImage: { state: "moved", path: COMMAND, target: "/Users/you/Downloads/Posta.app/Contents/MacOS/posta" },
-  foreign: { state: "foreign", path: COMMAND, target: null, kept: "posta-old" },
-  hidden: { state: "foreign", path: "/opt/homebrew/bin/posta", target: null, kept: null },
+  moved: { state: "moved", path: COMMAND, target: "/Users/you/Downloads/Dandipost.app/Contents/MacOS/dandipost" },
+  movedFromImage: { state: "moved", path: COMMAND, target: "/Users/you/Downloads/Dandipost.app/Contents/MacOS/dandipost" },
+  foreign: { state: "foreign", path: COMMAND, target: null, kept: "dandipost-old" },
+  hidden: { state: "foreign", path: "/opt/homebrew/bin/dandipost", target: null, kept: null },
   notOnPath: { state: "notOnPath", path: COMMAND, line: 'export PATH="/usr/local/bin:$PATH"', file: "~/.zshrc" },
   unchecked: { state: "unchecked", path: COMMAND },
   broken: { state: "broken", path: COMMAND, message: "Bad CPU type in executable" },
@@ -308,7 +308,7 @@ const commandScenes: Record<string, CommandState> = {
 let command: CommandState = commandScenes[commandScene ?? ""] ?? { state: "notAdded" };
 const commandReport = (): CommandReport => {
   const noCommand = commandScene === "movedFromImage" ? "moveToApplications" : commandScene === "notIncluded" || commandScene === "moveToApplications" || commandScene === "appImage" ? commandScene : null;
-  const program = SERVER.replace("posta-mcp", "posta");
+  const program = SERVER.replace("dandipost-mcp", "dandipost");
   return {
     program: noCommand ? null : program,
     noCommand,
@@ -348,8 +348,8 @@ export function makeAiMock(deps: AiMockDeps) {
     },
     async terminal_command_add({ replace }: { replace: boolean }): Promise<CommandReport> {
       await delay(600);
-      if (commandScene === "fails") throw new PostaError("invalid", "No password was given, so nothing was changed.", { code: "command_no_password", params: {} });
-      if (command.state === "foreign" && !replace) throw new PostaError("invalid", `There is already a command named posta that isn’t this app’s, so nothing was changed: ${command.path}`, { code: "command_not_ours", params: { path: command.path } });
+      if (commandScene === "fails") throw new DandipostError("invalid", "No password was given, so nothing was changed.", { code: "command_no_password", params: {} });
+      if (command.state === "foreign" && !replace) throw new DandipostError("invalid", `There is already a command named dandipost that isn’t this app’s, so nothing was changed: ${command.path}`, { code: "command_not_ours", params: { path: command.path } });
       command = { state: "added", path: COMMAND };
       return commandReport();
     },
@@ -362,7 +362,7 @@ export function makeAiMock(deps: AiMockDeps) {
     async assistant_setup_status(): Promise<SetupReport> {
       await delay(300);
       const noServer = setupScene === "notIncluded" || setupScene === "moveToApplications" || setupScene === "appImage" ? setupScene : null;
-      const json = JSON.stringify({ mcpServers: { posta: { type: "stdio", command: SERVER, args: [] } } }, null, 2);
+      const json = JSON.stringify({ mcpServers: { dandipost: { type: "stdio", command: SERVER, args: [] } } }, null, 2);
       return {
         server: noServer ? null : SERVER,
         noServer,
@@ -371,8 +371,8 @@ export function makeAiMock(deps: AiMockDeps) {
           noServer && noServer !== "appImage"
             ? []
             : [
-                { client: "claude", text: `claude mcp add --scope user --transport stdio posta -- ${SERVER}` },
-                { client: "codex", text: `codex mcp add posta -- ${SERVER}` },
+                { client: "claude", text: `claude mcp add --scope user --transport stdio dandipost -- ${SERVER}` },
+                { client: "codex", text: `codex mcp add dandipost -- ${SERVER}` },
                 { client: "cursor", text: json },
                 { client: "claudeDesktop", text: json },
               ],
@@ -381,7 +381,7 @@ export function makeAiMock(deps: AiMockDeps) {
     async assistant_setup_add({ tool }: { tool: CliTool; replace: boolean }): Promise<AssistantSetup> {
       await delay(600);
       const s = setups.find((x) => x.tool === tool)!;
-      if (setupScene === "fails") throw new PostaError("invalid", `${s.name} didn’t make the change: disk is full`, { code: "mcp_failed", params: { tool: s.name, error: "disk is full" } });
+      if (setupScene === "fails") throw new DandipostError("invalid", `${s.name} didn’t make the change: disk is full`, { code: "mcp_failed", params: { tool: s.name, error: "disk is full" } });
       s.setup = { state: "added" };
       return structuredClone(s);
     },
@@ -509,7 +509,7 @@ export function makeAiMock(deps: AiMockDeps) {
     async set_image_ai_settings(args: { settings: ImageAiInput }): Promise<AiSettings> {
       await delay(200);
       const base = checkUrl(args.settings.baseUrl);
-      if (!args.settings.model.trim()) throw new PostaError("invalid", "Fill in the image model name");
+      if (!args.settings.model.trim()) throw new DandipostError("invalid", "Fill in the image model name");
       stored = { ...stored, imageBaseUrl: base, imageModel: args.settings.model.trim() };
       if (args.settings.apiKey?.trim()) {
         keys = { ...keys, image: "saved" };
@@ -532,7 +532,7 @@ export function makeAiMock(deps: AiMockDeps) {
     async test_image_ai(args: { settings?: ImageAiInput | null }): Promise<AiTestResult> {
       await delay(700);
       const s = args.settings ?? (stored.imageBaseUrl && stored.imageModel ? { baseUrl: stored.imageBaseUrl, model: stored.imageModel, apiKey: lastTyped.image } : null);
-      if (!s) throw new PostaError("ai_no_key", "Set up image generation in Settings → AI to make pictures.");
+      if (!s) throw new DandipostError("ai_no_key", "Set up image generation in Settings → AI to make pictures.");
       const base = checkUrl(s.baseUrl);
       simulateErrors("openai", base, s.apiKey ?? lastTyped.image ?? "saved", s.model);
       return { message: `It works: ${new URL(base).host} accepted the key and offers “${s.model}”.`, model: s.model };
@@ -540,9 +540,9 @@ export function makeAiMock(deps: AiMockDeps) {
 
     async ai_rewrite(args: { request: AiRewrite; jobId?: string | null }): Promise<string> {
       const r = args.request;
-      if (!r.text.trim()) throw new PostaError("invalid", "There is no text to send to the AI");
-      if (r.action === "tone" && !r.tone) throw new PostaError("invalid", "Choose a tone");
-      if (r.action === "translate" && !r.language?.trim()) throw new PostaError("invalid", "Choose a language to translate into");
+      if (!r.text.trim()) throw new DandipostError("invalid", "There is no text to send to the AI");
+      if (r.action === "tone" && !r.tone) throw new DandipostError("invalid", "Choose a tone");
+      if (r.action === "translate" && !r.language?.trim()) throw new DandipostError("invalid", "Choose a language to translate into");
       ready();
       await delay(1_100);
       const out = rewriteText(r);
@@ -551,13 +551,13 @@ export function makeAiMock(deps: AiMockDeps) {
 
     async ai_generate(args: { request: AiGenerate; jobId?: string | null }): Promise<AiDraft[]> {
       const g = args.request;
-      if (!g.topic.trim()) throw new PostaError("invalid", "There is no topic to send to the AI");
+      if (!g.topic.trim()) throw new DandipostError("invalid", "There is no topic to send to the AI");
       ready();
       await delay(1_500);
       const groups: { provider: string; ids: string[] }[] = [];
       for (const id of g.channelIds) {
         const c = deps.channel(id);
-        if (!c) throw new PostaError("not_found", `Could not find channel ${id}. It may have been deleted.`);
+        if (!c) throw new DandipostError("not_found", `Could not find channel ${id}. It may have been deleted.`);
         const grp = groups.find((x) => x.provider === c.provider);
         if (grp) grp.ids.push(id);
         else groups.push({ provider: c.provider, ids: [id] });
@@ -585,12 +585,12 @@ export function makeAiMock(deps: AiMockDeps) {
 
     async ai_split(args: { request: AiSplit; jobId?: string | null }): Promise<AiThread> {
       const s = args.request;
-      if (!s.text.trim()) throw new PostaError("invalid", "There is no text to send to the AI");
+      if (!s.text.trim()) throw new DandipostError("invalid", "There is no text to send to the AI");
       const limits = s.channelIds.map((id) => deps.info(deps.channel(id)?.provider ?? "")?.maxLength ?? 0).filter((n) => n > 0);
       if (s.maxLength) limits.push(s.maxLength);
-      if (!limits.length) throw new PostaError("invalid", "These channels have no length limit, so there is nothing to split");
+      if (!limits.length) throw new DandipostError("invalid", "These channels have no length limit, so there is nothing to split");
       const max = Math.min(...limits);
-      if (chars(s.text.trim()) <= max) throw new PostaError("invalid", `The text already fits in one post (at most ${max} characters)`);
+      if (chars(s.text.trim()) <= max) throw new DandipostError("invalid", `The text already fits in one post (at most ${max} characters)`);
       ready();
       await delay(1_300);
       return { posts: packThread(s.text.trim(), max), maxLength: max, adjusted: false };
@@ -598,8 +598,8 @@ export function makeAiMock(deps: AiMockDeps) {
 
     async ai_image(args: { request: AiImageRequest }): Promise<Media> {
       const r = args.request;
-      if (!r.prompt.trim()) throw new PostaError("invalid", "There is no description to send to the AI");
-      if (!stored.imageBaseUrl || !stored.imageModel) throw new PostaError("ai_no_key", "Set up image generation in Settings → AI to make pictures.");
+      if (!r.prompt.trim()) throw new DandipostError("invalid", "There is no description to send to the AI");
+      if (!stored.imageBaseUrl || !stored.imageModel) throw new DandipostError("ai_no_key", "Set up image generation in Settings → AI to make pictures.");
       simulateErrors("openai", stored.imageBaseUrl, lastTyped.image ?? "saved", stored.imageModel);
       await delay(2_000);
       const [w, h] = (r.size ?? "1024x1024").split("x").map(Number);

@@ -4,8 +4,8 @@ fn main() {
 }
 
 /// The Apple Intelligence helper (`apple-ai/main.swift`, see
-/// `posta_core::ai_apple`): on macOS only, compiled with plain `swiftc` into
-/// `binaries/posta-apple-ai-<target>`, which `tauri.macos.conf.json` bundles
+/// `dandipost_core::ai_apple`): on macOS only, compiled with plain `swiftc` into
+/// `binaries/dandipost-apple-ai-<target>`, which `tauri.macos.conf.json` bundles
 /// next to the app's executable (`externalBin`). Without `swiftc`, or with
 /// an SDK that lacks the Foundation Models framework, a stand-in script is
 /// written that answers "not in this build", with a build warning.
@@ -26,7 +26,7 @@ mod apple_ai {
         };
         let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("binaries");
         let _ = std::fs::create_dir_all(&dir);
-        let out = dir.join(format!("posta-apple-ai-{target}"));
+        let out = dir.join(format!("dandipost-apple-ai-{target}"));
         let built = Command::new("xcrun")
             .args(["swiftc", "-O", "-swift-version", "5", "-target"])
             .arg(format!("{arch}-apple-macos12.0"))
@@ -44,7 +44,7 @@ mod apple_ai {
             .unwrap_or(false);
         if !built {
             println!(
-                "cargo:warning=posta-apple-ai was not built (no swiftc, or the macOS SDK lacks the Foundation Models framework); Apple Intelligence will show as not in this build"
+                "cargo:warning=dandipost-apple-ai was not built (no swiftc, or the macOS SDK lacks the Foundation Models framework); Apple Intelligence will show as not in this build"
             );
             let stub = "#!/bin/sh\nread -r line\ncase \"$line\" in *status*) echo '{\"available\":false,\"reason\":\"notInBuild\"}';; *) echo '{\"error\":\"unavailable\",\"reason\":\"notInBuild\"}';; esac\n";
             let _ = std::fs::write(&out, stub);

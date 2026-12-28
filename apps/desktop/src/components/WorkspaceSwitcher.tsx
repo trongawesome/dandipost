@@ -30,7 +30,7 @@ export function WorkspaceMark({ workspace, size = 20 }: { workspace: Pick<Worksp
   );
 }
 
-/** The top of the rail: the Posta mark, or the current workspace with a menu to switch once there are two. */
+/** The top of the rail: the Dandipost mark, or the current workspace with a menu to switch once there are two. */
 export function WorkspaceSwitcher() {
   const list = useWorkspaces();
   const [open, setOpen] = useState(false);
@@ -58,8 +58,8 @@ export function WorkspaceSwitcher() {
   const current = list?.find((w) => w.current);
   if (!list || list.length < 2 || !current)
     return (
-      <div className="flex h-9 w-9 items-center justify-center" title="Posta">
-        <img src="/posta.svg" alt="Posta" className="logo-mark h-6 w-6" />
+      <div className="flex h-9 w-9 items-center justify-center" title="Dandipost">
+        <img src="/dandipost.svg" alt="Dandipost" className="logo-mark h-6 w-6" />
       </div>
     );
 

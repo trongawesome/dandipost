@@ -1,5 +1,5 @@
 // Types of the 0.13 additions (media details and links). Same JSON shapes as
-// posta-core's media_details.rs and links/ (camelCase).
+// dandipost-core's media_details.rs and links/ (camelCase).
 
 /** What one platform takes per media item. */
 export interface MediaSupport {

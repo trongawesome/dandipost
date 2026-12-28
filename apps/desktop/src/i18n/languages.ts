@@ -1,8 +1,8 @@
-// The interface languages Posta offers: English (the source) and the
+// The interface languages Dandipost offers: English (the source) and the
 // complete catalogues Postiz ships
 // (reference/postiz-app/libraries/react-shared-libraries/src/translation/locales).
 // Postiz also has a half-finished Georgian file (ka_ge, 506 of 1,152 keys)
-// that its language picker does not offer; Posta leaves it out too.
+// that its language picker does not offer; Dandipost leaves it out too.
 //
 // public/lang-init.js repeats the codes and the right-to-left ones so the
 // window has the right `lang` and `dir` before anything paints; a test keeps

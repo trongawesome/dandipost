@@ -1,6 +1,6 @@
-# Releasing Posta
+# Releasing Dandipost
 
-How a release is built, what the release workflow does, and what is still needed before a non-technical user can install Posta without security warnings. Nothing here has been run against a real GitHub repository yet: the workflows were checked with `actionlint` but have not been executed.
+How a release is built, what the release workflow does, and what is still needed before a non-technical user can install Dandipost without security warnings. The workflow has run four times for test versions (`v0.1.0-test.1` to `v0.1.0-test.4`, December 2026, under the app's old name, Posta). In the last one macOS arm64 was signed and notarised, and Windows and Linux built; macOS x64 didn't, because GitHub had no computer free for it.
 
 ## What the release workflow produces
 
@@ -16,7 +16,7 @@ How a release is built, what the release workflow does, and what is still needed
    | Windows x64 (`x86_64-pc-windows-msvc`) | `windows-latest` | `.msi`, `-setup.exe` (NSIS) |
    | Linux x64 (`x86_64-unknown-linux-gnu`) | `ubuntu-22.04` | `.deb`, `.rpm`, `.AppImage` |
 
-3. Builds the standalone `posta` and `posta-mcp` programs for the same four targets and uploads one archive per target (`posta-cli-<tag>-<target>.tar.gz`, `.zip` on Windows) with a `.sha256` file. Each archive also holds `LICENSE`, `NOTICE` and `README.md`.
+3. Builds the standalone `dandipost` and `dandipost-mcp` programs for the same four targets and uploads one archive per target (`dandipost-cli-<tag>-<target>.tar.gz`, `.zip` on Windows) with a `.sha256` file. Each archive also holds `LICENSE`, `NOTICE` and `README.md`.
 
 The release stays a draft until someone publishes it.
 
@@ -32,7 +32,8 @@ The release stays a draft until someone publishes it.
 5. Wait for the `Release` workflow. Check in each job's log whether signing ran or was skipped (each signing step prints one line saying which).
 6. Download every installer from the draft and install it on a clean machine of that OS: macOS arm64, macOS x64 (Intel), Windows 10 or 11, and at least one Debian-based and one Fedora-based Linux. Open the app, connect a test channel, schedule and publish a post.
 7. Edit the release notes: what changed, known issues, and which platforms work.
-8. Publish the release. Only then does `releases/latest/download/...` point to it (this matters for the updater, below).
+8. On the website (its own repository), replace "Keep me updated" with the download, add `downloadUrl` in `src/app/page.tsx`, and change the "no installer" line in `src/lib/llms.ts`. In this repository, change "Status" in `README.md`.
+9. Publish the release. Only then does `releases/latest/download/...` point to it (this matters for the updater, below).
 
 ## Installing without security warnings
 
@@ -71,12 +72,12 @@ When `APPLE_CERTIFICATE` and `APPLE_SIGNING_IDENTITY` are present, the Tauri CLI
 `make package` signs with a Developer ID certificate from your login keychain when you name it once on that computer:
 
 ```sh
-git config --local posta.signingIdentity "Developer ID Application: Name (TEAMID)"
+git config --local dandipost.signingIdentity "Developer ID Application: Name (TEAMID)"
 ```
 
 Without it macOS sees every build as a new program, so the keychain asks for permission again after each install. These builds are signed but not notarised: fine on your own Mac, not for giving to others. The name stays in this copy's `.git/config`.
 
-Not covered yet: the standalone `posta` and `posta-mcp` binaries in the CLI archives are not signed or notarised. Downloaded with a browser, macOS will block them too. They need `codesign --options runtime` with the same Developer ID certificate and a `notarytool submit` of the zip, added to the `binaries` job. If they are shipped inside the app bundle instead (see "Bundling the CLI and MCP server" below), Tauri signs them with the app.
+Not covered yet: the standalone `dandipost` and `dandipost-mcp` binaries in the CLI archives are not signed or notarised. Downloaded with a browser, macOS will block them too. They need `codesign --options runtime` with the same Developer ID certificate and a `notarytool submit` of the zip, added to the `binaries` job. If they are shipped inside the app bundle instead (see "Bundling the CLI and MCP server" below), Tauri signs them with the app.
 
 ### Windows: code signing
 
@@ -96,7 +97,7 @@ The workflow imports it, then passes its thumbprint, `sha256` and a timestamp se
 
 Signing removes the "unknown publisher" label, but SmartScreen also uses download reputation for the publisher and file. A newly signed app may still show the warning until it has built up reputation; do not promise users a warning-free first release on Windows.
 
-Also not covered: signing the standalone `posta.exe` and `posta-mcp.exe` in the CLI zip.
+Also not covered: signing the standalone `dandipost.exe` and `dandipost-mcp.exe` in the CLI zip.
 
 ### Linux
 
@@ -125,7 +126,7 @@ The app has no updater today. To add one:
 
    ```sh
    cd apps/desktop
-   pnpm tauri signer generate -w ~/.tauri/posta-updater.key
+   pnpm tauri signer generate -w ~/.tauri/dandipost-updater.key
    ```
 
    Keep the private key and its password safe; losing it means existing installs can never update again.
@@ -135,7 +136,7 @@ The app has no updater today. To add one:
    ```json
    "plugins": {
      "updater": {
-       "pubkey": "<contents of ~/.tauri/posta-updater.key.pub>",
+       "pubkey": "<contents of ~/.tauri/dandipost-updater.key.pub>",
        "endpoints": [
          "https://github.com/<owner>/<repo>/releases/latest/download/latest.json"
        ]
@@ -154,13 +155,13 @@ Notes:
 
 ## Bundling the CLI and MCP server with the app
 
-`release.yml` and `make package` put `posta` and `posta-mcp` inside the desktop app with Tauri's `bundle.externalBin`, so `posta-mcp --print-config` can point assistants at a stable path that is signed together with the app:
+`release.yml` and `make package` put `dandipost` and `dandipost-mcp` inside the desktop app with Tauri's `bundle.externalBin`, so `dandipost-mcp --print-config` can point assistants at a stable path that is signed together with the app:
 
-1. `node scripts/prepare-sidecars.mjs [target-triple]` builds both programs in release mode and copies them to `target/sidecars/posta-<triple>` and `target/sidecars/posta-mcp-<triple>` (`.exe` on Windows), the names Tauri expects. On Windows it also builds the Visual C++ runtime into them and stops if a program still needs `VCRUNTIME140.dll`, which a clean Windows does not have. The standalone programs are built the same way.
+1. `node scripts/prepare-sidecars.mjs [target-triple]` builds both programs in release mode and copies them to `target/sidecars/dandipost-<triple>` and `target/sidecars/dandipost-mcp-<triple>` (`.exe` on Windows), the names Tauri expects. On Windows it also builds the Visual C++ runtime into them and stops if a program still needs `VCRUNTIME140.dll`, which a clean Windows does not have. The standalone programs are built the same way.
 2. `pnpm tauri build --config ../../scripts/tauri.sidecars.conf.json` merges `externalBin` into the configuration for that build only.
 
 `externalBin` is deliberately kept out of `apps/desktop/src-tauri/tauri.conf.json`: Tauri's build script fails when an external binary is missing, so putting it there would break `cargo test`, `cargo clippy` and `pnpm tauri dev` for anyone who has not built the sidecars first.
 
-Where they end up: next to the app executable (`Posta.app/Contents/MacOS/` on macOS, the install folder on Windows, `/usr/bin` for `.deb` and `.rpm`). Settings → Assistants adds `posta-mcp` to Claude Code and Codex by that path, and shows the setup text for other assistants.
+Where they end up: next to the app executable (`Dandipost.app/Contents/MacOS/` on macOS, the install folder on Windows, `/usr/bin` for `.deb` and `.rpm`). Settings → Assistants adds `dandipost-mcp` to Claude Code and Codex by that path, and shows the setup text for other assistants.
 
-Installing doesn't put `posta` on the user's `PATH`, except with `.deb` and `.rpm` (`/usr/bin`). **Add the posta command** in Settings → Assistants does (`crates/posta-core/src/terminal_command.rs`, guide: [guides/command-line.md](guides/command-line.md)): a link in `/usr/local/bin` on macOS, the install folder on the user's own `PATH` on Windows. Both point at the installed program, so an update needs nothing. Uninstalling removes neither: the NSIS and MSI uninstallers don't clean the user's `PATH`, so the guide says to click Remove first. An AppImage can't add it. `posta-mcp` stays off the `PATH`: assistants start it by its full path.
+Installing doesn't put `dandipost` on the user's `PATH`, except with `.deb` and `.rpm` (`/usr/bin`). **Add the dandipost command** in Settings → Assistants does (`crates/dandipost-core/src/terminal_command.rs`, guide: [guides/command-line.md](guides/command-line.md)): a link in `/usr/local/bin` on macOS, the install folder on the user's own `PATH` on Windows. Both point at the installed program, so an update needs nothing. Uninstalling removes neither: the NSIS and MSI uninstallers don't clean the user's `PATH`, so the guide says to click Remove first. An AppImage can't add it. `dandipost-mcp` stays off the `PATH`: assistants start it by its full path.

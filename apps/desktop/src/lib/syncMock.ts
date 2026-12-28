@@ -2,9 +2,9 @@
 // `?sync=on` starts with two computers, `?sync=offline` with changes that
 // wait, `?sync=removed` on a computer that was taken out, `?sync=lost` in the
 // middle of the guide for a lost computer. A pairing code works when it
-// starts with "posta-sync-1:".
+// starts with "dandipost-sync-1:".
 
-import { PostaError } from "./errors";
+import { DandipostError } from "./errors";
 import { samplePosts } from "./mock";
 import type { KeptVersion, LostComputer, SyncDevice, SyncStatus } from "./syncTypes";
 import { workspaceMock } from "./workspaceMock";
@@ -13,7 +13,7 @@ import type { Workspace } from "./workspaceTypes";
 const scene = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("sync") : null;
 const delay = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-const invalid = (message: string, code: string) => new PostaError("invalid", message, { code, params: {} });
+const invalid = (message: string, code: string) => new DandipostError("invalid", message, { code, params: {} });
 
 let on = !!scene;
 let name = "Work MacBook";
@@ -51,7 +51,7 @@ if (scene === "lost") {
   lost = start("Travel laptop");
 }
 
-const code = () => `posta-sync-1:${"q7Zk2mVx9TfBd4WnLsYhRgCj".repeat(24)}`;
+const code = () => `dandipost-sync-1:${"q7Zk2mVx9TfBd4WnLsYhRgCj".repeat(24)}`;
 
 const status = (): SyncStatus => ({
   enabled: on,
@@ -92,7 +92,7 @@ export const syncMock = {
   },
   async sync_join(args: { code: string; name: string }): Promise<Workspace> {
     await delay(900);
-    if (!args.code.trim().startsWith("posta-sync-1:")) throw invalid("This isn't a pairing code. It starts with posta-sync-1:", "pairing_code_other");
+    if (!args.code.trim().startsWith("dandipost-sync-1:")) throw invalid("This isn't a pairing code. It starts with dandipost-sync-1:", "pairing_code_other");
     if (problem && on) {
       problem = null;
       return (await workspaceMock.workspaces()).find((w) => w.current)!;

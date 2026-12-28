@@ -8,7 +8,7 @@ DESKTOP := apps/desktop
 
 # The macOS certificate `make package` signs with. It is this computer's own
 # setting, not the repository's; without one the app is built unsigned.
-SIGN_AS = $(or $(APPLE_SIGNING_IDENTITY),$(shell git config --get posta.signingIdentity))
+SIGN_AS = $(or $(APPLE_SIGNING_IDENTITY),$(shell git config --get dandipost.signingIdentity))
 
 .DEFAULT_GOAL := help
 
@@ -31,11 +31,11 @@ $(DESKTOP)/node_modules:
 dev: $(DESKTOP)/node_modules ## Run the desktop app with live reload
 	cd $(DESKTOP) && pnpm tauri dev
 
-dev-app: $(DESKTOP)/node_modules ## Build a debug Posta.app, signed with .dev-signing-identity if present, and open it
+dev-app: $(DESKTOP)/node_modules ## Build a debug Dandipost.app, signed with .dev-signing-identity if present, and open it
 	cd $(DESKTOP) && id="$$(head -n 1 ../../.dev-signing-identity 2>/dev/null)"; \
 	  if [ -n "$$id" ]; then export APPLE_SIGNING_IDENTITY="$$id"; fi; \
 	  pnpm tauri build --debug --bundles app
-	open target/debug/bundle/macos/Posta.app
+	open target/debug/bundle/macos/Dandipost.app
 
 test: test-rust test-frontend ## Run all tests and the frontend type-check
 
@@ -58,11 +58,11 @@ clippy: $(DESKTOP)/dist ## Rust lints, warnings treated as errors (as in CI)
 typecheck: $(DESKTOP)/node_modules ## Type-check the frontend
 	cd $(DESKTOP) && pnpm exec tsc -b
 
-build: ## Build release binaries of the posta CLI and posta-mcp server
-	cargo build --release -p posta-cli -p posta-mcp
-	@echo "Built target/release/posta and target/release/posta-mcp"
+build: ## Build release binaries of the dandipost CLI and dandipost-mcp server
+	cargo build --release -p dandipost-cli -p dandipost-mcp
+	@echo "Built target/release/dandipost and target/release/dandipost-mcp"
 
-package: $(DESKTOP)/node_modules ## Build the desktop app installers for this OS, with posta and posta-mcp inside
+package: $(DESKTOP)/node_modules ## Build the desktop app installers for this OS, with dandipost and dandipost-mcp inside
 	node scripts/prepare-sidecars.mjs
 	@if [ -n "$(SIGN_AS)" ]; then echo "Signing as $(SIGN_AS)"; else echo "Not signing (see docs/RELEASING.md, \"Signing your own builds\")"; fi
 	cd $(DESKTOP) && $(if $(SIGN_AS),APPLE_SIGNING_IDENTITY="$(SIGN_AS)") pnpm tauri build --config ../../scripts/tauri.sidecars.conf.json

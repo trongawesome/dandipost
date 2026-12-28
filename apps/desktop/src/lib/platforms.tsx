@@ -23,12 +23,12 @@ interface PlatformMeta {
   /** Label of the account picker, when the provider asks for one (ProviderInfo.accountSelection). */
   picker?: string;
   /**
-   * Own keys are an advanced path: "Connect with Posta" is the main option,
+   * Own keys are an advanced path: "Connect with Dandipost" is the main option,
    * because an unreviewed app of your own can barely post (private or
    * role-only posts).
    */
   ownKeysAdvanced?: boolean;
-  /** Where in the platform's own settings the user removes Posta's access (menu names vary by version). */
+  /** Where in the platform's own settings the user removes Dandipost's access (menu names vary by version). */
   appSettings?: string;
 }
 

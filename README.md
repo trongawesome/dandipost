@@ -1,14 +1,16 @@
-# Posta
+# Dandipost
 
-Posta is a desktop app for writing social media posts and scheduling them to be published later. It runs on your own computer for a single person: your posts, media and account sign-ins stay on your machine, and there is no Posta account or server.
+Dandipost is a desktop app for writing social media posts and scheduling them to be published later. It runs on your own computer for a single person: your posts, media and account sign-ins stay on your machine, and there is no Dandipost account or server. The website is [dandipost.com](https://dandipost.com).
 
-Posta also has a command-line program (`posta`) and an MCP server (`posta-mcp`) so that AI assistants such as Claude Code, Codex and Cursor can draft and schedule posts for you. Inside the app, an assistant chat does the same with the AI you choose (a signed-in Claude Code, Codex or Gemini CLI, a model on your computer, or your own key); every change waits for you to click Apply. All of Posta's AI features are described in [docs/AI.md](docs/AI.md).
+Until December 2026 it was called Posta. A data folder, keychain entry or relay from then keeps its old name and is used as it is.
+
+Dandipost also has a command-line program (`dandipost`) and an MCP server (`dandipost-mcp`) so that AI assistants such as Claude Code, Codex and Cursor can draft and schedule posts for you. Inside the app, an assistant chat does the same with the AI you choose (a signed-in Claude Code, Codex or Gemini CLI, a model on your computer, or your own key); every change waits for you to click Apply. All of Dandipost's AI features are described in [docs/AI.md](docs/AI.md).
 
 ## Status
 
-Posta is in early development. There is no released version and no installer to download yet; to try it you have to build it from source (below). Expect missing features and breaking changes.
+Dandipost is in early development. There is no released version and no installer to download yet; to try it you have to build it from source (below). Expect missing features and breaking changes.
 
-Ten platforms have code in Posta:
+Ten platforms have code in Dandipost:
 
 | Platform | How you connect it |
 |---|---|
@@ -27,7 +29,7 @@ Every platform is tested against stand-in servers that imitate its documented AP
 
 Other things to know:
 
-- Posts are only published while something on your computer is running Posta's scheduler: the desktop app, or `posta daemon`. If your computer is off or asleep at the scheduled time, the post goes out when Posta next runs; a post more than 10 minutes late waits for you to send or skip it. The exception is a post you let your own relay send ([docs/guides/relay.md](docs/guides/relay.md)):
+- Posts are only published while something on your computer is running Dandipost's scheduler: the desktop app, or `dandipost daemon`. If your computer is off or asleep at the scheduled time, the post goes out when Dandipost next runs; a post more than 10 minutes late waits for you to send or skip it. The exception is a post you let your own relay send ([docs/guides/relay.md](docs/guides/relay.md)):
 
   | Platform | The relay sends it while your computer is off |
   |---|---|
@@ -36,12 +38,12 @@ Other things to know:
   | Bluesky | Text, mentions and pictures; not video or GIFs |
   | Mastodon | Threads, with pictures and video (single posts are held by Mastodon itself) |
   | Facebook | Held by Facebook itself |
-  | YouTube | Held by YouTube itself, once Posta has uploaded the video |
+  | YouTube | Held by YouTube itself, once Dandipost has uploaded the video |
   | Pinterest | Pictures, carousels, and videos up to 40 MB |
   | LinkedIn | Text posts; not pictures, video, documents or links |
   | TikTok | Videos; photo posts if your media bucket's own domain is verified with TikTok |
 - The same workspace can be on several of your computers (Settings → Sync). It goes through your own relay and a Cloudflare R2 bucket, encrypted with a key only your computers have, and each post still goes out once. This is new and hasn't been tried on a real Cloudflare account yet.
-- On Linux, account sign-ins are kept by the Secret Service (GNOME Keyring, KWallet or another provider), which must be installed and running. Posta has not been built or tested on Linux yet.
+- On Linux, account sign-ins are kept by the Secret Service (GNOME Keyring, KWallet or another provider), which must be installed and running. Dandipost has not been built or tested on Linux yet.
 
 ## Build and run from source
 
@@ -93,8 +95,8 @@ For other distributions see Tauri's [prerequisites page](https://v2.tauri.app/st
 ### Run the desktop app
 
 ```sh
-git clone <repository-url> posta
-cd posta/apps/desktop
+git clone <repository-url> dandipost
+cd dandipost/apps/desktop
 pnpm install
 pnpm tauri dev
 ```
@@ -108,94 +110,94 @@ pnpm tauri build
 
 The installers are written to `target/release/bundle/`. They are not code-signed, so macOS and Windows will warn when you open them on another computer.
 
-If you have `make`, the same commands are available from the repository root: `make dev`, `make package`, `make build`, `make test`, `make lint` (run `make help` for the list). `make package` also puts the `posta` and `posta-mcp` programs inside the app.
+If you have `make`, the same commands are available from the repository root: `make dev`, `make package`, `make build`, `make test`, `make lint` (run `make help` for the list). `make package` also puts the `dandipost` and `dandipost-mcp` programs inside the app.
 
 ### Build the command-line programs
 
 ```sh
-cargo build --release -p posta-cli -p posta-mcp
+cargo build --release -p dandipost-cli -p dandipost-mcp
 ```
 
-This produces `target/release/posta` and `target/release/posta-mcp` (with `.exe` on Windows). Copy them somewhere on your `PATH` if you want to run them by name. With the desktop app installed you don't need this step for `posta`: see below.
+This produces `target/release/dandipost` and `target/release/dandipost-mcp` (with `.exe` on Windows). Copy them somewhere on your `PATH` if you want to run them by name. With the desktop app installed you don't need this step for `dandipost`: see below.
 
 ## Using the command line
 
-`posta` works on the same data as the desktop app, and comes inside it. To run it by name, open **Settings → Assistants** in the app and click **Add the posta command**, then open a new terminal window. Details, and what to do when something else is called `posta`: [docs/guides/command-line.md](docs/guides/command-line.md).
+`dandipost` works on the same data as the desktop app, and comes inside it. To run it by name, open **Settings → Assistants** in the app and click **Add the dandipost command**, then open a new terminal window. Details, and what to do when something else is called `dandipost`: [docs/guides/command-line.md](docs/guides/command-line.md).
 
 ```sh
 # Which platforms are available, and what each needs to connect
-posta providers
+dandipost providers
 
 # Connect a Bluesky account (create an app password in Bluesky under
 # Settings > Privacy and security > App passwords)
-posta channels add bluesky \
+dandipost channels add bluesky \
   --field service=https://bsky.social \
   --field identifier=you.bsky.social \
   --field password=xxxx-xxxx-xxxx-xxxx
 
 # Connect a Mastodon account
-posta channels add mastodon \
+dandipost channels add mastodon \
   --field instanceUrl=https://mastodon.social \
   --field accessToken=...
 
 # List channels and their ids
-posta channels list
+dandipost channels list
 
 # Schedule a post (time in RFC 3339 format), publish one now, or save a draft
-posta post create --channel <channel-id> --text "Hello" --at 2026-12-24T09:00:00+01:00
-posta post create --channel <channel-id> --text "Hello" --media photo.jpg --now
-posta post create --channel <channel-id> --text "Hello" --draft
+dandipost post create --channel <channel-id> --text "Hello" --at 2026-12-24T09:00:00+01:00
+dandipost post create --channel <channel-id> --text "Hello" --media photo.jpg --now
+dandipost post create --channel <channel-id> --text "Hello" --draft
 
 # Some platforms need more than text: YouTube a title, Pinterest a board.
 # List a channel's fields, and the choices of one (your boards)
-posta channels settings <channel-id>
-posta channels settings <channel-id> board
+dandipost channels settings <channel-id>
+dandipost channels settings <channel-id> board
 
 # Give them with --set. A field goes to every channel that has it; for one
 # channel only, write <channel-id>:title="..."
-posta post create --channel <youtube-id> --text "Recipe below" --media cake.mp4 \
+dandipost post create --channel <youtube-id> --text "Recipe below" --media cake.mp4 \
   --set title="Lemon cake" --set madeForKids=no --set privacy=private \
   --at 2026-12-24T09:00:00+01:00
 
 # A video's cover: add both files, then create the post with the video's id
-posta media add cake.mp4
-posta media add cover.png
-posta media details <video-id> --cover <picture-id>
+dandipost media add cake.mp4
+dandipost media add cover.png
+dandipost media details <video-id> --cover <picture-id>
 
 # Every problem a post would have, without saving it (same options as create)
-posta post check --channel <channel-id> --text "Hello" --media photo.jpg
+dandipost post check --channel <channel-id> --text "Hello" --media photo.jpg
 
 # Read a post in full, and change one that has not been sent
-posta post show <post-id>
-posta post edit <post-id> --set title="Lemon drizzle cake" --at 2026-12-25T09:00:00+01:00
-posta post delete <post-id>
+dandipost post show <post-id>
+dandipost post edit <post-id> --set title="Lemon drizzle cake" --at 2026-12-25T09:00:00+01:00
+dandipost post delete <post-id>
 
 # See what is scheduled, and the scheduler's state
-posta post list --status scheduled
-posta status
+dandipost post list --status scheduled
+dandipost status
 
-# Does a new terminal find this copy of posta? Add it, or remove it
-posta command status
+# Does a new terminal find this copy of dandipost? Add it, or remove it
+dandipost command status
 
 # Posts that were missed by more than the catch-up window
-posta post late
-posta post resolve <post-id> send     # or: skip (turns it back into a draft)
+dandipost post late
+dandipost post resolve <post-id> send     # or: skip (turns it back into a draft)
 
 # Publish while this computer is off: a relay in your own Cloudflare account
 # (see docs/guides/relay.md; the token is read from stdin, never a flag)
-posta relay guide
-pbpaste | posta relay setup --token-from-stdin
-posta relay status
+dandipost relay guide
+pbpaste | dandipost relay setup --token-from-stdin
+dandipost relay status
 
 # Publish scheduled posts without the desktop app, until Ctrl-C
-posta daemon
+dandipost daemon
 ```
 
-Scripts and AI agents can use all of this: every command accepts `--json` for machine-readable output and `--data-dir <folder>` to use a different data folder. Run `posta <command> --help` for details.
+Scripts and AI agents can use all of this: every command accepts `--json` for machine-readable output and `--data-dir <folder>` to use a different data folder. Run `dandipost <command> --help` for details.
 
 ## Connecting an AI assistant (MCP)
 
-`posta-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that talks to the assistant over standard input and output. It works on the same data as the desktop app. The assistant can draft, check, schedule, edit, reschedule and delete posts; it never publishes by itself. Posts are only sent while the desktop app or `posta daemon` is running, and tool results say when neither is.
+`dandipost-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that talks to the assistant over standard input and output. It works on the same data as the desktop app. The assistant can draft, check, schedule, edit, reschedule and delete posts; it never publishes by itself. Posts are only sent while the desktop app or `dandipost daemon` is running, and tool results say when neither is.
 
 It has 49 tools: channels and platform rules, checking, creating, editing, copying and deleting posts, finding and fixing failed or late posts, recurring posts, media (import, download, describe, choose a video's cover, make pictures with your own image AI), statistics, your library, automation rules and the relay. The full list, with which ones need confirmation, is in [docs/guides/mcp.md](docs/guides/mcp.md). The desktop app runs the same server for its own assistant ([docs/guides/assistant.md](docs/guides/assistant.md)).
 
@@ -203,32 +205,32 @@ Rules the server enforces:
 
 - Times must carry a timezone offset (`2026-12-24T09:00:00+01:00` or `2026-12-24T08:00:00Z`). A time without one is rejected, and the error suggests the same time in your computer's timezone.
 - A call that publishes now or within 15 minutes, changes a post that is about to go out, sends a failed, needs-review or late post again, deletes anything, or creates or changes something that posts by itself (a recurring post, a plug rule) is refused the first time, with a one-time `confirmationToken` and a sentence saying exactly what would happen. The assistant should show you that and call again with the token only after you agree. The token works once, for 5 minutes, and only for that exact call. This cannot prove you agreed (the assistant holds the token); it makes each such step a second, deliberate call that you can see.
-- `import_media` reads only files in your home folder, not in hidden folders (names starting with a dot) and not in Posta's own data folder; images up to 50 MB and videos up to 1 GB, regular files only. To let it read another folder, add `--allow-import-from <folder>` (repeatable) to the server's command.
+- `import_media` reads only files in your home folder, not in hidden folders (names starting with a dot) and not in Dandipost's own data folder; images up to 50 MB and videos up to 1 GB, regular files only. To let it read another folder, add `--allow-import-from <folder>` (repeatable) to the server's command.
 - Connecting accounts, signing in to platforms and setting up a storage bucket are only possible in the desktop app. The server never returns credentials.
-- Setting up the relay (publishing while your computer is off, [docs/guides/relay.md](docs/guides/relay.md)): the assistant can walk you through it with `relay_setup_guide` and check it with `relay_check`, but it never sees the Cloudflare token. You paste the token into the app (Settings, Computer off), or run `posta relay setup --token-from-stdin` in your own terminal.
+- Setting up the relay (publishing while your computer is off, [docs/guides/relay.md](docs/guides/relay.md)): the assistant can walk you through it with `relay_setup_guide` and check it with `relay_check`, but it never sees the Cloudflare token. You paste the token into the app (Settings, Computer off), or run `dandipost relay setup --token-from-stdin` in your own terminal.
 
 Build it (see above), then ask it for the exact setup for your assistant. It prints commands that contain the full path to the program you ran:
 
 ```sh
-posta-mcp --print-config claude    # Claude Code
-posta-mcp --print-config codex     # Codex
-posta-mcp --print-config cursor    # Cursor
+dandipost-mcp --print-config claude    # Claude Code
+dandipost-mcp --print-config codex     # Codex
+dandipost-mcp --print-config cursor    # Cursor
 ```
 
-Example output, for a copy at `/usr/local/bin/posta-mcp`:
+Example output, for a copy at `/usr/local/bin/dandipost-mcp`:
 
 **Claude Code**
 
 ```text
-# Register Posta with Claude Code (available in every project):
-claude mcp add --scope user --transport stdio posta -- /usr/local/bin/posta-mcp
+# Register Dandipost with Claude Code (available in every project):
+claude mcp add --scope user --transport stdio dandipost -- /usr/local/bin/dandipost-mcp
 
 # Or, for one project only, put this in .mcp.json at the project root:
 {
   "mcpServers": {
-    "posta": {
+    "dandipost": {
       "args": [],
-      "command": "/usr/local/bin/posta-mcp",
+      "command": "/usr/local/bin/dandipost-mcp",
       "type": "stdio"
     }
   }
@@ -238,12 +240,12 @@ claude mcp add --scope user --transport stdio posta -- /usr/local/bin/posta-mcp
 **Codex**
 
 ```text
-# Register Posta with Codex:
-codex mcp add posta -- /usr/local/bin/posta-mcp
+# Register Dandipost with Codex:
+codex mcp add dandipost -- /usr/local/bin/dandipost-mcp
 
 # Or add this to ~/.codex/config.toml:
-[mcp_servers.posta]
-command = "/usr/local/bin/posta-mcp"
+[mcp_servers.dandipost]
+command = "/usr/local/bin/dandipost-mcp"
 args = []
 ```
 
@@ -251,21 +253,21 @@ args = []
 
 ```text
 # Add this to ~/.cursor/mcp.json (all projects) or .cursor/mcp.json (one project).
-# If the file already has an "mcpServers" object, add the "posta" entry to it.
+# If the file already has an "mcpServers" object, add the "dandipost" entry to it.
 {
   "mcpServers": {
-    "posta": {
+    "dandipost": {
       "args": [],
-      "command": "/usr/local/bin/posta-mcp",
+      "command": "/usr/local/bin/dandipost-mcp",
       "type": "stdio"
     }
   }
 }
 ```
 
-If you set `POSTA_DATA_DIR` before running `--print-config`, the printed setup passes the same folder to the server.
+If you set `DANDIPOST_DATA_DIR` before running `--print-config`, the printed setup passes the same folder to the server.
 
-Each MCP server works in one workspace: the current one, or the one named with `--workspace`. To let an assistant reach several workspaces, register one server per workspace: `posta-mcp --print-config claude --workspace "Client A"` prints the setup for a server named `posta-client-a`.
+Each MCP server works in one workspace: the current one, or the one named with `--workspace`. To let an assistant reach several workspaces, register one server per workspace: `dandipost-mcp --print-config claude --workspace "Client A"` prints the setup for a server named `dandipost-client-a`.
 
 ## Where your data is stored
 
@@ -273,15 +275,15 @@ Everything is kept in one folder on your computer:
 
 | System | Folder |
 |---|---|
-| macOS | `~/Library/Application Support/posta` |
-| Windows | `%APPDATA%\posta` |
-| Linux | `$XDG_DATA_HOME/posta`, usually `~/.local/share/posta` |
+| macOS | `~/Library/Application Support/dandipost` |
+| Windows | `%APPDATA%\dandipost` |
+| Linux | `$XDG_DATA_HOME/dandipost`, usually `~/.local/share/dandipost` |
 
-It holds `posta.db` (an SQLite database with your channels, posts and schedule) and `media/` (copies of the images you attach). To use another folder, set the environment variable `POSTA_DATA_DIR` or pass `--data-dir` to `posta`.
+It holds `dandipost.db` (an SQLite database with your channels, posts and schedule) and `media/` (copies of the images you attach). To use another folder, set the environment variable `DANDIPOST_DATA_DIR` or pass `--data-dir` to `dandipost`.
 
-That folder is the **Default workspace**. Other workspaces (Settings → Workspaces, or `posta workspaces create`) each get their own folder under `workspaces/` in it, with their own database and media, and `workspaces.json` lists them. `posta --workspace "Client A" …` works in one of them for a single command; `posta workspaces use "Client A"` makes it the current one.
+That folder is the **Default workspace**. Other workspaces (Settings → Workspaces, or `dandipost workspaces create`) each get their own folder under `workspaces/` in it, with their own database and media, and `workspaces.json` lists them. `dandipost --workspace "Client A" …` works in one of them for a single command; `dandipost workspaces use "Client A"` makes it the current one.
 
-Passwords and tokens for your accounts are not in that folder. They are stored in the operating system's credential store under the service name `posta` (`posta.workspace.<id>` for workspaces other than Default): the Keychain on macOS, Credential Manager on Windows, and the Secret Service on Linux (GNOME Keyring, KWallet or similar; untested, see above). For testing or headless machines, `POSTA_SECRETS=file` stores them in `secrets.json` in the data folder instead (readable only by your user on macOS and Linux), and `POSTA_SECRETS=memory` keeps them only until the program exits.
+Passwords and tokens for your accounts are not in that folder. They are stored in the operating system's credential store under the service name `dandipost` (`dandipost.workspace.<id>` for workspaces other than Default): the Keychain on macOS, Credential Manager on Windows, and the Secret Service on Linux (GNOME Keyring, KWallet or similar; untested, see above). For testing or headless machines, `DANDIPOST_SECRETS=file` stores them in `secrets.json` in the data folder instead (readable only by your user on macOS and Linux), and `DANDIPOST_SECRETS=memory` keeps them only until the program exits.
 
 ## Contributing
 
@@ -289,6 +291,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). How the project is tested is described i
 
 ## Licence
 
-Posta is free software, licensed under the GNU Affero General Public License version 3 only (AGPL-3.0-only). See [LICENSE](LICENSE).
+Dandipost is free software, licensed under the GNU Affero General Public License version 3 only (AGPL-3.0-only). See [LICENSE](LICENSE).
 
-Parts of Posta's behaviour are derived from [Postiz](https://github.com/gitroomhq/postiz-app), which is also AGPL-3.0. Posta is an independent project and is not affiliated with or endorsed by Postiz. See [NOTICE](NOTICE).
+Parts of Dandipost's behaviour are derived from [Postiz](https://github.com/gitroomhq/postiz-app), which is also AGPL-3.0. Dandipost is an independent project and is not affiliated with or endorsed by Postiz. See [NOTICE](NOTICE).

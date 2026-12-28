@@ -1,13 +1,13 @@
-//! Tauri commands for the assistant (`posta-agent`): the person's own AI
-//! with Posta's tools. Reading runs at once; changes come back as proposals
+//! Tauri commands for the assistant (`dandipost-agent`): the person's own AI
+//! with Dandipost's tools. Reading runs at once; changes come back as proposals
 //! the page shows as cards, and run only through `agent_apply`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use posta_agent::{Agent, Applied, ImportRules, Item, PostaServer, Progress};
-use posta_core::assistant::{AssistantThread, AssistantThreadInfo};
-use posta_core::Posta;
+use dandipost_agent::{Agent, Applied, DandipostServer, ImportRules, Item, Progress};
+use dandipost_core::assistant::{AssistantThread, AssistantThreadInfo};
+use dandipost_core::Dandipost;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
@@ -33,11 +33,11 @@ impl AgentState {
         }
     }
 
-    async fn get(&self, posta: &Posta) -> CmdResult<Arc<Agent>> {
+    async fn get(&self, dandipost: &Dandipost) -> CmdResult<Arc<Agent>> {
         self.agent
             .get_or_try_init(|| async {
                 let rules = ImportRules::for_data_dir(&self.data_dir, Vec::new());
-                Agent::start(PostaServer::new(posta.clone(), rules))
+                Agent::start(DandipostServer::new(dandipost.clone(), rules))
                     .await
                     .map(Arc::new)
             })
@@ -65,9 +65,9 @@ pub struct AgentInfo {
 
 /// Which AI the assistant uses, or why it can't start.
 #[tauri::command]
-pub async fn agent_info(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<AgentInfo> {
+pub async fn agent_info(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<AgentInfo> {
     let _ = args;
-    Ok(match posta.ai_label() {
+    Ok(match dandipost.ai_label() {
         Ok((service, model)) => AgentInfo {
             ready: true,
             service: Some(service),
@@ -107,14 +107,14 @@ struct ProgressEvent {
 #[tauri::command]
 pub async fn agent_turn(
     app: AppHandle,
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     state: State<'_, AgentState>,
     args: TurnArgs,
 ) -> CmdResult<Vec<Item>> {
     // A clear message (no key, tool signed out) before anything starts.
-    posta.ai_label().map_err(message)?;
-    let agent = state.get(&posta).await?;
-    let p = posta.inner().clone();
+    dandipost.ai_label().map_err(message)?;
+    let agent = state.get(&dandipost).await?;
+    let p = dandipost.inner().clone();
     let context = context(&p, args.language.as_deref());
     let job = args.job_id.clone();
     cancellable(Some(args.job_id.clone()), async move {
@@ -149,17 +149,17 @@ pub struct ApplyArgs {
 /// Runs a proposal the person applied.
 #[tauri::command]
 pub async fn agent_apply(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     state: State<'_, AgentState>,
     args: ApplyArgs,
 ) -> CmdResult<Applied> {
-    let agent = state.get(&posta).await?;
+    let agent = state.get(&dandipost).await?;
     Ok(agent.apply(&args.name, &args.arguments).await)
 }
 
 /// Today's date and time where the person is, and their language.
-fn context(posta: &Posta, language: Option<&str>) -> String {
-    let zone = posta.zone();
+fn context(dandipost: &Dandipost, language: Option<&str>) -> String {
+    let zone = dandipost.zone();
     let now = chrono::Utc::now().with_timezone(&zone);
     let mut s = format!(
         "NOW\n{} ({}), time zone {}.",
@@ -180,11 +180,11 @@ fn context(posta: &Posta, language: Option<&str>) -> String {
 /// Conversations kept in the workspace, newest first.
 #[tauri::command]
 pub async fn agent_threads(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<Vec<AssistantThreadInfo>> {
     let _ = args;
-    posta.assistant_threads().await.map_err(message)
+    dandipost.assistant_threads().await.map_err(message)
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -194,10 +194,10 @@ pub struct ThreadIdArgs {
 
 #[tauri::command]
 pub async fn agent_thread(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: ThreadIdArgs,
 ) -> CmdResult<AssistantThread> {
-    posta.assistant_thread(&args.id).await.map_err(message)
+    dandipost.assistant_thread(&args.id).await.map_err(message)
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -207,18 +207,21 @@ pub struct SaveThreadArgs {
 
 #[tauri::command]
 pub async fn save_agent_thread(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SaveThreadArgs,
 ) -> CmdResult<AssistantThread> {
-    posta
+    dandipost
         .save_assistant_thread(args.thread)
         .await
         .map_err(message)
 }
 
 #[tauri::command]
-pub async fn delete_agent_thread(posta: State<'_, Posta>, args: ThreadIdArgs) -> CmdResult<()> {
-    posta
+pub async fn delete_agent_thread(
+    dandipost: State<'_, Dandipost>,
+    args: ThreadIdArgs,
+) -> CmdResult<()> {
+    dandipost
         .delete_assistant_thread(&args.id)
         .await
         .map_err(message)

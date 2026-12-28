@@ -1,5 +1,5 @@
 // Keyword replies to comments (additions 0.22). Mirrors
-// crates/posta-core/src/comment_replies.rs.
+// crates/dandipost-core/src/comment_replies.rs.
 
 import type { PermissionHint } from "./plugTypes";
 import type { Coded } from "../i18n";

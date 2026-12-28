@@ -16,13 +16,13 @@ export interface GuideStep {
   /** The part of the setup the step belongs to ("Create the app"); steps of one part come together. */
   part?: string;
   /**
-   * Something Posta can see for itself, shown under the step so the person
+   * Something Dandipost can see for itself, shown under the step so the person
    * needn't go and look: "bucket" (a storage bucket is connected),
    * "bucket_domain" (its public address is on the person's own domain),
    * "bucket_domain_done" (the same, only ticking the step off, for a step
    * before the one that says it),
    * "bucket_domain_copy" (that domain, ready to copy).
-   * In the guide for a lost computer (Settings, Sync): "new_token" (Posta has
+   * In the guide for a lost computer (Settings, Sync): "new_token" (Dandipost has
    * another Cloudflare token), "old_token" (the one before stopped working),
    * "computers_back" (every other computer has the new pairing code).
    */
@@ -37,7 +37,7 @@ export interface GuideStep {
 
 export type GuideCheck = NonNullable<GuideStep["check"]>;
 
-/** A need Posta can check, such as a storage bucket. */
+/** A need Dandipost can check, such as a storage bucket. */
 export interface GuideNeed {
   text: string;
   check: GuideCheck;
@@ -51,7 +51,7 @@ export interface Guide {
   limits: string[];
   /**
    * The first item says what you are about to make; the rest are what you
-   * need. A need Posta can see for itself carries a check, shown under it.
+   * need. A need Dandipost can see for itself carries a check, shown under it.
    */
   before: (string | GuideNeed)[];
   steps: GuideStep[];
@@ -73,15 +73,15 @@ export function visibleSteps(guide: Guide, options: string[] = []): GuideStep[] 
 }
 
 /**
- * Posta's public site, whose pages users may name in their own developer
+ * Dandipost's public site, whose pages users may name in their own developer
  * apps (its terms say so). The domain is temporary: it matches
- * DEFAULT_SIGN_IN_PAGE_URL in crates/posta-core/src/oauth.rs and site/README.md.
+ * DEFAULT_SIGN_IN_PAGE_URL in crates/dandipost-core/src/oauth.rs and site/README.md.
  */
-export const POSTA_SITE = "https://posta.undivided.app";
+export const DANDIPOST_SITE = "https://dandipost.com";
 export const SITE_VALUES = {
-  website_url: `${POSTA_SITE}/`,
-  privacy_policy_url: `${POSTA_SITE}/privacy/`,
-  terms_of_service_url: `${POSTA_SITE}/terms/`,
+  website_url: `${DANDIPOST_SITE}/`,
+  privacy_policy_url: `${DANDIPOST_SITE}/privacy/`,
+  terms_of_service_url: `${DANDIPOST_SITE}/terms/`,
 } as const;
 
 /** Placeholders and what they stand for, for the "not available yet" note. */

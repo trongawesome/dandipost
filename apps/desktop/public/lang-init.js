@@ -8,7 +8,7 @@
   var rtl = ["ar", "he"];
   var lang = null;
   try {
-    lang = localStorage.getItem("posta.language");
+    lang = localStorage.getItem("dandipost.language");
   } catch (e) {}
   if (codes.indexOf(lang) < 0) {
     lang = "en";

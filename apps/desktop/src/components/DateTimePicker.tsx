@@ -1,5 +1,5 @@
 // When a post goes out: one button with the date and time, opening a month
-// calendar beside a column of times. Dates are wall times in Posta's zone
+// calendar beside a column of times. Dates are wall times in Dandipost's zone
 // (lib/zone.ts), like everywhere else in the composer.
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";

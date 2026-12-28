@@ -1,4 +1,4 @@
-// The assistant (crates/posta-agent, src-tauri/src/agent_commands.rs).
+// The assistant (crates/dandipost-agent, src-tauri/src/agent_commands.rs).
 
 /** One entry of a conversation, as the backend reads and returns it. */
 export type AgentItem =

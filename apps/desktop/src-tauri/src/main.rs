@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    posta_desktop_lib::run()
+    dandipost_desktop_lib::run()
 }

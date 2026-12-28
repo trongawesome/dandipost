@@ -1,8 +1,8 @@
-// posta-apple-ai: Posta's bridge to Apple's on-device model (Apple
+// dandipost-apple-ai: Dandipost's bridge to Apple's on-device model (Apple
 // Intelligence, the Foundation Models framework).
 //
 // Reads one JSON request from stdin, writes one JSON answer line to stdout,
-// exits. The protocol is described in crates/posta-core/src/ai_apple.rs.
+// exits. The protocol is described in crates/dandipost-core/src/ai_apple.rs.
 // Built by apps/desktop/src-tauri/build.rs with plain `swiftc` on macOS; it
 // runs on macOS 12 and later and says "osTooOld" before macOS 26. Nothing
 // here uses the network.

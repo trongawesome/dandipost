@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds `posta` and `posta-mcp` in release mode and copies them to
+// Builds `dandipost` and `dandipost-mcp` in release mode and copies them to
 // target/sidecars/<name>-<target-triple>[.exe], the file names Tauri's
 // `bundle.externalBin` expects. scripts/tauri.sidecars.conf.json points
 // externalBin there, so the desktop installers ship both programs:
@@ -40,16 +40,16 @@ if (triple.endsWith("-windows-msvc")) {
   env[name] = `${env[name] ?? ""} -C target-feature=+crt-static`.trim();
 }
 
-console.log(`Building posta and posta-mcp for ${triple}`);
+console.log(`Building dandipost and dandipost-mcp for ${triple}`);
 execFileSync(
   "cargo",
-  ["build", "--release", "--locked", "-p", "posta-cli", "-p", "posta-mcp", "--target", triple],
+  ["build", "--release", "--locked", "-p", "dandipost-cli", "-p", "dandipost-mcp", "--target", triple],
   { cwd: root, stdio: "inherit", env },
 );
 
 const outDir = path.join(root, "target", "sidecars");
 mkdirSync(outDir, { recursive: true });
-for (const name of ["posta", "posta-mcp"]) {
+for (const name of ["dandipost", "dandipost-mcp"]) {
   const from = path.join(targetDir, triple, "release", name + exe);
   const to = path.join(outDir, `${name}-${triple}${exe}`);
   if (exe) checkProgram(from);

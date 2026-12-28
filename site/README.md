@@ -1,14 +1,14 @@
-# Posta website
+# Dandipost website
 
-Static pages for Posta: what it is, the privacy policy and terms that platform developer apps (X, LinkedIn, Meta, TikTok) ask for, the sign-in return page, and the app logo. Plain HTML and CSS: no build step, no JavaScript (except the sign-in return page's one script), no web fonts, no analytics, and no requests to other hosts.
+Static pages for Dandipost: what it is, the privacy policy and terms that platform developer apps (X, LinkedIn, Meta, TikTok) ask for, the sign-in return page, and the app logo. Plain HTML and CSS: no build step, no JavaScript (except the sign-in return page's one script), no web fonts, no analytics, and no requests to other hosts.
 
-Current address: `https://posta.undivided.app` (temporary).
+Current address: `https://dandipost.com` (temporary).
 
 ## Structure
 
 | Path | Served at | What it is |
 |---|---|---|
-| `index.html` | `/` | What Posta is, status, local-first, own keys, licence |
+| `index.html` | `/` | What Dandipost is, status, local-first, own keys, licence |
 | `privacy/index.html` | `/privacy/` | Privacy policy (draft, not reviewed by a lawyer) |
 | `terms/index.html` | `/terms/` | Terms of use (draft, not reviewed by a lawyer) |
 | `oauth/index.html`, `oauth/relay.js` | `/oauth/` | The sign-in return page and its script: copies of `docs/bounce/index.html` and `relay.js` (see below) |
@@ -29,7 +29,7 @@ The logo files were generated with Python and Pillow from one geometry: the SVG 
 
 The contact address (`mailto:` link and its text, in `privacy/index.html` and `terms/index.html`) is filled in: Meta, TikTok and LinkedIn reviewers look for a contact on the privacy policy, so it is written on the page itself.
 
-The repository address (`https://github.com/trongawesome/posta`, public since 2026-12-10) is written in `source/index.html` only; every other page links to `/source/`. If the repository moves, change it there.
+The repository address (`https://github.com/trongawesome/dandipost`, public since 2026-12-10) is written in `source/index.html` only; every other page links to `/source/`. If the repository moves, change it there.
 
 ```sh
 grep -rn '{{' site --include=*.html   # prints nothing
@@ -37,11 +37,11 @@ grep -rn '{{' site --include=*.html   # prints nothing
 
 ### The site's address
 
-The domain (`posta.undivided.app`) is not written in any page; it appears only in this README, in `cloudflare.config.ts`, and in the app (`DEFAULT_SIGN_IN_PAGE_URL` in `crates/posta-core/src/oauth.rs`, `POSTA_SITE` in `apps/desktop/src/lib/guides.ts`, which fills the website, privacy and terms addresses on the setup screen). To move the site, deploy the same files on the new domain and update the addresses wherever they are registered: in each developer app (website, privacy policy, terms of service, redirect URL) and in Posta's sign-in page setting (`POSTA_OAUTH_BOUNCE_URL`, or the value saved in the app), which must be the new `https://<domain>/oauth/` address.
+The domain (`dandipost.com`) is not written in any page; it appears only in this README, in `cloudflare.config.ts`, and in the app (`DEFAULT_SIGN_IN_PAGE_URL` in `crates/dandipost-core/src/oauth.rs`, `DANDIPOST_SITE` in `apps/desktop/src/lib/guides.ts`, which fills the website, privacy and terms addresses on the setup screen). To move the site, deploy the same files on the new domain and update the addresses wherever they are registered: in each developer app (website, privacy policy, terms of service, redirect URL) and in Dandipost's sign-in page setting (`DANDIPOST_OAUTH_BOUNCE_URL`, or the value saved in the app), which must be the new `https://<domain>/oauth/` address.
 
 ## The sign-in return page (`/oauth/`)
 
-LinkedIn, Facebook, Instagram (both methods) and Threads only redirect to `https://` addresses after sign-in. Posta's core sends them to this page, which must forward the browser, with the same query string, to `http://127.0.0.1:<port>/callback` on the user's computer, where `<port>` is the last `.`-separated part of `state` (`crates/posta-core/src/oauth.rs`, `RedirectStyle::Bounce`).
+LinkedIn, Facebook, Instagram (both methods) and Threads only redirect to `https://` addresses after sign-in. Dandipost's core sends them to this page, which must forward the browser, with the same query string, to `http://127.0.0.1:<port>/callback` on the user's computer, where `<port>` is the last `.`-separated part of `state` (`crates/dandipost-core/src/oauth.rs`, `RedirectStyle::Bounce`).
 
 The forwarding page is maintained at `docs/bounce/index.html`; `site/oauth/index.html` is a copy of it, live since 2026-12-10 (sign-ins to Facebook, Instagram through Facebook, LinkedIn and Threads went through it). After changing the page, copy it again:
 
@@ -86,11 +86,11 @@ Before each deploy:
 
 1. Check that `site/oauth/index.html` matches `docs/bounce/index.html` (`diff docs/bounce/index.html site/oauth/index.html && diff docs/bounce/relay.js site/oauth/relay.js` prints nothing).
 2. If the repository has become public, add its address to `source/index.html` (see "Filled-in values").
-3. If Posta's handling of data changed, update `privacy/index.html` and its "Last updated" date.
+3. If Dandipost's handling of data changed, update `privacy/index.html` and its "Last updated" date.
 
 ### Cloudflare with the cf CLI
 
-`cloudflare.config.ts` in this folder names the worker (`posta-site`) and the domain (`posta.undivided.app`). Deploy with the `cf` CLI from this folder: `cf deploy .`
+`cloudflare.config.ts` in this folder names the worker (`dandipost-site`) and the domain (`dandipost.com`). Deploy with the `cf` CLI from this folder: `cf deploy .`
 
 ### Cloudflare Workers static assets with Wrangler
 
@@ -98,7 +98,7 @@ Alternatively, create a `wrangler.jsonc` next to (not inside) the folder you dep
 
 ```jsonc
 {
-  "name": "posta-site",
+  "name": "dandipost-site",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./site",
@@ -118,7 +118,7 @@ Point the project at the `site/` folder with no build command and no output tran
 
 The privacy policy was written against the code on 2026-12-10. Re-check it when any of these change:
 
-- the permissions each provider requests: the `SCOPES` constants and sign-in choices (`optional_scopes`) in `crates/posta-core/src/providers/{x,linkedin,facebook,instagram,instagram_facebook,threads,tiktok}.rs`;
-- the hosts the core contacts (`crates/posta-core/src/providers/`, `media_host.rs`);
-- where data is stored (`crates/posta-core/src/lib.rs` `default_data_dir`, `db.rs`, `secrets.rs`);
+- the permissions each provider requests: the `SCOPES` constants and sign-in choices (`optional_scopes`) in `crates/dandipost-core/src/providers/{x,linkedin,facebook,instagram,instagram_facebook,threads,tiktok}.rs`;
+- the hosts the core contacts (`crates/dandipost-core/src/providers/`, `media_host.rs`);
+- where data is stored (`crates/dandipost-core/src/lib.rs` `default_data_dir`, `db.rs`, `secrets.rs`);
 - anything that adds a network call to a host the user did not connect (update checks, crash reports, telemetry), which the policy currently says does not exist.

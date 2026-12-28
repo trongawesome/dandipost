@@ -1,26 +1,26 @@
-# Posta local HTTP API
+# Dandipost local HTTP API
 
-A small JSON API for scripts and programs on the same computer as Posta.
+A small JSON API for scripts and programs on the same computer as Dandipost.
 It is **off by default**. Turn it on in **Settings → Automation → Local API**.
 
 - It listens on `127.0.0.1` only (never `0.0.0.0` or another address), on
   port 8765 unless you choose another (1024 to 65535).
-- It runs while the Posta desktop app is running. `posta daemon` and the
+- It runs while the Dandipost desktop app is running. `dandipost daemon` and the
   MCP server do not start it.
 - It serves the **workspace open in the app** only (see Settings →
   Workspaces). Each workspace has its own on/off setting, port and access
   key; after switching workspace, the API answers for the new one if it is
   turned on there. Other workspaces are not reachable through it.
-- Every request needs the access key Posta made when you turned the API on:
-  `Authorization: Bearer posta_…`. The key is kept in your system keychain
+- Every request needs the access key Dandipost made when you turned the API on:
+  `Authorization: Bearer dandipost_…`. The key is kept in your system keychain
   and shown once. If you lose it, use **Make a new access key**; the old one
   stops working at once.
 
 The examples below use a shell variable for the key:
 
 ```sh
-export POSTA_KEY='posta_…'          # from Settings → Automation
-export POSTA=http://127.0.0.1:8765  # or your port
+export DANDIPOST_KEY='dandipost_…'          # from Settings → Automation
+export DANDIPOST=http://127.0.0.1:8765  # or your port
 ```
 
 ## Safety rules
@@ -93,7 +93,7 @@ Every error is JSON:
 | 503 | `busy`: more than 32 connections are open; try again in a moment |
 
 For `database`, `file`, `keychain` and `data` errors the message is a
-general sentence; the details are written to Posta's log only.
+general sentence; the details are written to Dandipost's log only.
 
 Connections: the request headers must arrive within 5 seconds, and a
 connection with no request in progress is closed after 5 idle seconds.
@@ -106,8 +106,8 @@ Posts, channels and media have the shapes in `docs/CONTRACT.md` (camelCase).
 ### `GET /v1`
 
 ```sh
-curl -H "Authorization: Bearer $POSTA_KEY" $POSTA/v1
-# {"name":"Posta","version":"0.1.0"}
+curl -H "Authorization: Bearer $DANDIPOST_KEY" $DANDIPOST/v1
+# {"name":"Dandipost","version":"0.1.0"}
 ```
 
 ### `GET /v1/channels`
@@ -115,7 +115,7 @@ curl -H "Authorization: Bearer $POSTA_KEY" $POSTA/v1
 The connected channels, with their ids.
 
 ```sh
-curl -H "Authorization: Bearer $POSTA_KEY" $POSTA/v1/channels
+curl -H "Authorization: Bearer $DANDIPOST_KEY" $DANDIPOST/v1/channels
 ```
 
 ### `GET /v1/scheduler`
@@ -124,7 +124,7 @@ Whether the scheduler is running, the next post's time and the number of
 late posts.
 
 ```sh
-curl -H "Authorization: Bearer $POSTA_KEY" $POSTA/v1/scheduler
+curl -H "Authorization: Bearer $DANDIPOST_KEY" $DANDIPOST/v1/scheduler
 ```
 
 ### `GET /v1/free-slot?channelId=…`
@@ -133,7 +133,7 @@ The next time slot of these channels (repeat `channelId`; none: every channel
 that is on) that no post is at yet.
 
 ```sh
-curl -H "Authorization: Bearer $POSTA_KEY" "$POSTA/v1/free-slot?channelId=$CH"
+curl -H "Authorization: Bearer $DANDIPOST_KEY" "$DANDIPOST/v1/free-slot?channelId=$CH"
 # {"publishAt":"2026-12-11T09:00:00Z"}
 ```
 
@@ -147,14 +147,14 @@ channel name or tags), `needsAttention=true` (failed, needs review or late),
 `offset`.
 
 ```sh
-curl -H "Authorization: Bearer $POSTA_KEY" "$POSTA/v1/posts?status=scheduled&limit=20"
+curl -H "Authorization: Bearer $DANDIPOST_KEY" "$DANDIPOST/v1/posts?status=scheduled&limit=20"
 # {"items":[…],"total":3}
 ```
 
 ### `GET /v1/posts/{id}`
 
 ```sh
-curl -H "Authorization: Bearer $POSTA_KEY" $POSTA/v1/posts/$ID
+curl -H "Authorization: Bearer $DANDIPOST_KEY" $DANDIPOST/v1/posts/$ID
 ```
 
 ### `POST /v1/posts`
@@ -175,23 +175,23 @@ Creates one post per channel. Answers `201 {"posts": [...]}`.
 
 ```sh
 # A draft
-curl -X POST -H "Authorization: Bearer $POSTA_KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Authorization: Bearer $DANDIPOST_KEY" -H "Content-Type: application/json" \
   -d '{"channelIds":["'$CH'"],"content":"Notes for Friday","mode":"draft"}' \
-  $POSTA/v1/posts
+  $DANDIPOST/v1/posts
 
 # Scheduled
-curl -X POST -H "Authorization: Bearer $POSTA_KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Authorization: Bearer $DANDIPOST_KEY" -H "Content-Type: application/json" \
   -d '{"channelIds":["'$CH'"],"content":"We open at 10 tomorrow.","mode":"schedule","publishAt":"2026-12-24T09:00:00+01:00","tags":["Hours"]}' \
-  $POSTA/v1/posts
+  $DANDIPOST/v1/posts
 
 # Right now: the first request answers 409 with a confirmationToken ...
-curl -X POST -H "Authorization: Bearer $POSTA_KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Authorization: Bearer $DANDIPOST_KEY" -H "Content-Type: application/json" \
   -d '{"channelIds":["'$CH'"],"content":"Live now!","mode":"now"}' \
-  $POSTA/v1/posts
+  $DANDIPOST/v1/posts
 # ... and the same body with the token publishes it
-curl -X POST -H "Authorization: Bearer $POSTA_KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Authorization: Bearer $DANDIPOST_KEY" -H "Content-Type: application/json" \
   -d '{"channelIds":["'$CH'"],"content":"Live now!","mode":"now","confirmationToken":"'$TOKEN'"}' \
-  $POSTA/v1/posts
+  $DANDIPOST/v1/posts
 ```
 
 ### `PATCH /v1/posts/{id}`
@@ -201,19 +201,19 @@ Changes a post that has not gone out. Fields (all optional): `content`,
 `confirmationToken` (see the safety rules). Answers `{"post": {...}}`.
 
 ```sh
-curl -X PATCH -H "Authorization: Bearer $POSTA_KEY" -H "Content-Type: application/json" \
-  -d '{"publishAt":"2026-12-24T10:00:00+01:00"}' $POSTA/v1/posts/$ID
+curl -X PATCH -H "Authorization: Bearer $DANDIPOST_KEY" -H "Content-Type: application/json" \
+  -d '{"publishAt":"2026-12-24T10:00:00+01:00"}' $DANDIPOST/v1/posts/$ID
 ```
 
 ### `DELETE /v1/posts/{id}`
 
 Deletes the post and its follow-ups. Every delete needs a confirmation token
 (the first request answers `409` with one). Deleting a published post removes
-only Posta's record; it stays on the platform.
+only Dandipost's record; it stays on the platform.
 
 ```sh
-curl -X DELETE -H "Authorization: Bearer $POSTA_KEY" "$POSTA/v1/posts/$ID"   # 409, with a token
-curl -X DELETE -H "Authorization: Bearer $POSTA_KEY" "$POSTA/v1/posts/$ID?confirmationToken=$TOKEN"
+curl -X DELETE -H "Authorization: Bearer $DANDIPOST_KEY" "$DANDIPOST/v1/posts/$ID"   # 409, with a token
+curl -X DELETE -H "Authorization: Bearer $DANDIPOST_KEY" "$DANDIPOST/v1/posts/$ID?confirmationToken=$TOKEN"
 ```
 
 ### `GET /v1/posts/{id}/platform-posts`
@@ -254,9 +254,9 @@ once: when the platform's answer is unclear the error says so and it is
 not sent again.
 
 ```sh
-curl -H "Authorization: Bearer $POSTA_KEY" "$POSTA/v1/posts/$ID/platform-posts"
-curl -X POST -H "Authorization: Bearer $POSTA_KEY" -H "Content-Type: application/json" \
-  -d '{"remoteId":"110"}' $POSTA/v1/posts/$ID/link        # 409, with a token
+curl -H "Authorization: Bearer $DANDIPOST_KEY" "$DANDIPOST/v1/posts/$ID/platform-posts"
+curl -X POST -H "Authorization: Bearer $DANDIPOST_KEY" -H "Content-Type: application/json" \
+  -d '{"remoteId":"110"}' $DANDIPOST/v1/posts/$ID/link        # 409, with a token
 ```
 
 ### `POST /v1/media`
@@ -265,7 +265,7 @@ Adds an image or video to the media library. The body is the file's bytes
 (at most 100 MB); the type is read from the file itself.
 
 ```sh
-curl -X POST -H "Authorization: Bearer $POSTA_KEY" --data-binary @photo.jpg $POSTA/v1/media
+curl -X POST -H "Authorization: Bearer $DANDIPOST_KEY" --data-binary @photo.jpg $DANDIPOST/v1/media
 # {"id":"…","mime":"image/jpeg","size":48213,"width":1200,"height":900,…}
 ```
 
@@ -277,12 +277,12 @@ library. Refused: other schemes, pages that are not an image or video
 private network.
 
 ```sh
-curl -X POST -H "Authorization: Bearer $POSTA_KEY" -H "Content-Type: application/json" \
-  -d '{"url":"https://example.com/photo.jpg"}' $POSTA/v1/media/from-url
+curl -X POST -H "Authorization: Bearer $DANDIPOST_KEY" -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com/photo.jpg"}' $DANDIPOST/v1/media/from-url
 ```
 
 ## What the API can't do
 
 It can't connect, reconnect or remove channels, read access tokens or the
 storage bucket's keys, change settings, or change feeds and webhooks. Those
-stay in the Posta app.
+stay in the Dandipost app.

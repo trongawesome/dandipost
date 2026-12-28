@@ -1,10 +1,10 @@
-# Translating Posta
+# Translating Dandipost
 
-Posta's desktop app speaks English and 14 other languages: Arabic, Bengali, Chinese (simplified), French, German, Hebrew, Italian, Japanese, Korean, Portuguese (Brazil), Russian, Spanish, Turkish and Vietnamese. These are the complete catalogues Postiz ships (Postiz also has a half-finished Georgian file that its own language picker leaves out).
+Dandipost's desktop app speaks English and 14 other languages: Arabic, Bengali, Chinese (simplified), French, German, Hebrew, Italian, Japanese, Korean, Portuguese (Brazil), Russian, Spanish, Turkish and Vietnamese. These are the complete catalogues Postiz ships (Postiz also has a half-finished Georgian file that its own language picker leaves out).
 
 **Every translation except English was made by a language model and has not been read by a native speaker yet.** Each file says so in its first line: `"_status": "machine-translated, not reviewed by a native speaker"`. Corrections are very welcome, small or large.
 
-People pick the language in **Settings → Appearance → Language**. "Match system" (the default) uses the first language in the computer's list that Posta has, and English otherwise.
+People pick the language in **Settings → Appearance → Language**. "Match system" (the default) uses the first language in the computer's list that Dandipost has, and English otherwise.
 
 ## Where the words are
 
@@ -31,7 +31,7 @@ A catalogue is one JSON object. Each key maps to a text:
 
 - **`{name}`** is filled in by the app (a channel name, a time, a number). Keep every placeholder from the English text, spelled the same; move it wherever your language needs it. Numbers are written your language's way automatically.
 - **Plural forms** are an object instead of a string. Use the forms your language has in [Unicode's plural rules](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html): English and German have `one` and `other`; Russian has `one`, `few`, `many`, `other`; Arabic has `zero`, `one`, `two`, `few`, `many`, `other`; Japanese, Chinese, Korean and Vietnamese have only `other`. The `one` (and `zero`, `two`) form may leave out `{count}`.
-- Keep names as they are: Posta, platform names (X, LinkedIn, Bluesky ...), service names, `Settings → AI`-style paths only change with the screens' own names.
+- Keep names as they are: Dandipost, platform names (X, LinkedIn, Bluesky ...), service names, `Settings → AI`-style paths only change with the screens' own names.
 - Where a platform has its own word in your language (the button for "Repost" on X, "Share" on Facebook), use the platform's word.
 - Keep button texts short; they sit in small buttons.
 
@@ -61,12 +61,12 @@ A catalogue is one JSON object. Each key maps to a text:
 
 ## Messages from the core
 
-The Rust core (`crates/posta-core`) writes its user-facing sentences through one list, `Msg` in `crates/posta-core/src/messages.rs`: every variant has a stable code, an English template and typed parameters (`{ code: "rate_limited_publish", params: { detail: "..." } }`). The English text is unchanged for the CLI, the MCP server and logs; the app gets the code beside it (`errorCoded` on a post, `coded` on an error or a composer problem, `reasonCoded`, `messageCoded`, `lastErrorCoded`, `noteCoded`) and shows `coreMsg.<code>` from the catalogue.
+The Rust core (`crates/dandipost-core`) writes its user-facing sentences through one list, `Msg` in `crates/dandipost-core/src/messages.rs`: every variant has a stable code, an English template and typed parameters (`{ code: "rate_limited_publish", params: { detail: "..." } }`). The English text is unchanged for the CLI, the MCP server and logs; the app gets the code beside it (`errorCoded` on a post, `coded` on an error or a composer problem, `reasonCoded`, `messageCoded`, `lastErrorCoded`, `noteCoded`) and shows `coreMsg.<code>` from the catalogue.
 
 - Translate `coreMsg.*` like any other key. Many start with a small letter and have no full stop: they are pieces that go inside another message (`{detail}`, `{reason}`), so keep them that way. The app capitalises the first letter of the outer message.
 - A parameter may itself be another message (`{detail}`, `{hint}`, `{names}`, `{title}`): it arrives translated. `{answer}` and `{error}` are a platform's or the system's own words, shown as they came.
 - Plural forms are picked by `{count}` only.
-- `apps/desktop/tests/core-messages.json` is the core's list (code and English); `cargo test` fails when it is out of date (rewrite it with `POSTA_WRITE_MESSAGES=1 cargo test -p posta-core messages`), and `pnpm test` fails when `en.json` lacks a code, has a `coreMsg` key the core doesn't, or its English differs.
+- `apps/desktop/tests/core-messages.json` is the core's list (code and English); `cargo test` fails when it is out of date (rewrite it with `DANDIPOST_WRITE_MESSAGES=1 cargo test -p dandipost-core messages`), and `pnpm test` fails when `en.json` lacks a code, has a `coreMsg` key the core doesn't, or its English differs.
 - Adding a message: add a `Msg` variant (code, English, parameters), build the text with `Msg::X { .. }.to_string()` (or `.into()` for an error), regenerate the list, and add `coreMsg.<code>` to every catalogue.
 
 ## Tray menu and notifications
@@ -76,9 +76,9 @@ The native side (`apps/desktop/src-tauri/src/lang.rs`) embeds the same catalogue
 ## What stays in English
 
 - **A platform's own words** inside a message from the core ("X: Rate limit exceeded"): the lead-in is translated, the platform's text after it stays as the platform wrote it.
-- **Core messages that have no code yet**: sign-in and connection errors from the connect flow, AI test results, and the plainer checks on names and settings (a channel or tag name too long, a time slot list too long). They show as the core wrote them, in English. When you meet one, it needs a code in `crates/posta-core/src/messages.rs` (see "Messages from the core" below), not a catalogue entry alone.
+- **Core messages that have no code yet**: sign-in and connection errors from the connect flow, AI test results, and the plainer checks on names and settings (a channel or tag name too long, a time slot list too long). They show as the core wrote them, in English. When you meet one, it needs a code in `crates/dandipost-core/src/messages.rs` (see "Messages from the core" below), not a catalogue entry alone.
 - **Field labels and help that come from the core's provider list** (what a platform asks for when connecting with your own keys), and the **setup guides** (`docs/guides`, shown on the own-keys screens).
-- **The command line (`posta`) and the MCP server (`posta-mcp`)**.
+- **The command line (`dandipost`) and the MCP server (`dandipost-mcp`)**.
 - **Numbers in desktop notifications** are plain digits (the window writes them the language's way).
 - **Notification bodies that quote a long problem**: they are shortened to fit, and a shortened sentence can't be read back into its code, so it stays English.
 - **The sample data** of the browser preview.

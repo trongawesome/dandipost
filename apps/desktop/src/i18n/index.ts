@@ -17,7 +17,7 @@
 import { createElement, Fragment, type ReactNode } from "react";
 import en from "./locales/en.json";
 import { LANGUAGES, isLanguageCode, matchLanguage, type LanguageCode } from "./languages";
-import { PostaError, errorCode } from "../lib/errors";
+import { DandipostError, errorCode } from "../lib/errors";
 
 type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
 type Entry = string | PluralForms;
@@ -39,7 +39,7 @@ let numbers = new Intl.NumberFormat(undefined);
 // ---------------------------------------------------------------- the choice
 
 /** Where the choice is kept; public/lang-init.js reads the same key. */
-export const LANGUAGE_KEY = "posta.language";
+export const LANGUAGE_KEY = "dandipost.language";
 
 /** The saved choice: a language, or "system" to follow the computer. */
 export function languagePref(): LanguageCode | "system" {
@@ -190,7 +190,7 @@ const CORE_CODES = new Set([
  */
 export function errorText(e: unknown): string {
   const message = e instanceof Error ? e.message : typeof e === "string" ? e : String(e);
-  return coreText(errorCode(e), message, e instanceof PostaError ? e.coded : null);
+  return coreText(errorCode(e), message, e instanceof DandipostError ? e.coded : null);
 }
 
 /**
@@ -208,7 +208,7 @@ export function coreText(code: string | null | undefined, message: string, coded
 
 /**
  * A message the core wrote, with its code and parameters (`{ code, params }`,
- * crates/posta-core/src/messages.rs). The catalogue has it as
+ * crates/dandipost-core/src/messages.rs). The catalogue has it as
  * `coreMsg.<code>`; tests/core-messages.json is the core's list.
  */
 export interface Coded {

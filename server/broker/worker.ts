@@ -1,10 +1,10 @@
-// Posta's sign-in broker: the server side of "Connect with Posta"
-// (docs/superpowers/specs/2026-12-18-connect-with-posta-broker-design.md).
+// Dandipost's sign-in broker: the server side of "Connect with Dandipost"
+// (docs/superpowers/specs/2026-12-18-connect-with-dandipost-broker-design.md).
 //
-// A channel connected with Posta's own platform app keeps the placeholder
-// PLACEHOLDER where the app secret would be. Posta sends each request that
+// A channel connected with Dandipost's own platform app keeps the placeholder
+// PLACEHOLDER where the app secret would be. Dandipost sends each request that
 // carries it here instead of to the platform. The broker checks the licence,
-// matches the request against RULES (the only requests Posta's app secrets
+// matches the request against RULES (the only requests Dandipost's app secrets
 // may be used for), puts the secret in, sends it on, and returns the
 // platform's answer. It stores no tokens and logs no bodies.
 //
@@ -13,7 +13,7 @@
 //   POST /broker/admin/licences   Authorization: Bearer ADMIN_TOKEN
 //   GET  /broker/health
 
-export const PLACEHOLDER = "{{posta.secret}}";
+export const PLACEHOLDER = "{{dandipost.secret}}";
 export const VERSION = 1;
 /** Forwards per licence per UTC day. Generous: a channel needs a few a day. */
 export const DAILY_LIMIT = 1000;
@@ -23,7 +23,7 @@ export const MAX_BODY = 64 * 1024;
 export interface Env {
   LICENCES: KVLike;
   ADMIN_TOKEN: string;
-  /** Posta's sign-in page, the only redirect_uri allowed. */
+  /** Dandipost's sign-in page, the only redirect_uri allowed. */
   REDIRECT_URI: string;
   META_APP_ID?: string;
   META_APP_SECRET?: string;
@@ -75,10 +75,10 @@ interface Rule {
   idParam: string;
 }
 
-/** The only requests Posta's app secrets are used for. Never add
+/** The only requests Dandipost's app secrets are used for. Never add
  * `client_credentials` or any grant that returns an app token: that would
- * hand the caller control of Posta's app. Paths come from the providers in
- * crates/posta-core/src/providers. */
+ * hand the caller control of Dandipost's app. Paths come from the providers in
+ * crates/dandipost-core/src/providers. */
 export const RULES: Rule[] = [
   // Facebook Pages and Instagram through Facebook Login (facebook.rs
   // exchange_long_lived; instagram_unified.rs exchange_code).
@@ -103,7 +103,7 @@ export function findRule(method: string, url: URL): Rule | undefined {
 
 // ------------------------------------------------------------- the request
 
-/** A forward request from Posta. `body` is base64, or absent. */
+/** A forward request from Dandipost. `body` is base64, or absent. */
 export interface ForwardIn {
   licence: string;
   method: string;
@@ -234,7 +234,7 @@ async function parse(f: ForwardIn, url: URL): Promise<Parsed> {
 export function check(rule: Rule, p: Parsed, env: Env): void {
   const appId = env[APPS[rule.app].id];
   if (!appId || !env[APPS[rule.app].secret]) {
-    throw new Refused("not_configured", "Connect with Posta is not set up for this platform yet", 503);
+    throw new Refused("not_configured", "Connect with Dandipost is not set up for this platform yet", 503);
   }
   // The placeholder only where the secret goes: `client_secret`, or the
   // Basic password. Anywhere else would send the secret somewhere it could
@@ -248,11 +248,11 @@ export function check(rule: Rule, p: Parsed, env: Env): void {
   if (inParams === !!p.basic) {
     throw new Refused("placeholder_missing", "the request must carry the placeholder exactly once");
   }
-  // The secret only goes with Posta's own app ID.
+  // The secret only goes with Dandipost's own app ID.
   const id = p.basic ? p.basic.id : p.params.get(rule.idParam);
   if (id !== undefined && id !== appId) throw new Refused("wrong_app", "the request names another app");
   if (id === undefined && rule.grants.some((g) => g !== "ig_exchange_token" && g !== "th_exchange_token")) {
-    throw new Refused("wrong_app", `the request must name Posta's app (${rule.idParam})`);
+    throw new Refused("wrong_app", `the request must name Dandipost's app (${rule.idParam})`);
   }
   // The grant.
   const grant = p.params.get("grant_type");
@@ -265,13 +265,13 @@ export function check(rule: Rule, p: Parsed, env: Env): void {
     throw new Refused("grant_refused", `this request type is not forwarded (${grant ?? "none"})`, 403);
   }
   if (kind === "revoke" && !p.params.has("token")) throw new Refused("grant_refused", "a revoke names the token");
-  // The only return address is Posta's sign-in page.
+  // The only return address is Dandipost's sign-in page.
   const redirect = p.params.get("redirect_uri");
   if (redirect !== undefined && redirect !== env.REDIRECT_URI) {
-    throw new Refused("wrong_redirect", "the redirect address is not Posta's sign-in page");
+    throw new Refused("wrong_redirect", "the redirect address is not Dandipost's sign-in page");
   }
   if ((kind === "code" || kind === "authorization_code") && redirect === undefined) {
-    throw new Refused("wrong_redirect", "a code swap names Posta's sign-in page as redirect_uri");
+    throw new Refused("wrong_redirect", "a code swap names Dandipost's sign-in page as redirect_uri");
   }
 }
 
@@ -290,7 +290,7 @@ export interface Licence {
 }
 
 async function licenceFor(env: Env, key: unknown): Promise<{ hash: string; licence: Licence }> {
-  if (typeof key !== "string" || !/^posta_[a-z2-7]{26}$/.test(key)) {
+  if (typeof key !== "string" || !/^dandipost_[a-z2-7]{26}$/.test(key)) {
     throw new Refused("licence_invalid", "the licence key is not valid", 401);
   }
   const hash = await sha256(key);
@@ -309,11 +309,11 @@ async function countForward(env: Env, hash: string): Promise<void> {
   await env.LICENCES.put(k, String(n + 1), { expirationTtl: 2 * 24 * 3600 });
 }
 
-/** A new licence key: `posta_` and 26 base32 letters (130 bits). */
+/** A new licence key: `dandipost_` and 26 base32 letters (130 bits). */
 export function newLicenceKey(): string {
   const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
   const bytes = crypto.getRandomValues(new Uint8Array(26));
-  return "posta_" + [...bytes].map((b) => alphabet[b & 31]).join("");
+  return "dandipost_" + [...bytes].map((b) => alphabet[b & 31]).join("");
 }
 
 // ------------------------------------------------------------------ routes
@@ -329,7 +329,7 @@ function refusal(e: Refused): Response {
   return json(e.status, { error: e.code, message: e.message });
 }
 
-/** Removes every copy of the secret from what goes back to Posta. */
+/** Removes every copy of the secret from what goes back to Dandipost. */
 function scrub(text: string, secret: string): string {
   return secret ? text.split(secret).join("[secret]") : text;
 }

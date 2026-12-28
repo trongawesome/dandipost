@@ -1,4 +1,4 @@
-// Shapes of posta-core's public types (crates/posta-core/src/types.rs), as
+// Shapes of dandipost-core's public types (crates/dandipost-core/src/types.rs), as
 // they cross the Tauri boundary. JSON is camelCase, ids are UUID strings,
 // times are RFC 3339 UTC strings.
 import type { Coded } from "../i18n";
@@ -40,7 +40,7 @@ export interface OAuthInfo {
   /** Any port on the loopback address is accepted (the address is shown without one). */
   anyPort: boolean;
   scopes: string[];
-  /** The platform signs in through Posta's sign-in page (an https:// address). */
+  /** The platform signs in through Dandipost's sign-in page (an https:// address). */
   usesSignInPage?: boolean;
   /** Set (a sentence to show) when that page is turned off in Settings: connecting fails with `sign_in_page_missing`. */
   signInPageMissing?: string | null;
@@ -92,7 +92,7 @@ export interface ProviderInfo {
   /** After sign-in the user picks which accounts (Pages) to add. */
   accountSelection: boolean;
   oauth: OAuthInfo | null;
-  /** Removing a channel asks the platform to end Posta's access. When false the user removes Posta in the platform's settings. */
+  /** Removing a channel asks the platform to end Dandipost's access. When false the user removes Dandipost in the platform's settings. */
   revokesAccess?: boolean;
   /** How the platform counts characters, in words. */
   countedAs?: string;
@@ -108,7 +108,7 @@ export interface ProviderInfo {
   mentionHint?: string;
   /** How a mention is written in the text sent: handle (@id), linkedin (@[Name](urn:li:organization:id)), discord; absent: @Name. */
   mentionFormat?: "handle" | "linkedin" | "discord";
-  /** Whether Posta can list the account's posts on the platform (core 0.18). */
+  /** Whether Dandipost can list the account's posts on the platform (core 0.18). */
   platformPosts?: PlatformPostsInfo;
   /** Whether the text of a published post can be changed there (core 0.18). */
   liveEdit?: LiveEditInfo;
@@ -116,7 +116,7 @@ export interface ProviderInfo {
   serverSignIn?: ServerSignInInfo;
   /** False where a post can't repeat (YouTube refuses the same video twice). */
   repeats?: boolean;
-  /** A scheduled post the platform already holds can still be edited, moved and deleted from Posta. */
+  /** A scheduled post the platform already holds can still be edited, moved and deleted from Dandipost. */
   managesHeld?: boolean;
 }
 
@@ -149,7 +149,7 @@ export interface PlatformPost {
   mediaThumb?: string | null;
   /** Starts like this post and was made after the last attempt. */
   matches: boolean;
-  /** The Posta post it is already linked to. */
+  /** The Dandipost post it is already linked to. */
   linkedPostId?: string | null;
 }
 
@@ -178,7 +178,7 @@ export interface PlatformPostList {
 export interface ServerSignInInfo {
   /** The permissions asked for, as the platform names them (write:statuses). */
   scopes: string[];
-  /** Where the server sends the browser back; Posta registers it itself. */
+  /** Where the server sends the browser back; Dandipost registers it itself. */
   redirectUri: string;
   /** An example address for the form (mastodon.social). */
   example: string;
@@ -218,10 +218,10 @@ export interface Channel {
   // Additions 0.5 (channel organization).
   /** The platform's own name, refreshed on reconnect. */
   platformName: string;
-  /** The name set in Posta, if renamed. */
+  /** The name set in Dandipost, if renamed. */
   customName?: string | null;
   platformAvatarUrl?: string | null;
-  /** Whether avatarUrl is a picture set in Posta. */
+  /** Whether avatarUrl is a picture set in Dandipost. */
   customPicture: boolean;
   /** The customer group the channel is in. */
   customerId?: string | null;
@@ -250,7 +250,7 @@ export type SendFrom = "this_computer" | "platform" | "cloud" | "relay";
 /** The relay's hold on a post (0.19): being handed over, held, or being taken back. */
 export type RelayState = "handing" | "held" | "taking";
 
-/** The relay as Posta last saw it (relay_status). */
+/** The relay as Dandipost last saw it (relay_status). */
 export interface RelayStatus {
   setUp: boolean;
   url?: string | null;
@@ -376,7 +376,7 @@ export interface UploadView {
 /** The platform that already holds a scheduled post (held_by). */
 export interface Held {
   platform: string;
-  /** Deleting the post in Posta deletes it there too. False: the platform still publishes it. */
+  /** Deleting the post in Dandipost deletes it there too. False: the platform still publishes it. */
   deletedThere: boolean;
 }
 
@@ -604,7 +604,7 @@ export interface CopyPost {
   allChannels?: boolean;
 }
 
-// ---------------------------------------------------------------- additions (posta-core 0.2)
+// ---------------------------------------------------------------- additions (dandipost-core 0.2)
 
 /** begin_connect: open authUrl in the browser, then call finish_connect. */
 export interface ConnectStart {
@@ -722,7 +722,7 @@ export interface ThreadEdit {
 /** The colour theme. "system" follows the computer. */
 export type Theme = "system" | "light" | "dark";
 
-/** The time zone Posta plans in. `zone` is the one picked (null: the computer's). */
+/** The time zone Dandipost plans in. `zone` is the one picked (null: the computer's). */
 export interface TimeZoneSetting {
   zone: string | null;
   /** The zone in use. */

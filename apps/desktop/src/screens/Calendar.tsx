@@ -36,7 +36,7 @@ import { formatDate } from "../i18n/format";
 
 type View = "day" | "week" | "month" | "list";
 const VIEWS: View[] = ["day", "week", "month", "list"];
-const VIEW_KEY = "posta.calendarView";
+const VIEW_KEY = "dandipost.calendarView";
 const WEEK = { weekStartsOn: 1 as const };
 
 export interface ComposerRequest {
