@@ -2,7 +2,7 @@
 // the local HTTP API, media from a web address). Same shapes as the Rust
 // side; nothing here touches the network except where noted.
 
-import { PostaError } from "./errors";
+import { DandipostError } from "./errors";
 import type { Feed, FeedCheck, FeedInput, LocalApiChange, LocalApiStatus, Media, Post, Webhook, WebhookDelivery, WebhookEvent, WebhookInput } from "./types";
 
 interface Env {
@@ -25,13 +25,13 @@ function checkWebAddress(raw: string, what: string): URL {
   try {
     u = new URL(raw.trim());
   } catch {
-    throw new PostaError("invalid", `The ${what} is not a web address. It should start with https://`);
+    throw new DandipostError("invalid", `The ${what} is not a web address. It should start with https://`);
   }
-  if (u.protocol !== "http:" && u.protocol !== "https:") throw new PostaError("invalid", `The ${what} must start with http:// or https://`);
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new DandipostError("invalid", `The ${what} must start with http:// or https://`);
   return u;
 }
 
-const randomToken = () => "posta_" + Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+const randomToken = () => "dandipost_" + Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 export function makeAutomationMock(env: Env) {
   const minutesAgo = (m: number) => iso(new Date(Date.now() - m * 60_000));
@@ -75,18 +75,18 @@ export function makeAutomationMock(env: Env) {
 
   const requireFeed = (id: string) => {
     const f = feeds.find((x) => x.id === id);
-    if (!f) throw new PostaError("not_found", `Could not find feed ${id}. It may have been deleted.`);
+    if (!f) throw new DandipostError("not_found", `Could not find feed ${id}. It may have been deleted.`);
     return f;
   };
   const requireHook = (id: string) => {
     const h = hooks.find((x) => x.id === id);
-    if (!h) throw new PostaError("not_found", `Could not find webhook ${id}. It may have been deleted.`);
+    if (!h) throw new DandipostError("not_found", `Could not find webhook ${id}. It may have been deleted.`);
     return h;
   };
   const checkChannels = (channelIds: string[], required: boolean) => {
-    if (required && channelIds.length === 0) throw new PostaError("invalid", "Choose at least one channel to post to");
+    if (required && channelIds.length === 0) throw new DandipostError("invalid", "Choose at least one channel to post to");
     const known = new Set(env.channelIds());
-    for (const c of channelIds) if (!known.has(c)) throw new PostaError("not_found", `Could not find channel ${c}. It may have been deleted.`);
+    for (const c of channelIds) if (!known.has(c)) throw new DandipostError("not_found", `Could not find channel ${c}. It may have been deleted.`);
   };
   const withLast = (h: Webhook): Webhook => ({
     ...structuredClone(h),
@@ -105,13 +105,13 @@ export function makeAutomationMock(env: Env) {
       const url = checkWebAddress(a.url, "feed address").toString();
       checkChannels(a.channelIds, true);
       const interval = a.intervalMinutes ?? 60;
-      if (interval < MIN_INTERVAL || interval > MAX_INTERVAL) throw new PostaError("invalid", `Check a feed every ${MIN_INTERVAL} to ${MAX_INTERVAL} minutes`);
+      if (interval < MIN_INTERVAL || interval > MAX_INTERVAL) throw new DandipostError("invalid", `Check a feed every ${MIN_INTERVAL} to ${MAX_INTERVAL} minutes`);
       const template = a.template?.trim() ? a.template : DEFAULT_TEMPLATE;
       const now = iso(new Date());
       const existing = a.id ? requireFeed(a.id) : null;
       // In the preview, any address ending in .xml, /feed, /rss or .atom "is" a feed.
       if (!/(\.xml|\/feed\/?|\/rss\/?|\.atom|\.rss)$/i.test(new URL(url).pathname)) {
-        throw new PostaError("invalid", "This address is not an RSS or Atom feed. (In the browser preview, use an address ending in /feed or .xml.)");
+        throw new DandipostError("invalid", "This address is not an RSS or Atom feed. (In the browser preview, use an address ending in /feed or .xml.)");
       }
       const f: Feed = existing
         ? {
@@ -157,7 +157,7 @@ export function makeAutomationMock(env: Env) {
     async check_feed(args: { id: string }): Promise<FeedCheck> {
       await delay(600);
       const f = requireFeed(args.id);
-      if (!f.enabled) throw new PostaError("invalid", "This feed is turned off. Turn it on to check it.");
+      if (!f.enabled) throw new DandipostError("invalid", "This feed is turned off. Turn it on to check it.");
       const title = "A new item from the preview";
       const link = `${new URL(f.url).origin}/journal/${Date.now()}`;
       const text = f.template.replaceAll("{title}", title).replaceAll("{link}", link).replaceAll("{summary}", "A short summary.");
@@ -192,9 +192,9 @@ export function makeAutomationMock(env: Env) {
       const a = args.webhook;
       const u = checkWebAddress(a.url, "webhook address");
       const events = a.events.filter((e) => e !== "test");
-      if (events.length === 0) throw new PostaError("invalid", "Choose at least one event to send");
+      if (events.length === 0) throw new DandipostError("invalid", "Choose at least one event to send");
       checkChannels(a.channelIds, false);
-      if (a.secret && a.secret.length < 16) throw new PostaError("invalid", "The signing secret must be at least 16 characters");
+      if (a.secret && a.secret.length < 16) throw new DandipostError("invalid", "The signing secret must be at least 16 characters");
       const now = iso(new Date());
       const existing = a.id ? requireHook(a.id) : null;
       const id = existing?.id ?? uuid();
@@ -260,7 +260,7 @@ export function makeAutomationMock(env: Env) {
     async set_local_api(args: { enabled: boolean; port?: number }): Promise<LocalApiChange> {
       await delay(250);
       const port = args.port ?? api.port;
-      if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new PostaError("invalid", "Choose a port from 1024 to 65535");
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new DandipostError("invalid", "Choose a port from 1024 to 65535");
       let token: string | null = null;
       if (args.enabled && !api.hasToken) token = randomToken();
       api = {
@@ -285,7 +285,7 @@ export function makeAutomationMock(env: Env) {
       await delay(500);
       const u = checkWebAddress(args.url, "address");
       const name = u.pathname.split("/").pop() || "image";
-      if (!/\.(png|jpe?g|gif|webp|mp4|mov)$/i.test(name)) throw new PostaError("invalid", "This address is not an image or a video. (In the browser preview, use one ending in .jpg, .png or .mp4.)");
+      if (!/\.(png|jpe?g|gif|webp|mp4|mov)$/i.test(name)) throw new DandipostError("invalid", "This address is not an image or a video. (In the browser preview, use one ending in .jpg, .png or .mp4.)");
       const video = /\.(mp4|mov)$/i.test(name);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"><rect width="100%" height="100%" fill="#e8e6e1"/><text x="50%" y="50%" font-family="sans-serif" font-size="48" text-anchor="middle" fill="#6b6b68">${name.replace(/[<&>"]/g, "")}</text></svg>`;
       const m: Media = {

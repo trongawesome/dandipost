@@ -3,7 +3,7 @@
 // Older posts and posts made by the CLI are plain text. Everything that
 // counts or previews text goes through `toPlainText`, which reads both.
 //
-// The plain text follows posta-text's `normal` shape closely enough for
+// The plain text follows dandipost-text's `normal` shape closely enough for
 // counting: one line per paragraph or heading, list items as "- item" or
 // "1. item", hard breaks as new lines, links as their text. Mentions are
 // written the way the target platform gets them (see `mentionAs`); without a
@@ -40,7 +40,7 @@ export interface MentionTarget {
 }
 
 /**
- * A mention as `target` gets it: posta-text's MentionFormat after the core's
+ * A mention as `target` gets it: dandipost-text's MentionFormat after the core's
  * `foreign_mentions_as_text`. `text` is the span's text (`@Name`), `from` its
  * data-mention-platform.
  */

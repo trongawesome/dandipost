@@ -10,7 +10,7 @@ import { onTextSizeChange, setTextSize, textSizePref, TEXT_SIZES, type TextSize 
 import { LANGUAGES, currentLanguage, languagePref, setLanguagePref, systemLanguage, t, tr, type LanguageCode } from "../i18n";
 
 /** Where the catalogues live, for "Help improve them". */
-const TRANSLATIONS_URL = "https://github.com/trongawesome/posta/tree/HEAD/apps/desktop/src/i18n/locales";
+const TRANSLATIONS_URL = "https://github.com/trongawesome/dandipost/tree/HEAD/apps/desktop/src/i18n/locales";
 
 export function SettingsSection({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
   return (

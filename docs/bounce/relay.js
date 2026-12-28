@@ -1,6 +1,6 @@
-// Forwards the platform's redirect to Posta's loopback listener.
-// Posta puts its local port at the end of `state` (`<random>.<port>`), see
-// crates/posta-core/src/connect.rs. The query string is passed on unchanged.
+// Forwards the platform's redirect to Dandipost's loopback listener.
+// Dandipost puts its local port at the end of `state` (`<random>.<port>`), see
+// crates/dandipost-core/src/connect.rs. The query string is passed on unchanged.
 // A separate file (not inline) so the page's Content-Security-Policy can
 // allow scripts from this site only (script-src 'self').
 (function () {
@@ -16,7 +16,7 @@
     : null;
 
   function showFallback(text) {
-    document.getElementById("title").textContent = "Finish in Posta";
+    document.getElementById("title").textContent = "Finish in Dandipost";
     document.getElementById("msg").textContent = text;
     document.getElementById("addr").textContent = window.location.href;
     document.getElementById("fallback").hidden = false;
@@ -26,20 +26,20 @@
   };
 
   if (!query || !state) {
-    showFallback("This page only works as part of signing in from Posta. Start the sign-in from the Posta app.");
+    showFallback("This page only works as part of signing in from Dandipost. Start the sign-in from the Dandipost app.");
     return;
   }
   if (!target) {
-    showFallback("This sign-in address does not say where Posta is listening.");
+    showFallback("This sign-in address does not say where Dandipost is listening.");
     return;
   }
   // Shown at once, in case the browser stays on this page (it blocks the
-  // hop to 127.0.0.1, or Posta is not running). If the browser shows an
+  // hop to 127.0.0.1, or Dandipost is not running). If the browser shows an
   // error page instead, the address in its address bar can be pasted too.
   document.getElementById("addr").textContent = window.location.href;
   document.getElementById("fallback").hidden = false;
   setTimeout(function () {
-    showFallback("Posta could not be reached on this computer.");
+    showFallback("Dandipost could not be reached on this computer.");
   }, 4000);
   window.location.replace(target);
 })();

@@ -961,6 +961,137 @@ dependencies = [
 ]
 
 [[package]]
+name = "dandipost-agent"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "dandipost-core",
+ "dandipost-mcp",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "dandipost-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "clap",
+ "dandipost-core",
+ "form_urlencoded",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "wiremock",
+]
+
+[[package]]
+name = "dandipost-core"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "chrono-tz",
+ "dandipost-text",
+ "dirs 6.0.0",
+ "form_urlencoded",
+ "hex",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "iana-time-zone",
+ "image",
+ "infer 0.19.0",
+ "keyring",
+ "lettre",
+ "libc",
+ "percent-encoding",
+ "quick-xml",
+ "regex",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "unicode-segmentation",
+ "uuid",
+ "windows-registry 0.101.0",
+ "windows-sys 0.101.0",
+ "wiremock",
+]
+
+[[package]]
+name = "dandipost-desktop"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dandipost-agent",
+ "dandipost-core",
+ "objc2",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sys-locale",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-dialog",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tempfile",
+ "tokio",
+ "wiremock",
+]
+
+[[package]]
+name = "dandipost-mcp"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "dandipost-core",
+ "dandipost-text",
+ "reqwest",
+ "rmcp",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "dandipost-text"
+version = "0.1.0"
+dependencies = [
+ "fancy-regex",
+ "html5ever",
+ "markup5ever_rcdom",
+ "regex",
+ "serde_json",
+ "twitter-text",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "darling"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3788,137 +3919,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
 dependencies = [
  "portable-atomic",
-]
-
-[[package]]
-name = "posta-agent"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "chrono",
- "posta-core",
- "posta-mcp",
- "rmcp",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "posta-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "base64 0.22.1",
- "chrono",
- "clap",
- "form_urlencoded",
- "posta-core",
- "reqwest",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "wiremock",
-]
-
-[[package]]
-name = "posta-core"
-version = "0.1.0"
-dependencies = [
- "aes-gcm",
- "async-trait",
- "base64 0.22.1",
- "chrono",
- "chrono-tz",
- "dirs 6.0.0",
- "form_urlencoded",
- "hex",
- "http",
- "http-body-util",
- "hyper",
- "hyper-util",
- "iana-time-zone",
- "image",
- "infer 0.19.0",
- "keyring",
- "lettre",
- "libc",
- "percent-encoding",
- "posta-text",
- "quick-xml",
- "regex",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "unicode-segmentation",
- "uuid",
- "windows-registry 0.101.0",
- "windows-sys 0.101.0",
- "wiremock",
-]
-
-[[package]]
-name = "posta-desktop"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "objc2",
- "posta-agent",
- "posta-core",
- "reqwest",
- "serde",
- "serde_json",
- "sys-locale",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-dialog",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tempfile",
- "tokio",
- "wiremock",
-]
-
-[[package]]
-name = "posta-mcp"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "base64 0.22.1",
- "chrono",
- "posta-core",
- "posta-text",
- "reqwest",
- "rmcp",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "posta-text"
-version = "0.1.0"
-dependencies = [
- "fancy-regex",
- "html5ever",
- "markup5ever_rcdom",
- "regex",
- "serde_json",
- "twitter-text",
- "unicode-normalization",
 ]
 
 [[package]]

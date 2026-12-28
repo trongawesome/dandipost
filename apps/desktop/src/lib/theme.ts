@@ -8,7 +8,7 @@
 
 import type { Theme } from "./types";
 
-export const THEME_KEY = "posta.theme";
+export const THEME_KEY = "dandipost.theme";
 
 const query = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null);
 

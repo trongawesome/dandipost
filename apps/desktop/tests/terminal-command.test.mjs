@@ -1,5 +1,5 @@
 // When Settings → Assistants offers the command to run by hand after "Add the
-// posta command" failed (src/lib/terminalCommand.ts).
+// dandipost command" failed (src/lib/terminalCommand.ts).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

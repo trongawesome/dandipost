@@ -1,8 +1,8 @@
 //! Desktop and email notifications (Additions 0.12).
 //!
 //! A background loop asks the core for new events every few seconds
-//! ([`posta_core::Posta::collect_notice_events`], which reports each event
-//! once), groups them per kind ([`posta_core::group_notices`]) and hands
+//! ([`dandipost_core::Dandipost::collect_notice_events`], which reports each event
+//! once), groups them per kind ([`dandipost_core::group_notices`]) and hands
 //! the desktop ones to a [`NoticeSink`] and the email ones to the core's
 //! mail sender. Events are collected even with everything turned off, so
 //! turning a kind on later does not replay old events.
@@ -15,12 +15,12 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use posta_core::{group_notices, Notice, NoticeKind, Posta};
+use dandipost_core::{group_notices, Dandipost, Notice, NoticeKind};
 use serde::Serialize;
 use tokio::sync::watch;
 
 /// The event the frontend listens for to open what a notification is about.
-pub const OPEN_EVENT: &str = "posta://open";
+pub const OPEN_EVENT: &str = "dandipost://open";
 
 /// How often the loop looks for new events.
 pub const CHECK_EVERY: Duration = Duration::from_secs(5);
@@ -57,26 +57,26 @@ pub trait NoticeSink: Send + Sync {
 
 /// Shows and emails what happened since the last call. Returns the
 /// desktop notifications shown, for tests.
-pub async fn check_once(posta: &Posta, sink: &dyn NoticeSink) -> Vec<Notice> {
-    let events = match posta.collect_notice_events().await {
+pub async fn check_once(dandipost: &Dandipost, sink: &dyn NoticeSink) -> Vec<Notice> {
+    let events = match dandipost.collect_notice_events().await {
         Ok(e) => e,
         Err(e) => {
-            eprintln!("posta: could not check for notifications: {e}");
+            eprintln!("dandipost: could not check for notifications: {e}");
             return Vec::new();
         }
     };
     if events.is_empty() {
         return Vec::new();
     }
-    let settings = posta.notification_settings().unwrap_or_default();
+    let settings = dandipost.notification_settings().unwrap_or_default();
     let desktop = group_notices(&events, &settings.desktop);
     for n in &desktop {
         sink.show(n, OpenTarget::for_notice(n));
     }
     let email = group_notices(&events, &settings.email);
     if !email.is_empty() {
-        if let Err(e) = posta.send_notice_email(&email).await {
-            eprintln!("posta: could not send the notification email: {e}");
+        if let Err(e) = dandipost.send_notice_email(&email).await {
+            eprintln!("dandipost: could not send the notification email: {e}");
         }
     }
     desktop
@@ -84,7 +84,7 @@ pub async fn check_once(posta: &Posta, sink: &dyn NoticeSink) -> Vec<Notice> {
 
 /// Checks every `every` until `stop` turns true.
 pub async fn run(
-    posta: Posta,
+    dandipost: Dandipost,
     mut stop: watch::Receiver<bool>,
     every: Duration,
     sink: Arc<dyn NoticeSink>,
@@ -94,7 +94,7 @@ pub async fn run(
             _ = stop.wait_for(|v| *v) => break,
             _ = tokio::time::sleep(every) => {}
         }
-        check_once(&posta, sink.as_ref()).await;
+        check_once(&dandipost, sink.as_ref()).await;
     }
 }
 
@@ -149,7 +149,7 @@ impl<R: tauri::Runtime> NoticeSink for SystemSink<R> {
             .body(crate::lang::core(&notice.body))
             .show();
         if let Err(e) = shown {
-            eprintln!("posta: could not show a notification: {e}");
+            eprintln!("dandipost: could not show a notification: {e}");
         }
     }
 }

@@ -50,7 +50,7 @@ export function FirstRun() {
   return (
     <div className="scroll-quiet flex min-h-0 flex-1 overflow-y-auto">
       <div className="m-auto flex w-full max-w-[560px] flex-col px-6 py-16">
-        <img src="/posta.svg" alt="" className="h-9 w-9" />
+        <img src="/dandipost.svg" alt="" className="h-9 w-9" />
         <h1 className="mt-6 text-[20px] font-medium tracking-[-0.01em]">{t("firstRun.title")}</h1>
         <p className="mt-2 text-muted">
           {t("firstRun.intro")}
@@ -71,7 +71,7 @@ export function FirstRun() {
  * a start with no channels until Continue or Skip, then `done`. People who
  * already had channels never see it.
  */
-const AI_STEP_KEY = "posta.firstRun.aiStep";
+const AI_STEP_KEY = "dandipost.firstRun.aiStep";
 
 const readStep = (): string | null => {
   try {
@@ -186,7 +186,7 @@ export function FirstRunAi({ onDone }: { onDone: () => void }) {
   return (
     <div className="scroll-quiet flex min-h-0 flex-1 overflow-y-auto">
       <div className="m-auto flex w-full max-w-[560px] flex-col px-6 py-16">
-        <img src="/posta.svg" alt="" className="h-9 w-9" />
+        <img src="/dandipost.svg" alt="" className="h-9 w-9" />
         <p className="mt-6 text-[12px] font-medium text-muted">{t("firstRun.ai.optional")}</p>
         <h1 className="mt-1 text-[20px] font-medium tracking-[-0.01em]">{t("firstRun.ai.title")}</h1>
         <p className="mt-2 text-muted">{t("firstRun.ai.intro")}</p>

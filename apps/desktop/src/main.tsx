@@ -16,7 +16,7 @@ applyTextSize();
 textSizeKeys();
 startGlass();
 
-// The time zone Posta plans in, before the first times are shown (the
+// The time zone Dandipost plans in, before the first times are shown (the
 // computer's if it can't be read).
 const zoneLoaded = timeZone()
   .then((s) => setZone(s.zone ? s.effective : null))

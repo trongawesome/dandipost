@@ -4,7 +4,7 @@
 // ./mock.ts, which takes and returns the same shapes.
 
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
-import { PostaError } from "./errors";
+import { DandipostError } from "./errors";
 import { mock, onMockChange } from "./mock";
 import { onMockAgentProgress } from "./agentMock";
 import { appMock } from "./mockApp";
@@ -72,7 +72,7 @@ import type { EmailSettings, NotificationSettings, OpenTarget, Theme, TimeZoneSe
 import type { AgentApplied, AgentInfo, AgentItem, AgentProgress, AgentThread, AgentThreadInfo } from "./agentTypes";
 import type { AiDraft, AiGenerate, AiImageRequest, AiRewrite, AiSettings, AiSettingsInput, AiSplit, AiTestResult, AiThread, AppleStatus, AssistantSetup, CliTool, CommandReport, ImageAiInput, LocalDetection, SetupReport, ToolDetection } from "./aiTypes";
 
-export { PostaError, errorCode } from "./errors";
+export { DandipostError, errorCode } from "./errors";
 import { coreText, t } from "../i18n";
 
 export const inTauri: boolean = typeof window !== "undefined" && isTauri();
@@ -82,13 +82,13 @@ type Mock = typeof mock;
 /** What a command rejects with: `{ code, message }` from the Rust side, or a plain string from Tauri itself. */
 function toError(e: unknown): Error {
   if (e instanceof Error) return e;
-  if (typeof e === "string") return new PostaError("unknown", e);
+  if (typeof e === "string") return new DandipostError("unknown", e);
   if (e && typeof e === "object" && "message" in e) {
     const o = e as { code?: unknown; message?: unknown; coded?: unknown };
     const coded = o.coded && typeof o.coded === "object" ? (o.coded as { code: string; params: Record<string, unknown> }) : null;
-    return new PostaError(typeof o.code === "string" ? o.code : "unknown", String(o.message), coded);
+    return new DandipostError(typeof o.code === "string" ? o.code : "unknown", String(o.message), coded);
   }
-  return new PostaError("unknown", String(e));
+  return new DandipostError("unknown", String(e));
 }
 
 async function call<K extends keyof Mock>(name: K, args: Parameters<Mock[K]>[0] | Record<string, never> = {}): Promise<Awaited<ReturnType<Mock[K]>>> {
@@ -111,7 +111,7 @@ export const addChannel = (provider: string, fields: Record<string, string>): Pr
   call("add_channel", { provider, fields });
 /**
  * Removes a channel and its posts. Where the platform documents a way
- * (ProviderInfo.revokesAccess), Posta first asks it to end Posta's access;
+ * (ProviderInfo.revokesAccess), Dandipost first asks it to end Dandipost's access;
  * the result says whether that worked.
  */
 /** The platform that already holds a scheduled post, or null. */
@@ -159,18 +159,18 @@ export const markNotPublished = (id: string, at: Date | null = null): Promise<Po
 /** Changes the text of a published post on the platform (sent once). Ask the person first. */
 export const editLivePost = (id: string, content: string): Promise<Post> => call("edit_live_post", { id, content });
 
-// ---------------------------------------------------------------- browser sign-in (posta-core 0.2)
+// ---------------------------------------------------------------- browser sign-in (dandipost-core 0.2)
 
 async function providerInfo(id: string): Promise<ProviderInfo> {
   const p = (await providers()).find((x) => x.id === id);
-  if (!p) throw new PostaError("invalid", `Unknown platform \`${id}\``);
+  if (!p) throw new DandipostError("invalid", `Unknown platform \`${id}\``);
   return p;
 }
 
 /** The redirect address the user registers in their developer app (ProviderInfo.oauth). */
 export async function oauthRedirectUri(provider: string): Promise<string> {
   const p = await providerInfo(provider);
-  if (!p.oauth) throw new PostaError("invalid", `${p.name} doesn’t sign in through the browser`);
+  if (!p.oauth) throw new DandipostError("invalid", `${p.name} doesn’t sign in through the browser`);
   return p.oauth.redirectUri;
 }
 
@@ -194,7 +194,7 @@ export async function startSignIn(provider: string, fields: Record<string, strin
 
 /**
  * Starts signing in on the person's own server (Mastodon, core
- * `begin_server_connect`): Posta registers itself there and the server's
+ * `begin_server_connect`): Dandipost registers itself there and the server's
  * sign-in page opens in the browser. Then `waitForSignIn`, as above.
  */
 export async function startServerSignIn(provider: string, server: string): Promise<SignInSession> {
@@ -218,7 +218,7 @@ function toResult(o: ConnectOutcome): SignInResult {
 export const grantedOptions = (id: string): Promise<string[]> => call("granted_options", { id });
 
 /**
- * Resolves when the browser comes back to Posta; rejects if sign-in fails, times
+ * Resolves when the browser comes back to Dandipost; rejects if sign-in fails, times
  * out or is cancelled (code "connect"). The wait runs in the backend's async
  * runtime, so the window stays responsive; `cancelSignIn` ends it.
  */
@@ -276,14 +276,14 @@ export const clearStorageSettings = (): Promise<void> => call("clear_media_bucke
 
 // ------------------------------------------------- relay (computer off, 0.19)
 
-/** The relay as Posta last saw it (no network). */
+/** The relay as Dandipost last saw it (no network). */
 export const relayStatus = (): Promise<RelayStatus> => call("relay_status");
 /** The setup steps and the pre-filled Cloudflare token link. */
 export const relaySetupGuide = (): Promise<RelaySetupGuide> => call("relay_setup_guide");
 /** Checks the Cloudflare token, deploys the relay in that account and tests it. The token stays in the keychain. */
 export const relayConnect = (token: string, accountId?: string | null, replace = false): Promise<RelayStatus> =>
   call("relay_connect", { token, accountId: accountId ?? null, replace });
-/** Deploys the relay this Posta carries (same keys, same storage). */
+/** Deploys the relay this Dandipost carries (same keys, same storage). */
 export const relayUpdate = (): Promise<RelayStatus> => call("relay_update");
 /** Reaches the relay, runs its self-test and brings results home. */
 export const relayCheck = (): Promise<RelayCheck> => call("relay_check");
@@ -345,7 +345,7 @@ export async function creatorInfo(channelId: string): Promise<CreatorInfo> {
 /** Runs every check create_post would run, without saving. Resolves on success. */
 export const validatePost = (post: NewPost): Promise<void> => call("validate_post", post);
 
-/** The post setting a core message is about (crates/posta-core/src/messages.rs codes). */
+/** The post setting a core message is about (crates/dandipost-core/src/messages.rs codes). */
 const PROBLEM_FIELDS: Record<string, string> = {
   tiktok_choose_audience: "privacy_level",
   tiktok_title_too_long: "title",
@@ -369,7 +369,7 @@ export async function problemsByChannel(post: NewPost): Promise<Record<string, C
     checks = await call("validate_post_all", post);
   } catch (e) {
     // A problem with the whole post (a time in the past): show it on every channel.
-    const p = { code: e instanceof PostaError ? e.code : "unknown", message: (e as Error).message, coded: e instanceof PostaError ? e.coded : null };
+    const p = { code: e instanceof DandipostError ? e.code : "unknown", message: (e as Error).message, coded: e instanceof DandipostError ? e.coded : null };
     return Object.fromEntries(post.channelIds.map((id) => [id, p]));
   }
   return Object.fromEntries(
@@ -403,7 +403,7 @@ export const saveThread = (rootId: string, items: ThreadEdit[]): Promise<Post[]>
 /**
  * Creates a recurring post: `post` must be scheduled (its publishAt is the
  * first time). The first occurrence is created now, the next ones as their
- * time comes; times missed while Posta was closed become late posts.
+ * time comes; times missed while Dandipost was closed become late posts.
  */
 export const createSeries = (post: NewPost, repeat: Repeat, tags: string[] = []): Promise<SeriesCreated> =>
   call("create_series", { post, repeat, tags });
@@ -441,7 +441,7 @@ export const deleteSet = (id: string): Promise<void> => call("delete_set", { id 
 
 // ---------------------------------------------------------------- sign-in page
 
-/** The address of Posta's sign-in page in effect, or null when it is turned off. */
+/** The address of Dandipost's sign-in page in effect, or null when it is turned off. */
 export const signInPageUrl = (): Promise<string | null> => call("sign_in_page_url");
 /** Saves an https:// address, turns the page off with "", or goes back to the built-in address with null. Resolves with the address now in effect. */
 export const setSignInPageUrl = (url: string | null): Promise<string | null> => call("set_sign_in_page_url", { url });
@@ -453,11 +453,11 @@ export const channelAnalytics = (channelId: string, days: number, refresh = fals
 export const postAnalytics = (postId: string, refresh = false): Promise<PostAnalytics> => call("post_analytics", { postId, refresh });
 // ---------------------------------------------------------------- channel organization (0.5)
 
-/** Shows the channel under `name` in Posta; null or "" goes back to the platform's name. */
+/** Shows the channel under `name` in Dandipost; null or "" goes back to the platform's name. */
 export const setChannelName = (id: string, name: string | null): Promise<Channel> => call("set_channel_name", { id, name });
 
 /**
- * Asks for a picture and shows it for the channel in Posta (the core scales and
+ * Asks for a picture and shows it for the channel in Dandipost (the core scales and
  * crops it to a square). Resolves to null when the user cancels.
  */
 export async function pickChannelPicture(id: string): Promise<Channel | null> {
@@ -545,7 +545,7 @@ export const formatSlot = (m: number) => `${String(Math.floor(m / 60)).padStart(
 // ---------------------------------------------------------------- events
 
 /** The event the backend emits when post statuses may have changed. */
-export const CHANGED_EVENT = "posta://changed";
+export const CHANGED_EVENT = "dandipost://changed";
 
 /**
  * Calls `cb` whenever the backend says posts or channels may have changed
@@ -575,7 +575,7 @@ export function mediaUrl(m: { path: string }): string {
   return convertFileSrc(m.path);
 }
 
-/** The extensions Posta can import, from the core (one list for every app). */
+/** The extensions Dandipost can import, from the core (one list for every app). */
 export const mediaExtensions = (): Promise<string[]> => call("media_extensions");
 
 /**
@@ -650,14 +650,14 @@ export function routeExternalLinks() {
   document.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button !== 0) return;
     const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-    // Posta's own pages stay in the window: in development they are http://localhost too.
+    // Dandipost's own pages stay in the window: in development they are http://localhost too.
     if (!a || !/^https?:/i.test(a.href) || a.origin === location.origin) return;
     e.preventDefault();
     void openExternal(a.href);
   });
 }
 
-/** Whether Posta opens at login (the Tauri autostart plugin; localStorage in the browser). */
+/** Whether Dandipost opens at login (the Tauri autostart plugin; localStorage in the browser). */
 export async function getLaunchAtLogin(): Promise<boolean> {
   if (inTauri) {
     const { isEnabled } = await import("@tauri-apps/plugin-autostart");
@@ -681,7 +681,7 @@ export interface Preferences {
   launchAtLogin: boolean;
 }
 
-const PREFS_KEY = "posta.preferences";
+const PREFS_KEY = "dandipost.preferences";
 
 export function loadPreferences(): Preferences {
   const fallback: Preferences = { launchAtLogin: false };
@@ -716,7 +716,7 @@ export const aiGenerate = (request: AiGenerate, jobId?: string): Promise<AiDraft
 export const aiSplit = (request: AiSplit, jobId?: string): Promise<AiThread> => call("ai_split", { request, jobId: jobId ?? null });
 export const aiImage = (request: AiImageRequest): Promise<Media> => call("ai_image", { request });
 export const aiCancel = (jobId: string): Promise<boolean> => call("ai_cancel", { jobId });
-// ---------------------------------------------------------------- assistant (posta-agent)
+// ---------------------------------------------------------------- assistant (dandipost-agent)
 
 /** Which AI the assistant uses (the one in Settings → AI), or why it can't start. */
 export const agentInfo = (): Promise<AgentInfo> => call("agent_info");
@@ -755,13 +755,13 @@ export const appleAiStatus = (): Promise<AppleStatus> => call("apple_ai_status")
 /** Finds Claude Code, Codex and Gemini CLI on this computer, with sign-in state and plan usage (no sign-in is read). */
 export const detectAiTools = (): Promise<ToolDetection> => call("detect_ai_tools");
 
-/** Whether Posta's MCP server is added to Claude Code and Codex, and what to copy for other assistants. */
+/** Whether Dandipost's MCP server is added to Claude Code and Codex, and what to copy for other assistants. */
 export const assistantSetupStatus = (): Promise<SetupReport> => call("assistant_setup_status");
-/** Adds Posta, or repairs an old entry. `replace`: also an entry named posta that isn't Posta's. */
+/** Adds Dandipost, or repairs an old entry. `replace`: also an entry named dandipost that isn't Dandipost's. */
 export const assistantSetupAdd = (tool: CliTool, replace: boolean): Promise<AssistantSetup> => call("assistant_setup_add", { tool, replace });
 export const assistantSetupRemove = (tool: CliTool): Promise<AssistantSetup> => call("assistant_setup_remove", { tool });
 
-/** Whether typing `posta` in a new terminal starts this copy of Posta. */
+/** Whether typing `dandipost` in a new terminal starts this copy of Dandipost. */
 export const terminalCommandStatus = (): Promise<CommandReport> => call("terminal_command_status");
 /** Adds the command, or repairs an old one. `replace`: also when another program has the name (it is kept beside it). */
 export const terminalCommandAdd = (replace: boolean): Promise<CommandReport> => call("terminal_command_add", { replace });
@@ -810,7 +810,7 @@ export const saveInterfaceLanguage = (language: string): Promise<string | null> 
   inTauri ? (invoke("set_interface_language", { args: { language } }) as Promise<string>).catch(() => null) : Promise.resolve(null);
 
 /** The event a click on a desktop notification sends. */
-export const OPEN_EVENT = "posta://open";
+export const OPEN_EVENT = "dandipost://open";
 
 /** Calls `cb` when a desktop notification is clicked, with what it is about. Never in the browser. */
 export function onOpenRequest(cb: (t: OpenTarget) => void): () => void {

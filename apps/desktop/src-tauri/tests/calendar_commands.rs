@@ -1,10 +1,12 @@
 //! The calendar commands (list view query, moving posts, media search) and
-//! `list_posts` with `search`, against a real `Posta` on a temp data dir,
+//! `list_posts` with `search`, against a real `Dandipost` on a temp data dir,
 //! with the frontend's JSON shapes.
 
-use posta_core::{NewPost, PostMode, PostStatus};
-use posta_desktop_lib::calendar_commands::{ops, MovePostArgs, QueryPostsArgs, SearchMediaArgs};
-use posta_desktop_lib::commands::{
+use dandipost_core::{NewPost, PostMode, PostStatus};
+use dandipost_desktop_lib::calendar_commands::{
+    ops, MovePostArgs, QueryPostsArgs, SearchMediaArgs,
+};
+use dandipost_desktop_lib::commands::{
     ops as core_ops, AddChannelArgs, ImportMediaArgs, ListPostsArgs,
 };
 use serde_json::json;
@@ -20,13 +22,13 @@ const PNG: &[u8] = &[
 
 #[tokio::test]
 async fn calendar_commands() {
-    std::env::set_var("POSTA_ENABLE_MOCK", "1");
-    std::env::set_var("POSTA_SECRETS", "file");
+    std::env::set_var("DANDIPOST_ENABLE_MOCK", "1");
+    std::env::set_var("DANDIPOST_SECRETS", "file");
     let dir = tempfile::tempdir().unwrap();
-    let posta = posta_core::Posta::open(dir.path()).unwrap();
+    let dandipost = dandipost_core::Dandipost::open(dir.path()).unwrap();
     let fields = json!({ "name": "Studio" }).as_object().unwrap().clone();
     let ch = core_ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock".into(),
             fields,
@@ -43,7 +45,7 @@ async fn calendar_commands() {
         mode,
         ..Default::default()
     };
-    let sched = posta
+    let sched = dandipost
         .create_post(mk(
             "<p>Winter MARKET on Thursday</p>",
             PostMode::Schedule,
@@ -52,7 +54,7 @@ async fn calendar_commands() {
         .await
         .unwrap()
         .remove(0);
-    posta
+    dandipost
         .create_post(mk(
             "Draft about kilns",
             PostMode::Draft,
@@ -66,46 +68,46 @@ async fn calendar_commands() {
         json!({ "from": null, "to": null, "status": null, "tag": null, "search": "market" }),
     )
     .unwrap();
-    let found = core_ops::list_posts(&posta, a).await.unwrap();
+    let found = core_ops::list_posts(&dandipost, a).await.unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].id, sched.id);
     let a: ListPostsArgs = serde_json::from_value(json!({ "search": "studio" })).unwrap();
-    assert_eq!(core_ops::list_posts(&posta, a).await.unwrap().len(), 2);
+    assert_eq!(core_ops::list_posts(&dandipost, a).await.unwrap().len(), 2);
 
     // The list view: a tab, newest first, paged.
     let a: QueryPostsArgs = serde_json::from_value(json!({
         "query": { "status": "draft", "rootsOnly": true, "newestFirst": true, "limit": 10, "offset": 0, "search": "KILN" }
     }))
     .unwrap();
-    let page = ops::query_posts(&posta, a).await.unwrap();
+    let page = ops::query_posts(&dandipost, a).await.unwrap();
     assert_eq!(page.total, 1);
     assert_eq!(page.items[0].status, PostStatus::Draft);
     let a: QueryPostsArgs =
         serde_json::from_value(json!({ "query": { "needsAttention": true } })).unwrap();
-    assert_eq!(ops::query_posts(&posta, a).await.unwrap().total, 0);
+    assert_eq!(ops::query_posts(&dandipost, a).await.unwrap().total, 0);
     let a: QueryPostsArgs = serde_json::from_value(json!({})).unwrap();
-    assert_eq!(ops::query_posts(&posta, a).await.unwrap().total, 2);
+    assert_eq!(ops::query_posts(&dandipost, a).await.unwrap().total, 2);
 
     // Moving: a new time, then undo; the past is refused with a sentence.
     let later = at + chrono::Duration::days(2);
     let a: MovePostArgs = serde_json::from_value(json!({ "id": sched.id, "at": later })).unwrap();
     assert_eq!(
-        ops::move_post(&posta, a).await.unwrap().publish_at,
+        ops::move_post(&dandipost, a).await.unwrap().publish_at,
         Some(later)
     );
     let a: MovePostArgs = serde_json::from_value(json!({ "id": sched.id, "at": at })).unwrap();
     assert_eq!(
-        ops::move_post(&posta, a).await.unwrap().publish_at,
+        ops::move_post(&dandipost, a).await.unwrap().publish_at,
         Some(at)
     );
     let a: MovePostArgs =
         serde_json::from_value(json!({ "id": sched.id, "at": "2001-01-01T00:00:00Z" })).unwrap();
-    let err = ops::move_post(&posta, a).await.unwrap_err();
+    let err = ops::move_post(&dandipost, a).await.unwrap_err();
     assert_eq!(err.code, "invalid");
     assert!(err.message.starts_with("That time has passed"), "{err}");
     let a: MovePostArgs = serde_json::from_value(json!({ "id": "missing", "at": null })).unwrap();
     assert_eq!(
-        ops::move_post(&posta, a).await.unwrap_err().code,
+        ops::move_post(&dandipost, a).await.unwrap_err().code,
         "not_found"
     );
 
@@ -114,7 +116,7 @@ async fn calendar_commands() {
         let p = dir.path().join(name);
         std::fs::write(&p, PNG).unwrap();
         core_ops::import_media(
-            &posta,
+            &dandipost,
             ImportMediaArgs {
                 path: p.to_string_lossy().into(),
             },
@@ -124,11 +126,11 @@ async fn calendar_commands() {
     }
     let a: SearchMediaArgs =
         serde_json::from_value(json!({ "search": "team", "limit": 20, "offset": 0 })).unwrap();
-    let page = ops::search_media(&posta, a).await.unwrap();
+    let page = ops::search_media(&dandipost, a).await.unwrap();
     assert_eq!(page.total, 1);
     assert_eq!(page.items[0].name.as_deref(), Some("Team Photo.png"));
     let v = serde_json::to_value(&page.items[0]).unwrap();
     assert_eq!(v["name"], "Team Photo.png");
     let a: SearchMediaArgs = serde_json::from_value(json!({})).unwrap();
-    assert_eq!(ops::search_media(&posta, a).await.unwrap().total, 2);
+    assert_eq!(ops::search_media(&dandipost, a).await.unwrap().total, 2);
 }

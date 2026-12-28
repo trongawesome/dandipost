@@ -23,7 +23,7 @@ const SKIP_FILES = [/^lib\/.*[mM]ock[^/]*\.ts$/, /^lib\/.*Types\.ts$/, /^lib\/ty
 
 /** Words that are the same in every language: names of things. */
 export const ALLOW = new Set([
-  "Posta",
+  "Dandipost",
   "Postiz",
   "X",
   "LinkedIn",
@@ -223,7 +223,7 @@ const SKIP_CALLS = new Set([
   "info",
   "RegExp",
   "Error",
-  "PostaError",
+  "DandipostError",
   "Intl",
   "DateTimeFormat",
   "NumberFormat",

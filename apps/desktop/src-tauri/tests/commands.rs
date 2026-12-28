@@ -1,4 +1,4 @@
-//! The command layer against a real `Posta` on a temp data dir, with the mock
+//! The command layer against a real `Dandipost` on a temp data dir, with the mock
 //! provider and file secrets. No window is needed: the Tauri commands are thin
 //! wrappers over these `ops` functions.
 
@@ -6,14 +6,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use posta_core::providers::http::HttpClient;
-use posta_core::providers::mock_oauth::MockOAuth;
-use posta_core::{
-    MemorySecretStore, NewPost, PostMode, PostPatch, PostStatus, Posta, PostaOptions,
+use dandipost_core::providers::http::HttpClient;
+use dandipost_core::providers::mock_oauth::MockOAuth;
+use dandipost_core::{
+    Dandipost, DandipostOptions, MemorySecretStore, NewPost, PostMode, PostPatch, PostStatus,
     ProviderRegistry, SchedulerConfig, SendFrom, SystemClock, ThreadItem,
 };
-use posta_desktop_lib::changes;
-use posta_desktop_lib::commands::{
+use dandipost_desktop_lib::changes;
+use dandipost_desktop_lib::commands::{
     ops, AddChannelArgs, BeginConnectArgs, BucketArgs, ChannelAnalyticsArgs, ChooseAccountsArgs,
     FinishWithUrlArgs, IdArgs, ImportMediaArgs, ListPostsArgs, PostAnalyticsArgs, ProviderArgs,
     RunToolArgs, SearchMentionsArgs, SessionArgs, SetChannelDisabledArgs, SetLateWindowArgs,
@@ -32,19 +32,19 @@ const PNG: &[u8] = &[
     0x42, 0x60, 0x82,
 ];
 
-fn open(dir: &std::path::Path) -> Posta {
+fn open(dir: &std::path::Path) -> Dandipost {
     // Same values in every test, so parallel tests do not disagree.
-    std::env::set_var("POSTA_ENABLE_MOCK", "1");
-    std::env::set_var("POSTA_SECRETS", "file");
-    Posta::open(dir).expect("open posta")
+    std::env::set_var("DANDIPOST_ENABLE_MOCK", "1");
+    std::env::set_var("DANDIPOST_SECRETS", "file");
+    Dandipost::open(dir).expect("open dandipost")
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn mock_channel_post_now_publishes_after_a_tick() {
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
+    let dandipost = open(dir.path());
 
-    let providers = ops::providers(&posta).await.unwrap();
+    let providers = ops::providers(&dandipost).await.unwrap();
     assert!(
         providers.iter().any(|p| p.id == "mock"),
         "mock provider listed"
@@ -52,7 +52,7 @@ async fn mock_channel_post_now_publishes_after_a_tick() {
 
     let fields = json!({ "name": "Tester" }).as_object().unwrap().clone();
     let ch = ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock".into(),
             fields,
@@ -61,12 +61,12 @@ async fn mock_channel_post_now_publishes_after_a_tick() {
     .await
     .unwrap();
     assert_eq!(ch.provider, "mock");
-    assert_eq!(ops::channels(&posta).await.unwrap().len(), 1);
+    assert_eq!(ops::channels(&dandipost).await.unwrap().len(), 1);
 
     let png = dir.path().join("pic.png");
     std::fs::write(&png, PNG).unwrap();
     let media = ops::import_media(
-        &posta,
+        &dandipost,
         ImportMediaArgs {
             path: png.to_string_lossy().into(),
         },
@@ -78,10 +78,10 @@ async fn mock_channel_post_now_publishes_after_a_tick() {
     assert!(media
         .path
         .starts_with(&*dir.path().join("media").to_string_lossy()));
-    assert_eq!(ops::list_media(&posta).await.unwrap().len(), 1);
+    assert_eq!(ops::list_media(&dandipost).await.unwrap().len(), 1);
 
     let created = ops::create_post(
-        &posta,
+        &dandipost,
         NewPost {
             channel_ids: vec![ch.id.clone()],
             content: "Hello from the command layer".into(),
@@ -102,10 +102,10 @@ async fn mock_channel_post_now_publishes_after_a_tick() {
     assert_eq!(created[0].media[0].mime, "image/png");
 
     // Root first, then the reply once its parent is published.
-    posta.tick().await.unwrap();
-    posta.tick().await.unwrap();
+    dandipost.tick().await.unwrap();
+    dandipost.tick().await.unwrap();
 
-    let all = ops::list_posts(&posta, ListPostsArgs::default())
+    let all = ops::list_posts(&dandipost, ListPostsArgs::default())
         .await
         .unwrap();
     assert_eq!(all.len(), 2);
@@ -114,7 +114,7 @@ async fn mock_channel_post_now_publishes_after_a_tick() {
         assert!(p.published_at.is_some());
     }
     let published = ops::list_posts(
-        &posta,
+        &dandipost,
         ListPostsArgs {
             status: Some(PostStatus::Published),
             ..Default::default()
@@ -126,7 +126,7 @@ async fn mock_channel_post_now_publishes_after_a_tick() {
 
     // Published posts can't be edited; the message is readable.
     let err = ops::update_post(
-        &posta,
+        &dandipost,
         UpdatePostArgs {
             id: created[0].id.clone(),
             patch: PostPatch {
@@ -139,23 +139,23 @@ async fn mock_channel_post_now_publishes_after_a_tick() {
     .unwrap_err();
     assert!(err.message.starts_with("A published post"), "{err}");
 
-    let status = ops::scheduler_status(&posta).await.unwrap();
+    let status = ops::scheduler_status(&dandipost).await.unwrap();
     assert_eq!(status.late_count, 0);
-    assert!(ops::late_posts(&posta).await.unwrap().is_empty());
+    assert!(ops::late_posts(&dandipost).await.unwrap().is_empty());
 
-    ops::delete_media(&posta, IdArgs { id: media.id })
+    ops::delete_media(&dandipost, IdArgs { id: media.id })
         .await
         .unwrap();
-    assert!(ops::list_media(&posta).await.unwrap().is_empty());
+    assert!(ops::list_media(&dandipost).await.unwrap().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn drafts_patch_and_late_window() {
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
+    let dandipost = open(dir.path());
     let fields = json!({ "name": "Drafter" }).as_object().unwrap().clone();
     let ch = ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock".into(),
             fields,
@@ -165,7 +165,7 @@ async fn drafts_patch_and_late_window() {
     .unwrap();
 
     let draft = ops::create_post(
-        &posta,
+        &dandipost,
         NewPost {
             channel_ids: vec![ch.id.clone()],
             content: "draft".into(),
@@ -187,7 +187,7 @@ async fn drafts_patch_and_late_window() {
     }))
     .unwrap();
     let p = ops::update_post(
-        &posta,
+        &dandipost,
         UpdatePostArgs {
             id: draft.id.clone(),
             patch,
@@ -203,23 +203,23 @@ async fn drafts_patch_and_late_window() {
         json!({ "from": "2098-12-31T00:00:00.000Z", "to": null, "status": null }),
     )
     .unwrap();
-    assert_eq!(ops::list_posts(&posta, args).await.unwrap().len(), 1);
+    assert_eq!(ops::list_posts(&dandipost, args).await.unwrap().len(), 1);
 
-    assert_eq!(ops::late_window_minutes(&posta).await.unwrap(), 10);
-    ops::set_late_window_minutes(&posta, SetLateWindowArgs { minutes: 30 })
+    assert_eq!(ops::late_window_minutes(&dandipost).await.unwrap(), 10);
+    ops::set_late_window_minutes(&dandipost, SetLateWindowArgs { minutes: 30 })
         .await
         .unwrap();
-    assert_eq!(ops::late_window_minutes(&posta).await.unwrap(), 30);
-    let err = ops::set_late_window_minutes(&posta, SetLateWindowArgs { minutes: -1 })
+    assert_eq!(ops::late_window_minutes(&dandipost).await.unwrap(), 30);
+    let err = ops::set_late_window_minutes(&dandipost, SetLateWindowArgs { minutes: -1 })
         .await
         .unwrap_err();
     assert_eq!(err.message, "The window can't be negative");
     assert_eq!(err.code, "invalid");
 
-    ops::remove_channel(&posta, IdArgs { id: ch.id })
+    ops::remove_channel(&dandipost, IdArgs { id: ch.id })
         .await
         .unwrap();
-    assert!(ops::list_posts(&posta, ListPostsArgs::default())
+    assert!(ops::list_posts(&dandipost, ListPostsArgs::default())
         .await
         .unwrap()
         .is_empty());
@@ -228,10 +228,10 @@ async fn drafts_patch_and_late_window() {
 #[tokio::test(flavor = "multi_thread")]
 async fn watcher_reports_status_changes() {
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
+    let dandipost = open(dir.path());
     let fields = json!({ "name": "Watcher" }).as_object().unwrap().clone();
     let ch = ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock".into(),
             fields,
@@ -244,7 +244,7 @@ async fn watcher_reports_status_changes() {
     let (stop, rx) = tokio::sync::watch::channel(false);
     let h = hits.clone();
     let task = tokio::spawn(changes::watch_changes(
-        posta.clone(),
+        dandipost.clone(),
         rx,
         Duration::from_millis(50),
         move || {
@@ -255,7 +255,7 @@ async fn watcher_reports_status_changes() {
     assert_eq!(hits.load(Ordering::SeqCst), 0, "no change, no event");
 
     ops::create_post(
-        &posta,
+        &dandipost,
         NewPost {
             channel_ids: vec![ch.id],
             content: "now".into(),
@@ -265,7 +265,7 @@ async fn watcher_reports_status_changes() {
     )
     .await
     .unwrap();
-    posta.tick().await.unwrap();
+    dandipost.tick().await.unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(hits.load(Ordering::SeqCst) >= 1, "event after publish");
 
@@ -279,10 +279,10 @@ async fn watcher_reports_status_changes() {
 #[tokio::test(flavor = "multi_thread")]
 async fn channel_can_be_turned_off_and_on() {
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
+    let dandipost = open(dir.path());
     let fields = json!({ "name": "Switch" }).as_object().unwrap().clone();
     let ch = ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock".into(),
             fields,
@@ -295,12 +295,12 @@ async fn channel_can_be_turned_off_and_on() {
     // The args shape the frontend sends.
     let args: SetChannelDisabledArgs =
         serde_json::from_value(json!({ "id": ch.id, "disabled": true })).unwrap();
-    let off = ops::set_channel_disabled(&posta, args).await.unwrap();
+    let off = ops::set_channel_disabled(&dandipost, args).await.unwrap();
     assert!(off.disabled);
-    assert!(ops::channels(&posta).await.unwrap()[0].disabled);
+    assert!(ops::channels(&dandipost).await.unwrap()[0].disabled);
 
     let on = ops::set_channel_disabled(
-        &posta,
+        &dandipost,
         SetChannelDisabledArgs {
             id: ch.id.clone(),
             disabled: false,
@@ -311,7 +311,7 @@ async fn channel_can_be_turned_off_and_on() {
     assert!(!on.disabled);
 
     let missing = ops::set_channel_disabled(
-        &posta,
+        &dandipost,
         SetChannelDisabledArgs {
             id: "nope".into(),
             disabled: true,
@@ -325,10 +325,10 @@ async fn channel_can_be_turned_off_and_on() {
 #[tokio::test(flavor = "multi_thread")]
 async fn attempts_lists_the_send_log() {
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
+    let dandipost = open(dir.path());
     let fields = json!({ "name": "Logger" }).as_object().unwrap().clone();
     let ch = ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock".into(),
             fields,
@@ -337,7 +337,7 @@ async fn attempts_lists_the_send_log() {
     .await
     .unwrap();
     let post = ops::create_post(
-        &posta,
+        &dandipost,
         NewPost {
             channel_ids: vec![ch.id.clone()],
             content: "log me".into(),
@@ -351,7 +351,7 @@ async fn attempts_lists_the_send_log() {
 
     // Nothing tried yet.
     let none = ops::attempts(
-        &posta,
+        &dandipost,
         IdArgs {
             id: post.id.clone(),
         },
@@ -360,9 +360,9 @@ async fn attempts_lists_the_send_log() {
     .unwrap();
     assert!(none.is_empty(), "{none:?}");
 
-    posta.tick().await.unwrap();
+    dandipost.tick().await.unwrap();
     let log = ops::attempts(
-        &posta,
+        &dandipost,
         IdArgs {
             id: post.id.clone(),
         },
@@ -375,7 +375,7 @@ async fn attempts_lists_the_send_log() {
     let v = serde_json::to_value(&log[0]).unwrap();
     assert!(v.get("attempt").is_some() && v.get("outcome").is_some() && v.get("message").is_some());
 
-    let err = ops::attempts(&posta, IdArgs { id: "nope".into() })
+    let err = ops::attempts(&dandipost, IdArgs { id: "nope".into() })
         .await
         .unwrap_err();
     assert!(err.message.starts_with("Could not find"), "{err}");
@@ -384,7 +384,7 @@ async fn attempts_lists_the_send_log() {
 
 // ------------------------------------------------------------------ mock-oauth
 
-/// A fake of the `mock-oauth` platform API (see posta-core's
+/// A fake of the `mock-oauth` platform API (see dandipost-core's
 /// `providers/mock_oauth.rs`): token exchange, the signed-in user, two
 /// accounts, boards, and posting.
 async fn fake_platform() -> MockServer {
@@ -425,25 +425,25 @@ async fn fake_platform() -> MockServer {
     server
 }
 
-/// Posta with the default providers plus `mock-oauth` talking to `base`.
-/// Built explicitly (not from POSTA_MOCK_OAUTH_URL) so parallel tests each
+/// Dandipost with the default providers plus `mock-oauth` talking to `base`.
+/// Built explicitly (not from DANDIPOST_MOCK_OAUTH_URL) so parallel tests each
 /// get their own fake platform.
-fn open_oauth(dir: &std::path::Path, base: &str) -> Posta {
-    std::env::set_var("POSTA_ENABLE_MOCK", "1");
-    std::env::set_var("POSTA_SECRETS", "file");
+fn open_oauth(dir: &std::path::Path, base: &str) -> Dandipost {
+    std::env::set_var("DANDIPOST_ENABLE_MOCK", "1");
+    std::env::set_var("DANDIPOST_SECRETS", "file");
     let http = HttpClient::default();
     let mut registry = ProviderRegistry::with_defaults(http.clone());
     registry.register(Arc::new(MockOAuth::new(http, base)));
-    Posta::open_with(
+    Dandipost::open_with(
         dir,
-        PostaOptions {
+        DandipostOptions {
             clock: Arc::new(SystemClock),
             secrets: Box::new(MemorySecretStore::default()),
             registry,
             config: SchedulerConfig::default(),
         },
     )
-    .expect("open posta")
+    .expect("open dandipost")
 }
 
 /// A query parameter of a URL, as written (the tests only read plain values).
@@ -456,7 +456,7 @@ fn query_param(url: &str, key: &str) -> String {
         .unwrap_or_else(|| panic!("no {key} in {url}"))
 }
 
-/// The browser coming back to Posta after the user approved.
+/// The browser coming back to Dandipost after the user approved.
 async fn browser_returns(redirect_uri: &str, code: &str, state: &str) -> u16 {
     reqwest::get(format!("{redirect_uri}?code={code}&state={state}"))
         .await
@@ -466,9 +466,9 @@ async fn browser_returns(redirect_uri: &str, code: &str, state: &str) -> u16 {
 }
 
 /// A connected mock-oauth channel (account a1), through the commands.
-async fn connect_mock_oauth(posta: &Posta) -> posta_core::Channel {
+async fn connect_mock_oauth(dandipost: &Dandipost) -> dandipost_core::Channel {
     let start = ops::begin_connect(
-        posta,
+        dandipost,
         serde_json::from_value(
             json!({"provider": "mock-oauth", "appFields": {"client_id": "cid"}}),
         )
@@ -476,7 +476,7 @@ async fn connect_mock_oauth(posta: &Posta) -> posta_core::Channel {
     )
     .await
     .unwrap();
-    let p = posta.clone();
+    let p = dandipost.clone();
     let sid = start.session_id.clone();
     let waiting =
         tokio::spawn(async move { ops::finish_connect(&p, SessionArgs { session_id: sid }).await });
@@ -487,7 +487,7 @@ async fn connect_mock_oauth(posta: &Posta) -> posta_core::Channel {
     );
     waiting.await.unwrap().unwrap();
     ops::choose_accounts(
-        posta,
+        dandipost,
         ChooseAccountsArgs {
             session_id: start.session_id,
             account_ids: vec!["a1".into()],
@@ -502,8 +502,8 @@ async fn connect_mock_oauth(posta: &Posta) -> posta_core::Channel {
 async fn providers_describe_oauth_settings_and_media_host() {
     let platform = fake_platform().await;
     let dir = tempfile::tempdir().unwrap();
-    let posta = open_oauth(dir.path(), &platform.uri());
-    let all = ops::providers(&posta).await.unwrap();
+    let dandipost = open_oauth(dir.path(), &platform.uri());
+    let all = ops::providers(&dandipost).await.unwrap();
     let info = all.iter().find(|p| p.id == "mock-oauth").expect("listed");
     // The JSON the UI reads.
     let v = serde_json::to_value(info).unwrap();
@@ -530,11 +530,11 @@ async fn providers_describe_oauth_settings_and_media_host() {
 async fn browser_sign_in_end_to_end_with_account_choice() {
     let platform = fake_platform().await;
     let dir = tempfile::tempdir().unwrap();
-    let posta = open_oauth(dir.path(), &platform.uri());
+    let dandipost = open_oauth(dir.path(), &platform.uri());
 
     // Missing app credentials: a readable sentence.
     let err = ops::begin_connect(
-        &posta,
+        &dandipost,
         BeginConnectArgs {
             provider: "mock-oauth".into(),
             app_fields: Default::default(),
@@ -549,7 +549,7 @@ async fn browser_sign_in_end_to_end_with_account_choice() {
         "Enter the client id of your Mock OAuth (testing) app"
     );
     let status = ops::oauth_app(
-        &posta,
+        &dandipost,
         ProviderArgs {
             provider: "mock-oauth".into(),
         },
@@ -563,7 +563,7 @@ async fn browser_sign_in_end_to_end_with_account_choice() {
         json!({"provider": "mock-oauth", "appFields": {"client_id": "cid", "client_secret": ""}}),
     )
     .unwrap();
-    let start = ops::begin_connect(&posta, args).await.unwrap();
+    let start = ops::begin_connect(&dandipost, args).await.unwrap();
     let start_json = serde_json::to_value(&start).unwrap();
     assert!(start_json["sessionId"].is_string());
     assert!(start_json["authUrl"]
@@ -573,7 +573,7 @@ async fn browser_sign_in_end_to_end_with_account_choice() {
     assert_eq!(query_param(&start.auth_url, "client_id"), "cid");
 
     // Waiting does not block: the call runs as a task while we play the browser.
-    let p = posta.clone();
+    let p = dandipost.clone();
     let sid = start.session_id.clone();
     let waiting =
         tokio::spawn(async move { ops::finish_connect(&p, SessionArgs { session_id: sid }).await });
@@ -594,15 +594,15 @@ async fn browser_sign_in_end_to_end_with_account_choice() {
     let args: ChooseAccountsArgs =
         serde_json::from_value(json!({"sessionId": start.session_id, "accountIds": ["a1", "a2"]}))
             .unwrap();
-    let chans = ops::choose_accounts(&posta, args).await.unwrap();
+    let chans = ops::choose_accounts(&dandipost, args).await.unwrap();
     assert_eq!(chans.len(), 2);
     assert_eq!(chans[0].name, "Page One");
     assert_eq!(chans[0].provider, "mock-oauth");
-    assert_eq!(ops::channels(&posta).await.unwrap().len(), 2);
+    assert_eq!(ops::channels(&dandipost).await.unwrap().len(), 2);
 
     // The app credentials are remembered (the secret is never returned).
     let status = ops::oauth_app(
-        &posta,
+        &dandipost,
         ProviderArgs {
             provider: "mock-oauth".into(),
         },
@@ -614,7 +614,7 @@ async fn browser_sign_in_end_to_end_with_account_choice() {
 
     // The session is gone; cancelling it again is not an error.
     ops::cancel_connect(
-        &posta,
+        &dandipost,
         SessionArgs {
             session_id: start.session_id,
         },
@@ -627,10 +627,10 @@ async fn browser_sign_in_end_to_end_with_account_choice() {
 async fn waiting_sign_in_can_be_cancelled_and_pasted_address_works() {
     let platform = fake_platform().await;
     let dir = tempfile::tempdir().unwrap();
-    let posta = open_oauth(dir.path(), &platform.uri());
+    let dandipost = open_oauth(dir.path(), &platform.uri());
     let begin = || {
         ops::begin_connect(
-            &posta,
+            &dandipost,
             BeginConnectArgs {
                 provider: "mock-oauth".into(),
                 app_fields: json!({"client_id": "cid"}).as_object().unwrap().clone(),
@@ -641,13 +641,13 @@ async fn waiting_sign_in_can_be_cancelled_and_pasted_address_works() {
 
     // Cancel while waiting: the waiting call ends with a `connect` error.
     let start = begin().await.unwrap();
-    let p = posta.clone();
+    let p = dandipost.clone();
     let sid = start.session_id.clone();
     let waiting =
         tokio::spawn(async move { ops::finish_connect(&p, SessionArgs { session_id: sid }).await });
     tokio::time::sleep(Duration::from_millis(50)).await;
     ops::cancel_connect(
-        &posta,
+        &dandipost,
         SessionArgs {
             session_id: start.session_id.clone(),
         },
@@ -667,7 +667,7 @@ async fn waiting_sign_in_can_be_cancelled_and_pasted_address_works() {
     // the right one connects.
     let start = begin().await.unwrap();
     let err = ops::finish_connect_with_url(
-        &posta,
+        &dandipost,
         FinishWithUrlArgs {
             session_id: start.session_id.clone(),
             url: format!("{}?code=c&state=nope", start.redirect_uri),
@@ -682,7 +682,9 @@ async fn waiting_sign_in_can_be_cancelled_and_pasted_address_works() {
         "url": format!("{}?code=c&state={state}", start.redirect_uri),
     }))
     .unwrap();
-    let outcome = ops::finish_connect_with_url(&posta, args).await.unwrap();
+    let outcome = ops::finish_connect_with_url(&dandipost, args)
+        .await
+        .unwrap();
     assert_eq!(
         serde_json::to_value(&outcome).unwrap()["status"],
         "chooseAccount"
@@ -690,7 +692,7 @@ async fn waiting_sign_in_can_be_cancelled_and_pasted_address_works() {
 
     // An unknown session reads as "not found".
     let err = ops::finish_connect(
-        &posta,
+        &dandipost,
         SessionArgs {
             session_id: "nope".into(),
         },
@@ -708,9 +710,9 @@ async fn waiting_sign_in_can_be_cancelled_and_pasted_address_works() {
 async fn refused_choice_has_a_code_and_reconnect_starts_with_granted_choices() {
     let platform = fake_platform().await;
     let dir = tempfile::tempdir().unwrap();
-    let posta = open_oauth(dir.path(), &platform.uri());
+    let dandipost = open_oauth(dir.path(), &platform.uri());
 
-    let info = ops::providers(&posta).await.unwrap();
+    let info = ops::providers(&dandipost).await.unwrap();
     let mock = info.iter().find(|p| p.id == "mock-oauth").unwrap();
     let opts = serde_json::to_value(&mock.oauth.as_ref().unwrap().optional_scopes).unwrap();
     assert_eq!(opts[0]["key"], "analytics");
@@ -724,12 +726,12 @@ async fn refused_choice_has_a_code_and_reconnect_starts_with_granted_choices() {
         "options": ["analytics"],
     }))
     .unwrap();
-    let start = ops::begin_connect(&posta, args).await.unwrap();
+    let start = ops::begin_connect(&dandipost, args).await.unwrap();
     assert_eq!(
         query_param(&start.auth_url, "scope"),
         "posts.write+offline+stats.read"
     );
-    let p = posta.clone();
+    let p = dandipost.clone();
     let sid = start.session_id.clone();
     let waiting =
         tokio::spawn(async move { ops::finish_connect(&p, SessionArgs { session_id: sid }).await });
@@ -748,12 +750,12 @@ async fn refused_choice_has_a_code_and_reconnect_starts_with_granted_choices() {
     assert_eq!(coded.params["app"], "Mock app");
 
     // The fake platform does not say what it granted: nothing is ticked.
-    let ch = connect_mock_oauth(&posta).await;
-    assert!(ops::granted_options(&posta, IdArgs { id: ch.id })
+    let ch = connect_mock_oauth(&dandipost).await;
+    assert!(ops::granted_options(&dandipost, IdArgs { id: ch.id })
         .await
         .unwrap()
         .is_empty());
-    let err = ops::granted_options(&posta, IdArgs { id: "nope".into() })
+    let err = ops::granted_options(&dandipost, IdArgs { id: "nope".into() })
         .await
         .unwrap_err();
     assert_eq!(err.code, "not_found");
@@ -763,8 +765,8 @@ async fn refused_choice_has_a_code_and_reconnect_starts_with_granted_choices() {
 async fn validate_predict_tool_and_media_host_required() {
     let platform = fake_platform().await;
     let dir = tempfile::tempdir().unwrap();
-    let posta = open_oauth(dir.path(), &platform.uri());
-    let ch = connect_mock_oauth(&posta).await;
+    let dandipost = open_oauth(dir.path(), &platform.uri());
+    let ch = connect_mock_oauth(&dandipost).await;
 
     let in_2h = chrono::Utc::now() + chrono::Duration::hours(2);
     let post = |settings: Value, media: Vec<String>, thread: Vec<ThreadItem>| -> NewPost {
@@ -781,13 +783,13 @@ async fn validate_predict_tool_and_media_host_required() {
     };
 
     // Settings are checked against the provider's fields.
-    let err = ops::validate_post(&posta, post(json!({}), vec![], vec![]))
+    let err = ops::validate_post(&dandipost, post(json!({}), vec![], vec![]))
         .await
         .unwrap_err();
     assert_eq!(err.code, "invalid");
     assert_eq!(err.message, "Mock OAuth (testing): Visibility is required");
     ops::validate_post(
-        &posta,
+        &dandipost,
         post(json!({"visibility": "public"}), vec![], vec![]),
     )
     .await
@@ -797,7 +799,7 @@ async fn validate_predict_tool_and_media_host_required() {
     let png = dir.path().join("pic.png");
     std::fs::write(&png, PNG).unwrap();
     let m = ops::import_media(
-        &posta,
+        &dandipost,
         ImportMediaArgs {
             path: png.to_string_lossy().into(),
         },
@@ -805,7 +807,7 @@ async fn validate_predict_tool_and_media_host_required() {
     .await
     .unwrap();
     let err = ops::validate_post(
-        &posta,
+        &dandipost,
         post(json!({"visibility": "public"}), vec![m.id.clone()], vec![]),
     )
     .await
@@ -814,7 +816,7 @@ async fn validate_predict_tool_and_media_host_required() {
     assert!(err.message.contains("storage bucket"), "{err}");
 
     // Two hours ahead: the platform holds it. With a thread: this computer.
-    let from = ops::predict_send_from(&posta, post(json!({}), vec![], vec![]))
+    let from = ops::predict_send_from(&dandipost, post(json!({}), vec![], vec![]))
         .await
         .unwrap();
     assert_eq!(from[&ch.id], SendFrom::Platform);
@@ -827,7 +829,7 @@ async fn validate_predict_tool_and_media_host_required() {
         media: vec![],
         delay_minutes: Some(5),
     };
-    let from = ops::predict_send_from(&posta, post(json!({}), vec![], vec![reply]))
+    let from = ops::predict_send_from(&dandipost, post(json!({}), vec![], vec![reply]))
         .await
         .unwrap();
     assert_eq!(from[&ch.id], SendFrom::ThisComputer);
@@ -835,13 +837,13 @@ async fn validate_predict_tool_and_media_host_required() {
     // A dynamic setting list through the provider tool.
     let args: RunToolArgs =
         serde_json::from_value(json!({"channelId": ch.id, "tool": "boards"})).unwrap();
-    let boards = ops::run_provider_tool(&posta, args).await.unwrap();
+    let boards = ops::run_provider_tool(&dandipost, args).await.unwrap();
     assert_eq!(
         boards,
         json!([{"value": "b1", "label": "Recipes"}, {"value": "b2", "label": "Travel"}])
     );
     let err = ops::run_provider_tool(
-        &posta,
+        &dandipost,
         RunToolArgs {
             channel_id: ch.id.clone(),
             tool: "nope".into(),
@@ -855,7 +857,7 @@ async fn validate_predict_tool_and_media_host_required() {
     // Mention search: this platform has none, which is said in a sentence.
     let args: SearchMentionsArgs =
         serde_json::from_value(json!({"channelId": ch.id, "query": "@ada"})).unwrap();
-    let err = ops::search_mentions(&posta, args).await.unwrap_err();
+    let err = ops::search_mentions(&dandipost, args).await.unwrap_err();
     assert_eq!(err.code, "invalid");
     assert!(err.message.contains("can't search"), "{}", err.message);
 }
@@ -863,11 +865,11 @@ async fn validate_predict_tool_and_media_host_required() {
 #[tokio::test(flavor = "multi_thread")]
 async fn media_bucket_settings_round_trip() {
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
-    assert_eq!(ops::media_bucket(&posta).await.unwrap(), None);
+    let dandipost = open(dir.path());
+    assert_eq!(ops::media_bucket(&dandipost).await.unwrap(), None);
 
     // Testing with nothing saved: the typed "set one up" error.
-    let err = ops::test_media_bucket(&posta, TestBucketArgs::default())
+    let err = ops::test_media_bucket(&dandipost, TestBucketArgs::default())
         .await
         .unwrap_err();
     assert_eq!(err.code, "media_host_required");
@@ -876,28 +878,28 @@ async fn media_bucket_settings_round_trip() {
     let args: BucketArgs = serde_json::from_value(json!({"config": {
         "endpoint": "http://127.0.0.1:9",
         "region": "auto",
-        "bucket": "posta-media",
+        "bucket": "dandipost-media",
         "accessKeyId": "AKID",
         "secretAccessKey": "shh",
         "publicBaseUrl": null,
     }}))
     .unwrap();
-    let saved = ops::set_media_bucket(&posta, args).await.unwrap();
-    assert_eq!(saved.bucket, "posta-media");
+    let saved = ops::set_media_bucket(&dandipost, args).await.unwrap();
+    assert_eq!(saved.bucket, "dandipost-media");
     assert_eq!(saved.secret_access_key, "", "the secret is never returned");
-    let back = ops::media_bucket(&posta).await.unwrap().expect("saved");
+    let back = ops::media_bucket(&dandipost).await.unwrap().expect("saved");
     assert_eq!(back.access_key_id, "AKID");
     assert_eq!(back.secret_access_key, "");
 
     // Nothing listens on port 9: the test fails with a sentence.
-    let err = ops::test_media_bucket(&posta, TestBucketArgs { config: None })
+    let err = ops::test_media_bucket(&dandipost, TestBucketArgs { config: None })
         .await
         .unwrap_err();
     assert_eq!(err.code, "invalid");
     assert!(!err.message.is_empty());
 
-    ops::clear_media_bucket(&posta).await.unwrap();
-    assert_eq!(ops::media_bucket(&posta).await.unwrap(), None);
+    ops::clear_media_bucket(&dandipost).await.unwrap();
+    assert_eq!(ops::media_bucket(&dandipost).await.unwrap(), None);
 }
 
 // ------------------------------------------------------------------ through IPC
@@ -908,16 +910,16 @@ async fn media_bucket_settings_round_trip() {
 /// own thread while the test plays the browser, as the UI does.
 #[test]
 fn sign_in_through_tauri_ipc() {
-    use posta_desktop_lib::commands;
+    use dandipost_desktop_lib::commands;
     use tauri::ipc::{CallbackFn, InvokeBody};
     use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
     use tauri::webview::InvokeRequest;
 
     let platform = tauri::async_runtime::block_on(fake_platform());
     let dir = tempfile::tempdir().unwrap();
-    let posta = open_oauth(dir.path(), &platform.uri());
+    let dandipost = open_oauth(dir.path(), &platform.uri());
     let app = mock_builder()
-        .manage(posta)
+        .manage(dandipost)
         .invoke_handler(tauri::generate_handler![
             commands::providers,
             commands::channels,
@@ -1052,12 +1054,12 @@ fn sign_in_through_tauri_ipc() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn saved_threads_family_sign_in_page_and_disconnect() {
-    use posta_desktop_lib::commands::{SaveThreadArgs, SignInPageArgs};
+    use dandipost_desktop_lib::commands::{SaveThreadArgs, SignInPageArgs};
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
+    let dandipost = open(dir.path());
     let fields = json!({ "name": "Threader" }).as_object().unwrap().clone();
     let ch = ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock".into(),
             fields,
@@ -1066,7 +1068,7 @@ async fn saved_threads_family_sign_in_page_and_disconnect() {
     .await
     .unwrap();
     let posts = ops::create_post(
-        &posta,
+        &dandipost,
         NewPost {
             channel_ids: vec![ch.id.clone()],
             content: "first".into(),
@@ -1091,10 +1093,10 @@ async fn saved_threads_family_sign_in_page_and_disconnect() {
         ]
     }))
     .unwrap();
-    let saved = ops::save_thread(&posta, args).await.unwrap();
+    let saved = ops::save_thread(&dandipost, args).await.unwrap();
     assert_eq!(saved.len(), 3);
     let fam = ops::post_family(
-        &posta,
+        &dandipost,
         IdArgs {
             id: posts[0].id.clone(),
         },
@@ -1107,7 +1109,7 @@ async fn saved_threads_family_sign_in_page_and_disconnect() {
 
     // Validation per channel.
     let checks = ops::validate_post_all(
-        &posta,
+        &dandipost,
         NewPost {
             channel_ids: vec![ch.id.clone()],
             content: "x".repeat(501),
@@ -1122,36 +1124,39 @@ async fn saved_threads_family_sign_in_page_and_disconnect() {
     let set: SignInPageArgs =
         serde_json::from_value(json!({ "url": "https://example.org/oauth/" })).unwrap();
     assert_eq!(
-        ops::set_sign_in_page_url(&posta, set)
+        ops::set_sign_in_page_url(&dandipost, set)
             .await
             .unwrap()
             .as_deref(),
         Some("https://example.org/oauth/")
     );
     let off: SignInPageArgs = serde_json::from_value(json!({ "url": "" })).unwrap();
-    assert_eq!(ops::set_sign_in_page_url(&posta, off).await.unwrap(), None);
-    assert_eq!(ops::sign_in_page_url(&posta).await.unwrap(), None);
+    assert_eq!(
+        ops::set_sign_in_page_url(&dandipost, off).await.unwrap(),
+        None
+    );
+    assert_eq!(ops::sign_in_page_url(&dandipost).await.unwrap(), None);
     let bad: SignInPageArgs =
         serde_json::from_value(json!({ "url": "http://example.org/" })).unwrap();
     assert_eq!(
-        ops::set_sign_in_page_url(&posta, bad)
+        ops::set_sign_in_page_url(&dandipost, bad)
             .await
             .unwrap_err()
             .code,
         "invalid"
     );
     let reset: SignInPageArgs = serde_json::from_value(json!({ "url": null })).unwrap();
-    assert!(ops::set_sign_in_page_url(&posta, reset)
+    assert!(ops::set_sign_in_page_url(&dandipost, reset)
         .await
         .unwrap()
         .is_some());
 
     // Disconnecting the mock: no revoke endpoint.
-    let r = ops::disconnect_channel(&posta, IdArgs { id: ch.id.clone() })
+    let r = ops::disconnect_channel(&dandipost, IdArgs { id: ch.id.clone() })
         .await
         .unwrap();
     assert!(!r.revoke_supported);
-    assert!(ops::channels(&posta).await.unwrap().is_empty());
+    assert!(ops::channels(&dandipost).await.unwrap().is_empty());
 }
 
 /// What the app says before a scheduled post is deleted, or its channel
@@ -1159,10 +1164,10 @@ async fn saved_threads_family_sign_in_page_and_disconnect() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_app_can_ask_what_the_platform_holds() {
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
+    let dandipost = open(dir.path());
     let fields = json!({ "name": "Studio", "pieces": "1" });
     let ch = ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock-upload".into(),
             fields: fields.as_object().unwrap().clone(),
@@ -1177,39 +1182,43 @@ async fn the_app_can_ask_what_the_platform_holds() {
         "publishAt": chrono::Utc::now() + chrono::Duration::days(1),
     }))
     .unwrap();
-    let post = ops::create_post(&posta, n).await.unwrap().remove(0);
+    let post = ops::create_post(&dandipost, n).await.unwrap().remove(0);
     let id = |s: &str| IdArgs { id: s.into() };
-    assert_eq!(ops::held_by(&posta, id(&post.id)).await.unwrap(), None);
-    assert_eq!(ops::held_count(&posta, id(&ch.id)).await.unwrap(), 0);
+    assert_eq!(ops::held_by(&dandipost, id(&post.id)).await.unwrap(), None);
+    assert_eq!(ops::held_count(&dandipost, id(&ch.id)).await.unwrap(), 0);
 
     for _ in 0..200 {
-        posta.tick().await.unwrap();
-        if ops::held_by(&posta, id(&post.id)).await.unwrap().is_some() {
+        dandipost.tick().await.unwrap();
+        if ops::held_by(&dandipost, id(&post.id))
+            .await
+            .unwrap()
+            .is_some()
+        {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let held = ops::held_by(&posta, id(&post.id)).await.unwrap();
+    let held = ops::held_by(&dandipost, id(&post.id)).await.unwrap();
     assert_eq!(
         serde_json::to_value(held).unwrap(),
         json!({ "platform": "Mock uploads (testing)", "deletedThere": true })
     );
-    assert_eq!(ops::held_count(&posta, id(&ch.id)).await.unwrap(), 1);
+    assert_eq!(ops::held_count(&dandipost, id(&ch.id)).await.unwrap(), 1);
 }
 
 /// Series, copies and the library through the commands, with the JSON the
 /// frontend sends.
 #[tokio::test(flavor = "multi_thread")]
 async fn series_copies_and_library_through_commands() {
-    use posta_desktop_lib::commands::{
+    use dandipost_desktop_lib::commands::{
         CopyPostArgs, CreateSeriesArgs, SaveSetArgs, SaveSignatureArgs, SaveTagArgs,
         SaveTemplateArgs, SetPostTagsArgs, UpdateSeriesArgs,
     };
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
+    let dandipost = open(dir.path());
     let fields = json!({ "name": "Repeater" }).as_object().unwrap().clone();
     let ch = ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock".into(),
             fields,
@@ -1230,23 +1239,23 @@ async fn series_copies_and_library_through_commands() {
         "tags": ["Tips"],
     }))
     .unwrap();
-    let made = ops::create_series(&posta, args).await.unwrap();
+    let made = ops::create_series(&dandipost, args).await.unwrap();
     assert_eq!(made.posts.len(), 1);
     let v = serde_json::to_value(&made).unwrap();
     assert_eq!(v["posts"][0]["seriesId"], v["series"]["id"]);
     assert_eq!(v["posts"][0]["tags"][0], "Tips");
     assert_eq!(v["series"]["upcoming"].as_array().unwrap().len(), 5);
     let sid = made.series.id.clone();
-    assert_eq!(ops::list_series(&posta).await.unwrap().len(), 1);
+    assert_eq!(ops::list_series(&dandipost).await.unwrap().len(), 1);
 
     // Tag filter on list_posts.
     let tagged: ListPostsArgs = serde_json::from_value(json!({ "tag": "tips" })).unwrap();
-    assert_eq!(ops::list_posts(&posta, tagged).await.unwrap().len(), 1);
+    assert_eq!(ops::list_posts(&dandipost, tagged).await.unwrap().len(), 1);
     let other: ListPostsArgs = serde_json::from_value(json!({ "tag": "news" })).unwrap();
-    assert!(ops::list_posts(&posta, other).await.unwrap().is_empty());
+    assert!(ops::list_posts(&dandipost, other).await.unwrap().is_empty());
 
     let change = ops::update_series(
-        &posta,
+        &dandipost,
         serde_json::from_value::<UpdateSeriesArgs>(json!({
             "id": sid,
             "patch": { "repeat": { "kind": "weekly", "weekdays": [1, 3] } }
@@ -1257,12 +1266,12 @@ async fn series_copies_and_library_through_commands() {
     .unwrap();
     assert!(matches!(
         change.series.repeat,
-        posta_core::Repeat::Weekly { .. }
+        dandipost_core::Repeat::Weekly { .. }
     ));
 
     // The edit replaced the upcoming occurrence with a new post.
     assert_eq!(change.replaced, 1);
-    let occurrence = ops::list_posts(&posta, ListPostsArgs::default())
+    let occurrence = ops::list_posts(&dandipost, ListPostsArgs::default())
         .await
         .unwrap()
         .into_iter()
@@ -1272,7 +1281,7 @@ async fn series_copies_and_library_through_commands() {
 
     // Duplicate the occurrence as a draft, then retag the copy.
     let copy = ops::copy_post(
-        &posta,
+        &dandipost,
         serde_json::from_value::<CopyPostArgs>(json!({
             "id": occurrence.id,
             "copy": { "kind": "duplicate" }
@@ -1288,7 +1297,7 @@ async fn series_copies_and_library_through_commands() {
         Some(occurrence.id.as_str())
     );
     let retagged = ops::set_post_tags(
-        &posta,
+        &dandipost,
         SetPostTagsArgs {
             id: copy[0].id.clone(),
             tags: vec!["News".into()],
@@ -1298,14 +1307,14 @@ async fn series_copies_and_library_through_commands() {
     .unwrap();
     assert_eq!(retagged.tags, vec!["News".to_string()]);
 
-    let stopped = ops::stop_series(&posta, IdArgs { id: sid.clone() })
+    let stopped = ops::stop_series(&dandipost, IdArgs { id: sid.clone() })
         .await
         .unwrap();
     assert!(stopped.series.stopped_at.is_some());
 
     // Library.
     let tag = ops::save_tag(
-        &posta,
+        &dandipost,
         serde_json::from_value::<SaveTagArgs>(
             json!({ "tag": { "name": "Launch", "color": "#2563eb" } }),
         )
@@ -1313,17 +1322,17 @@ async fn series_copies_and_library_through_commands() {
     )
     .await
     .unwrap();
-    assert!(ops::list_tags(&posta)
+    assert!(ops::list_tags(&dandipost)
         .await
         .unwrap()
         .iter()
         .any(|t| t.id == tag.id));
-    ops::delete_tag(&posta, IdArgs { id: tag.id })
+    ops::delete_tag(&dandipost, IdArgs { id: tag.id })
         .await
         .unwrap();
 
     let tpl = ops::save_template(
-        &posta,
+        &dandipost,
         serde_json::from_value::<SaveTemplateArgs>(
             json!({ "template": { "name": "Intro", "content": "Hello {name}" } }),
         )
@@ -1331,13 +1340,13 @@ async fn series_copies_and_library_through_commands() {
     )
     .await
     .unwrap();
-    assert_eq!(ops::list_templates(&posta).await.unwrap().len(), 1);
-    ops::delete_template(&posta, IdArgs { id: tpl.id })
+    assert_eq!(ops::list_templates(&dandipost).await.unwrap().len(), 1);
+    ops::delete_template(&dandipost, IdArgs { id: tpl.id })
         .await
         .unwrap();
 
     let sig = ops::save_signature(
-        &posta,
+        &dandipost,
         serde_json::from_value::<SaveSignatureArgs>(json!({
             "signature": { "name": "Short", "content": "-- Mark", "autoAdd": true }
         }))
@@ -1346,13 +1355,13 @@ async fn series_copies_and_library_through_commands() {
     .await
     .unwrap();
     assert!(sig.auto_add);
-    assert_eq!(ops::list_signatures(&posta).await.unwrap().len(), 1);
-    ops::delete_signature(&posta, IdArgs { id: sig.id })
+    assert_eq!(ops::list_signatures(&dandipost).await.unwrap().len(), 1);
+    ops::delete_signature(&dandipost, IdArgs { id: sig.id })
         .await
         .unwrap();
 
     let set = ops::save_set(
-        &posta,
+        &dandipost,
         serde_json::from_value::<SaveSetArgs>(json!({
             "set": { "name": "Launch day", "post": { "channelIds": [ch.id], "content": "We are live" } }
         }))
@@ -1361,22 +1370,22 @@ async fn series_copies_and_library_through_commands() {
     .await
     .unwrap();
     assert_eq!(
-        ops::list_sets(&posta).await.unwrap()[0].post.content,
+        ops::list_sets(&dandipost).await.unwrap()[0].post.content,
         "We are live"
     );
-    ops::delete_set(&posta, IdArgs { id: set.id })
+    ops::delete_set(&dandipost, IdArgs { id: set.id })
         .await
         .unwrap();
-    assert!(ops::list_sets(&posta).await.unwrap().is_empty());
+    assert!(ops::list_sets(&dandipost).await.unwrap().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn analytics_commands_answer_not_available_for_the_mock() {
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
+    let dandipost = open(dir.path());
     let fields = json!({ "name": "Stats" }).as_object().unwrap().clone();
     let ch = ops::add_channel(
-        &posta,
+        &dandipost,
         AddChannelArgs {
             provider: "mock".into(),
             fields,
@@ -1385,7 +1394,7 @@ async fn analytics_commands_answer_not_available_for_the_mock() {
     .await
     .unwrap();
     let a = ops::channel_analytics(
-        &posta,
+        &dandipost,
         ChannelAnalyticsArgs {
             channel_id: ch.id.clone(),
             days: 7,
@@ -1399,7 +1408,7 @@ async fn analytics_commands_answer_not_available_for_the_mock() {
     assert_eq!(v["channelId"], json!(ch.id));
     assert!(v["reason"].as_str().unwrap().contains("statistics"));
 
-    let post = posta
+    let post = dandipost
         .create_post(NewPost {
             channel_ids: vec![ch.id.clone()],
             content: "Hi".into(),
@@ -1409,7 +1418,7 @@ async fn analytics_commands_answer_not_available_for_the_mock() {
         .unwrap()
         .remove(0);
     let p = ops::post_analytics(
-        &posta,
+        &dandipost,
         PostAnalyticsArgs {
             post_id: post.id,
             refresh: true,
@@ -1423,7 +1432,7 @@ async fn analytics_commands_answer_not_available_for_the_mock() {
     );
 
     let err = ops::channel_analytics(
-        &posta,
+        &dandipost,
         ChannelAnalyticsArgs {
             channel_id: "nope".into(),
             days: 7,
@@ -1441,8 +1450,8 @@ async fn analytics_commands_answer_not_available_for_the_mock() {
 /// workspace's folder at run time.
 #[test]
 fn the_picker_list_comes_from_the_core_and_no_media_is_exposed_statically() {
-    let offered = posta_desktop_lib::commands::media_extensions(Default::default());
-    assert_eq!(offered, posta_core::media::PICKER_EXTENSIONS);
+    let offered = dandipost_desktop_lib::commands::media_extensions(Default::default());
+    assert_eq!(offered, dandipost_core::media::PICKER_EXTENSIONS);
     for ext in &offered {
         let as_stored = match *ext {
             "jpeg" => "jpg",
@@ -1450,7 +1459,7 @@ fn the_picker_list_comes_from_the_core_and_no_media_is_exposed_statically() {
             e => e,
         };
         assert!(
-            posta_core::media::ALLOWED
+            dandipost_core::media::ALLOWED
                 .iter()
                 .any(|(_, e)| *e == as_stored),
             "the picker offers .{ext}, which the core refuses"
@@ -1475,13 +1484,13 @@ fn the_picker_list_comes_from_the_core_and_no_media_is_exposed_statically() {
 /// The Channels screen's Mastodon sign-in: the provider list says how
 /// (scopes, redirect), and an address on this computer or a private
 /// network is refused before anything is sent (the sign-in itself is
-/// tested in posta-core, `tests/mastodon_sign_in.rs`).
+/// tested in dandipost-core, `tests/mastodon_sign_in.rs`).
 #[tokio::test(flavor = "multi_thread")]
 async fn mastodon_server_sign_in_is_described_and_checks_the_address() {
-    use posta_desktop_lib::commands::BeginServerConnectArgs;
+    use dandipost_desktop_lib::commands::BeginServerConnectArgs;
     let dir = tempfile::tempdir().unwrap();
-    let posta = open(dir.path());
-    let providers = ops::providers(&posta).await.unwrap();
+    let dandipost = open(dir.path());
+    let providers = ops::providers(&dandipost).await.unwrap();
     let m = providers.iter().find(|p| p.id == "mastodon").unwrap();
     let ssi = m.server_sign_in.as_ref().unwrap();
     assert!(ssi.scopes.contains(&"write:statuses".to_string()));
@@ -1490,7 +1499,7 @@ async fn mastodon_server_sign_in_is_described_and_checks_the_address() {
     assert_eq!(json["serverSignIn"]["example"], "mastodon.social");
     for server in ["192.168.1.5", "localhost", "http://mastodon.social", ""] {
         let err = ops::begin_server_connect(
-            &posta,
+            &dandipost,
             BeginServerConnectArgs {
                 provider: "mastodon".into(),
                 server: server.into(),

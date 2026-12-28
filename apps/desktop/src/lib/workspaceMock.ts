@@ -3,10 +3,10 @@
 // restarts into the other workspace. The preview's posts and channels are
 // the same sample data in every workspace.
 
-import { PostaError } from "./errors";
+import { DandipostError } from "./errors";
 import type { Workspace, WorkspaceInput } from "./workspaceTypes";
 
-const KEY = "posta.mock.workspaces";
+const KEY = "dandipost.mock.workspaces";
 const delay = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
 interface Stored {
@@ -37,18 +37,18 @@ const view = (s: Stored): Workspace[] =>
     ...w,
     current: w.id === s.current,
     isDefault: w.id === "default",
-    path: w.id === "default" ? "~/Library/Application Support/posta" : `~/Library/Application Support/posta/workspaces/${w.id}`,
+    path: w.id === "default" ? "~/Library/Application Support/dandipost" : `~/Library/Application Support/dandipost/workspaces/${w.id}`,
   }));
 
 function clean(s: Stored, input: WorkspaceInput, except?: string): WorkspaceInput {
   const name = input.name.trim().replace(/\s+/g, " ");
-  if (!name) throw new PostaError("invalid", "Give the workspace a name.");
-  if (name.length > 60) throw new PostaError("invalid", "Keep the workspace name under 60 characters.");
+  if (!name) throw new DandipostError("invalid", "Give the workspace a name.");
+  if (name.length > 60) throw new DandipostError("invalid", "Keep the workspace name under 60 characters.");
   if (s.list.some((w) => w.id !== except && w.name.toLowerCase() === name.toLowerCase()))
-    throw new PostaError("invalid", `There is already a workspace called "${name}". Pick another name.`);
+    throw new DandipostError("invalid", `There is already a workspace called "${name}". Pick another name.`);
   const emoji = input.emoji?.trim() || null;
   if (emoji && ([...new Intl.Segmenter().segment(emoji)].length !== 1 || /[\p{L}\p{N}]/u.test(emoji)))
-    throw new PostaError("invalid", "Use a single emoji.");
+    throw new DandipostError("invalid", "Use a single emoji.");
   return { name, color: input.color, emoji };
 }
 
@@ -69,7 +69,7 @@ export const workspaceMock = {
     await delay();
     const s = load();
     const i = s.list.findIndex((w) => w.id === args.id);
-    if (i < 0) throw new PostaError("not_found", "Could not find that workspace. It may have been deleted.");
+    if (i < 0) throw new DandipostError("not_found", "Could not find that workspace. It may have been deleted.");
     s.list[i] = { ...s.list[i], ...clean(s, args.workspace, args.id) };
     save(s);
     return view(s)[i];
@@ -77,7 +77,7 @@ export const workspaceMock = {
   async switch_workspace(args: { id: string }): Promise<Workspace> {
     await delay();
     const s = load();
-    if (!s.list.some((w) => w.id === args.id)) throw new PostaError("not_found", "Could not find that workspace. It may have been deleted.");
+    if (!s.list.some((w) => w.id === args.id)) throw new DandipostError("not_found", "Could not find that workspace. It may have been deleted.");
     s.current = args.id;
     save(s);
     // The app restarts into it; the preview reloads.
@@ -88,10 +88,10 @@ export const workspaceMock = {
     await delay(400);
     const s = load();
     const w = view(s).find((x) => x.id === args.id);
-    if (!w) throw new PostaError("not_found", "Could not find that workspace. It may have been deleted.");
-    if (w.isDefault) throw new PostaError("invalid", "The Default workspace can’t be deleted.");
-    if (w.current) throw new PostaError("invalid", "Switch to another workspace before deleting this one.");
-    if (args.confirmName.trim() !== w.name) throw new PostaError("invalid", `Type the workspace name, ${w.name}, to delete it.`);
+    if (!w) throw new DandipostError("not_found", "Could not find that workspace. It may have been deleted.");
+    if (w.isDefault) throw new DandipostError("invalid", "The Default workspace can’t be deleted.");
+    if (w.current) throw new DandipostError("invalid", "Switch to another workspace before deleting this one.");
+    if (args.confirmName.trim() !== w.name) throw new DandipostError("invalid", `Type the workspace name, ${w.name}, to delete it.`);
     s.list = s.list.filter((x) => x.id !== args.id);
     save(s);
     return w;

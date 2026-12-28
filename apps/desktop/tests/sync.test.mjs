@@ -44,27 +44,27 @@ test("a computer that was removed, or has the old keys, is asked for a code", ()
   assert.equal(needsNewCode(status()), false);
 });
 
-const relay = (more = {}) => ({ setUp: true, bucket: "posta-media", deployedVersion: 9, bundledVersion: 9, updateAvailable: false, ...more });
+const relay = (more = {}) => ({ setUp: true, bucket: "dandipost-media", deployedVersion: 9, bundledVersion: 9, updateAvailable: false, ...more });
 
 test("setting up says what is there and names the one thing to do next", () => {
   const steps = (r, bucket) => setupSteps(r, bucket).map((s) => `${s.id}:${s.done ? "done" : s.next ? "next" : "later"}`);
   assert.deepEqual(steps(relay({ setUp: false, bucket: null, deployedVersion: null }), null), ["relay:next", "bucket:later", "update:later"]);
   assert.deepEqual(steps(relay({ bucket: null }), null), ["relay:done", "bucket:next", "update:later"]);
   // The bucket came after the relay: the relay has to be told.
-  assert.deepEqual(steps(relay({ bucket: null }), "posta-media"), ["relay:done", "bucket:done", "update:next"]);
-  assert.deepEqual(steps(relay({ deployedVersion: 8, updateAvailable: true }), "posta-media"), ["relay:done", "bucket:done", "update:next"]);
-  assert.deepEqual(steps(relay(), "posta-media"), ["relay:done", "bucket:done", "update:done"]);
+  assert.deepEqual(steps(relay({ bucket: null }), "dandipost-media"), ["relay:done", "bucket:done", "update:next"]);
+  assert.deepEqual(steps(relay({ deployedVersion: 8, updateAvailable: true }), "dandipost-media"), ["relay:done", "bucket:done", "update:next"]);
+  assert.deepEqual(steps(relay(), "dandipost-media"), ["relay:done", "bucket:done", "update:done"]);
 });
 
-test("a relay from a newer Posta needs no update", () => {
-  assert.equal(setupSteps(relay({ deployedVersion: 10 }), "posta-media").every((s) => s.done), true);
+test("a relay from a newer Dandipost needs no update", () => {
+  assert.equal(setupSteps(relay({ deployedVersion: 10 }), "dandipost-media").every((s) => s.done), true);
 });
 
 // ---------------------------------------------------------------- the guide for a lost computer
 
 const lost = (more = {}) => ({ computer: "Laptop", finished: true, waiting: [], newToken: false, oldTokenWorks: true, tokenUrl: "https://dash.cloudflare.com/", ...more });
 
-test("the lost computer's guide ticks off what Posta can see", () => {
+test("the lost computer's guide ticks off what Dandipost can see", () => {
   assert.equal(guideCheck("new_token", lost()), "todo");
   assert.equal(guideCheck("new_token", lost({ newToken: true })), "done");
   // Before there is a new token, the old one has to work.
@@ -76,7 +76,7 @@ test("the lost computer's guide ticks off what Posta can see", () => {
   assert.equal(guideCheck("computers_back", lost()), "done");
 });
 
-test("every check in the guide is one Posta knows", () => {
+test("every check in the guide is one Dandipost knows", () => {
   const guide = JSON.parse(readFileSync(new URL("../../../docs/guides/steps.json", import.meta.url), "utf8"))["sync-lost-computer"];
   const checks = guide.steps.map((s) => s.check).filter(Boolean);
   assert.deepEqual(checks, ["new_token", "old_token", "computers_back"]);
@@ -117,7 +117,7 @@ test("a post that changed while it was open is noticed, its progress isn't", () 
 });
 
 test("every synced setting has a name a person knows", () => {
-  const rust = readFileSync(new URL("../../../crates/posta-core/src/sync/records.rs", import.meta.url), "utf8");
+  const rust = readFileSync(new URL("../../../crates/dandipost-core/src/sync/records.rs", import.meta.url), "utf8");
   const list = rust.split("SYNCED_SETTINGS: &[&str] = &[")[1].split("];")[0];
   const count = list.split(",").filter((l) => l.trim()).length;
   assert.equal(Object.keys(SETTING_NAMES).length, count);

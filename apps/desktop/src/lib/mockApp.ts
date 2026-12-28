@@ -2,7 +2,7 @@
 // notifications, time zone). Same shapes as app_commands.rs. Nothing is
 // sent: "Send test" only checks the fields.
 
-import { PostaError } from "./errors";
+import { DandipostError } from "./errors";
 import type { EmailSettings, NotificationSettings, Theme, TimeZoneSetting } from "./types";
 
 const delay = (ms = 150) => new Promise((r) => setTimeout(r, ms));
@@ -25,7 +25,7 @@ const allZones = (): string[] => {
   return ["UTC", "America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Paris", "Asia/Tokyo", "Australia/Sydney"];
 };
 
-const ZONE_KEY = "posta.mock.timeZone";
+const ZONE_KEY = "dandipost.mock.timeZone";
 let zone: string | null = (() => {
   try {
     return localStorage.getItem(ZONE_KEY);
@@ -45,13 +45,13 @@ const ADDRESS = /^([^<>]*<)?[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>?$/;
 
 function checkEmail(s: EmailSettings): EmailSettings {
   const host = s.host.trim();
-  if (!host) throw new PostaError("invalid", "Fill in the mail server.");
-  if (/[/\s]/.test(host)) throw new PostaError("invalid", "The mail server is a host name such as smtp.example.com, without https:// or a path.");
+  if (!host) throw new DandipostError("invalid", "Fill in the mail server.");
+  if (/[/\s]/.test(host)) throw new DandipostError("invalid", "The mail server is a host name such as smtp.example.com, without https:// or a path.");
   for (const [field, v] of [
     ["sender", s.from],
     ["recipient", s.to],
   ] as const) {
-    if (!ADDRESS.test(v.trim())) throw new PostaError("invalid", `The ${field} address \`${v.trim()}\` doesn’t look like an email address.`);
+    if (!ADDRESS.test(v.trim())) throw new DandipostError("invalid", `The ${field} address \`${v.trim()}\` doesn’t look like an email address.`);
   }
   const port = s.port || (s.security === "tls" ? 465 : s.security === "starttls" ? 587 : 25);
   return { ...s, host, port, from: s.from.trim(), to: s.to.trim(), username: s.username.trim() };
@@ -68,7 +68,7 @@ export const appMock = {
     if (!want) zone = null;
     else {
       const found = allZones().find((z) => z.toLowerCase() === want.toLowerCase());
-      if (!found) throw new PostaError("invalid", `Unknown time zone \`${want}\`. Use a name such as Europe/London or America/New_York.`);
+      if (!found) throw new DandipostError("invalid", `Unknown time zone \`${want}\`. Use a name such as Europe/London or America/New_York.`);
       zone = found;
     }
     try {
@@ -119,7 +119,7 @@ export const appMock = {
   async send_test_email(args: { settings: EmailSettings | null }): Promise<string> {
     await delay(700);
     const s = args.settings ? checkEmail(args.settings) : email;
-    if (!s) throw new PostaError("invalid", "Set up email first.");
+    if (!s) throw new DandipostError("invalid", "Set up email first.");
     return s.to;
   },
 };

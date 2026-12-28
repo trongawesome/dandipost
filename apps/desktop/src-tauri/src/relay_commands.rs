@@ -3,8 +3,8 @@
 //! the work in [`ops`]. The Cloudflare token goes from the form to the core,
 //! which keeps it in the OS keychain; no command returns it.
 
-use posta_core::relay::{RelayCheck, RelayForget, RelayStatus, SetupGuide};
-use posta_core::{Posta, SendFrom};
+use dandipost_core::relay::{RelayCheck, RelayForget, RelayStatus, SetupGuide};
+use dandipost_core::{Dandipost, SendFrom};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -39,50 +39,50 @@ pub struct RelayRoute {
 pub mod ops {
     use super::*;
 
-    pub async fn relay_status(p: &Posta) -> CmdResult<RelayStatus> {
+    pub async fn relay_status(p: &Dandipost) -> CmdResult<RelayStatus> {
         p.relay_status().await.map_err(message)
     }
 
     pub fn relay_setup_guide() -> SetupGuide {
-        posta_core::relay::setup_guide()
+        dandipost_core::relay::setup_guide()
     }
 
-    pub async fn relay_connect(p: &Posta, a: RelayConnectArgs) -> CmdResult<RelayStatus> {
+    pub async fn relay_connect(p: &Dandipost, a: RelayConnectArgs) -> CmdResult<RelayStatus> {
         p.relay_connect(&a.token, a.account_id.as_deref(), a.replace)
             .await
             .map_err(message)
     }
 
-    pub async fn relay_update(p: &Posta) -> CmdResult<RelayStatus> {
+    pub async fn relay_update(p: &Dandipost) -> CmdResult<RelayStatus> {
         p.relay_update().await.map_err(message)
     }
 
-    pub async fn relay_check(p: &Posta) -> CmdResult<RelayCheck> {
+    pub async fn relay_check(p: &Dandipost) -> CmdResult<RelayCheck> {
         p.relay_check().await.map_err(message)
     }
 
-    pub async fn relay_remove(p: &Posta) -> CmdResult<()> {
+    pub async fn relay_remove(p: &Dandipost) -> CmdResult<()> {
         p.relay_remove().await.map_err(message)
     }
 
-    pub async fn relay_forget(p: &Posta) -> CmdResult<RelayForget> {
+    pub async fn relay_forget(p: &Dandipost) -> CmdResult<RelayForget> {
         p.relay_forget().await.map_err(message)
     }
 
-    pub async fn set_relay_auto(p: &Posta, a: RelayAutoArgs) -> CmdResult<()> {
+    pub async fn set_relay_auto(p: &Dandipost, a: RelayAutoArgs) -> CmdResult<()> {
         p.set_relay_auto(a.on).await.map_err(message)
     }
 
-    pub async fn relay_route(p: &Posta, a: IdArgs) -> CmdResult<RelayRoute> {
+    pub async fn relay_route(p: &Dandipost, a: IdArgs) -> CmdResult<RelayRoute> {
         let (send_from, reason) = p.relay_route(&a.id).await.map_err(message)?;
         Ok(RelayRoute { send_from, reason })
     }
 }
 
 #[tauri::command]
-pub async fn relay_status(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<RelayStatus> {
+pub async fn relay_status(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<RelayStatus> {
     let _ = args;
-    ops::relay_status(&posta).await
+    ops::relay_status(&dandipost).await
 }
 
 #[tauri::command]
@@ -93,43 +93,43 @@ pub async fn relay_setup_guide(args: NoArgs) -> CmdResult<SetupGuide> {
 
 #[tauri::command]
 pub async fn relay_connect(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: RelayConnectArgs,
 ) -> CmdResult<RelayStatus> {
-    ops::relay_connect(&posta, args).await
+    ops::relay_connect(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn relay_update(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<RelayStatus> {
+pub async fn relay_update(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<RelayStatus> {
     let _ = args;
-    ops::relay_update(&posta).await
+    ops::relay_update(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn relay_check(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<RelayCheck> {
+pub async fn relay_check(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<RelayCheck> {
     let _ = args;
-    ops::relay_check(&posta).await
+    ops::relay_check(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn relay_remove(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<()> {
+pub async fn relay_remove(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<()> {
     let _ = args;
-    ops::relay_remove(&posta).await
+    ops::relay_remove(&dandipost).await
 }
 
 /// "Forget this relay": the app asks first (Settings → Computer off).
 #[tauri::command]
-pub async fn relay_forget(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<RelayForget> {
+pub async fn relay_forget(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<RelayForget> {
     let _ = args;
-    ops::relay_forget(&posta).await
+    ops::relay_forget(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn set_relay_auto(posta: State<'_, Posta>, args: RelayAutoArgs) -> CmdResult<()> {
-    ops::set_relay_auto(&posta, args).await
+pub async fn set_relay_auto(dandipost: State<'_, Dandipost>, args: RelayAutoArgs) -> CmdResult<()> {
+    ops::set_relay_auto(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn relay_route(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<RelayRoute> {
-    ops::relay_route(&posta, args).await
+pub async fn relay_route(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<RelayRoute> {
+    ops::relay_route(&dandipost, args).await
 }

@@ -6,10 +6,10 @@
 // computer's zone. So times are moved into "zone wall time" at the edges:
 //
 // - `zoned(instant)`: a Date whose local fields (hours, day...) are the wall
-//   time in Posta's zone. Use it to show or place a time from the core.
-// - `unzoned(wallDate)`: the real instant of a wall time in Posta's zone.
+//   time in Dandipost's zone. Use it to show or place a time from the core.
+// - `unzoned(wallDate)`: the real instant of a wall time in Dandipost's zone.
 //   Use it before sending a time picked on screen to the core.
-// - `nowZoned()`: the current wall time in Posta's zone.
+// - `nowZoned()`: the current wall time in Dandipost's zone.
 //
 // With no zone picked (or the computer's picked) all three are the identity,
 // so nothing changes for most people.
@@ -74,7 +74,7 @@ function wallMs(ms: number): number {
 /** The zone's offset from UTC at `ms`, in ms. */
 const offsetAt = (ms: number) => wallMs(ms) - ms;
 
-/** A Date showing `t`'s wall time in Posta's zone. */
+/** A Date showing `t`'s wall time in Dandipost's zone. */
 export function zoned(t: Date | string | number): Date {
   const d = new Date(t);
   if (!zone || Number.isNaN(d.getTime())) return d;
@@ -85,7 +85,7 @@ export function zoned(t: Date | string | number): Date {
 
 /**
  * The instant of `wall` (a Date whose local fields are a wall time in
- * Posta's zone). A wall time the clocks skip moves an hour later; a
+ * Dandipost's zone). A wall time the clocks skip moves an hour later; a
  * repeated one takes the first, as the core does.
  */
 export function unzoned(wall: Date): Date {
@@ -101,12 +101,12 @@ export function unzoned(wall: Date): Date {
   return new Date(before);
 }
 
-/** Now, as a wall time in Posta's zone. */
+/** Now, as a wall time in Dandipost's zone. */
 export const nowZoned = (): Date => zoned(new Date());
 
 /** Where a new post starts: the next full hour, or the one after when it is
  * under 15 minutes away, so platforms that hold scheduled posts (Facebook
- * needs 10 minutes) can take it. Wall time in Posta's zone. */
+ * needs 10 minutes) can take it. Wall time in Dandipost's zone. */
 export const defaultPostTime = (): Date => {
   const now = nowZoned();
   const next = new Date(now);
@@ -116,13 +116,13 @@ export const defaultPostTime = (): Date => {
   return next;
 };
 
-/** Whether the wall-time Date `d` is today in Posta's zone. */
+/** Whether the wall-time Date `d` is today in Dandipost's zone. */
 export function isTodayZoned(d: Date): boolean {
   const n = nowZoned();
   return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
 }
 
-/** Whether the wall-time Date `d` is tomorrow in Posta's zone. */
+/** Whether the wall-time Date `d` is tomorrow in Dandipost's zone. */
 export function isTomorrowZoned(d: Date): boolean {
   const n = nowZoned();
   n.setDate(n.getDate() + 1);

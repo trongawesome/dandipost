@@ -3,18 +3,18 @@
 //!
 //! - The catalogues are the app's own (`src/i18n/locales/*.json`), embedded at
 //!   build time, so there is one source of strings.
-//! - The choice is the page's (`posta.language` in localStorage); the page
+//! - The choice is the page's (`dandipost.language` in localStorage); the page
 //!   also saves it in `interface-language` in the data folder
 //!   ([`set_language`]), so it can be read before the window exists. "system"
 //!   (or no file) follows the computer's languages.
 //! - Sentences from the core are translated through their code
-//!   ([`posta_core::messages::recognise`]) and `coreMsg.<code>`; text without
+//!   ([`dandipost_core::messages::recognise`]) and `coreMsg.<code>`; text without
 //!   a code stays as the core wrote it.
 
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 
-use posta_core::messages::{recognise, Coded};
+use dandipost_core::messages::{recognise, Coded};
 use serde_json::{Map, Value};
 
 /// The supported languages and their catalogues (the list in
@@ -200,7 +200,7 @@ fn entry(code: &str, key: &str, count: Option<i64>) -> Option<String> {
     lookup(code).or_else(|| lookup("en"))
 }
 
-/// A number as Posta writes it here: plain ASCII digits (the page groups
+/// A number as Dandipost writes it here: plain ASCII digits (the page groups
 /// digits and uses the language's own digits; notifications keep it simple).
 fn number(n: i64) -> String {
     n.to_string()
@@ -303,7 +303,7 @@ pub fn core(english: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use posta_core::messages::Msg;
+    use dandipost_core::messages::Msg;
 
     #[test]
     fn catalogues_parse_and_have_the_tray() {

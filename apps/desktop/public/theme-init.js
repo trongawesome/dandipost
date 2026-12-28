@@ -5,7 +5,7 @@
 (function () {
   var pref = null;
   try {
-    pref = localStorage.getItem("posta.theme");
+    pref = localStorage.getItem("dandipost.theme");
   } catch (e) {}
   var dark = pref === "dark" || (pref !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
   if (dark) document.documentElement.classList.add("dark");

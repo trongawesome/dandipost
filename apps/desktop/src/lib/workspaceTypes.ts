@@ -1,4 +1,4 @@
-// Separate workspaces (Additions 0.17). Same shapes as posta_core::workspace.
+// Separate workspaces (Additions 0.17). Same shapes as dandipost_core::workspace.
 
 export type WorkspaceColor = "gray" | "blue" | "green" | "amber" | "orange" | "red";
 
@@ -10,7 +10,7 @@ export interface Workspace {
   createdAt?: string | null;
   /** The workspace this window shows. */
   current: boolean;
-  /** The Default workspace: Posta's original data folder; can't be deleted. */
+  /** The Default workspace: Dandipost's original data folder; can't be deleted. */
   isDefault: boolean;
   path: string;
 }

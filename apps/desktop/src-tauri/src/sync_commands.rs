@@ -6,11 +6,11 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use posta_core::messages::{recognise, Coded};
-use posta_core::sync::{
+use dandipost_core::messages::{recognise, Coded};
+use dandipost_core::sync::{
     default_device_name, KeptVersion, LostComputerSteps, PairingCode, SyncStatus,
 };
-use posta_core::{Posta, WorkspaceInfo, Workspaces};
+use dandipost_core::{Dandipost, WorkspaceInfo, Workspaces};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime, State};
 
@@ -61,7 +61,7 @@ pub struct SyncStatusView {
 pub mod ops {
     use super::*;
 
-    pub async fn status(p: &Posta) -> CmdResult<SyncStatusView> {
+    pub async fn status(p: &Dandipost) -> CmdResult<SyncStatusView> {
         let status = p.sync_status().await.map_err(message)?;
         let problem_coded = status.problem.as_deref().and_then(recognise);
         Ok(SyncStatusView {
@@ -70,17 +70,17 @@ pub mod ops {
         })
     }
 
-    pub async fn turn_on(p: &Posta, a: SyncNameArgs) -> CmdResult<()> {
+    pub async fn turn_on(p: &Dandipost, a: SyncNameArgs) -> CmdResult<()> {
         p.sync_turn_on(&a.name).await.map(|_| ()).map_err(message)
     }
 
-    pub async fn pairing_code(p: &Posta) -> CmdResult<String> {
+    pub async fn pairing_code(p: &Dandipost) -> CmdResult<String> {
         let code = p.sync_pairing_code().await.map_err(message)?;
         Ok(code.encode())
     }
 
     /// A failed exchange isn't an error here: the status says it.
-    pub async fn now(p: &Posta) -> CmdResult<SyncStatusView> {
+    pub async fn now(p: &Dandipost) -> CmdResult<SyncStatusView> {
         let tried = p.sync_now().await;
         let status = status(p).await?;
         match tried {
@@ -94,20 +94,23 @@ pub mod ops {
         ws.join_synced(&code, &a.name).await.map_err(message)
     }
 
-    pub async fn remove_lost(p: &Posta, a: SyncDeviceArgs) -> CmdResult<LostComputerSteps> {
+    pub async fn remove_lost(p: &Dandipost, a: SyncDeviceArgs) -> CmdResult<LostComputerSteps> {
         p.sync_remove_lost(&a.device_id).await.map_err(message)
     }
 
-    pub async fn set_cloudflare_token(p: &Posta, a: SyncTokenArgs) -> CmdResult<()> {
+    pub async fn set_cloudflare_token(p: &Dandipost, a: SyncTokenArgs) -> CmdResult<()> {
         let saved = p.sync_set_cloudflare_token(&a.token).await;
         saved.map(|_| ()).map_err(message)
     }
 }
 
 #[tauri::command]
-pub async fn sync_status(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<SyncStatusView> {
+pub async fn sync_status(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<SyncStatusView> {
     let _ = args;
-    ops::status(&posta).await
+    ops::status(&dandipost).await
 }
 
 #[tauri::command]
@@ -117,26 +120,26 @@ pub async fn sync_computer_name(args: NoArgs) -> CmdResult<String> {
 }
 
 #[tauri::command]
-pub async fn sync_turn_on(posta: State<'_, Posta>, args: SyncNameArgs) -> CmdResult<()> {
-    ops::turn_on(&posta, args).await
+pub async fn sync_turn_on(dandipost: State<'_, Dandipost>, args: SyncNameArgs) -> CmdResult<()> {
+    ops::turn_on(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn sync_turn_off(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<()> {
+pub async fn sync_turn_off(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<()> {
     let _ = args;
-    posta.sync_turn_off().await.map_err(message)
+    dandipost.sync_turn_off().await.map_err(message)
 }
 
 #[tauri::command]
-pub async fn sync_now(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<SyncStatusView> {
+pub async fn sync_now(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<SyncStatusView> {
     let _ = args;
-    ops::now(&posta).await
+    ops::now(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn sync_pairing_code(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<String> {
+pub async fn sync_pairing_code(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<String> {
     let _ = args;
-    ops::pairing_code(&posta).await
+    ops::pairing_code(&dandipost).await
 }
 
 /// Brings a workspace from another computer here, or gives one that is here
@@ -144,15 +147,15 @@ pub async fn sync_pairing_code(posta: State<'_, Posta>, args: NoArgs) -> CmdResu
 #[tauri::command]
 pub async fn sync_join(
     runners: State<'_, Runners>,
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SyncJoinArgs,
 ) -> CmdResult<WorkspaceInfo> {
     let mut w = ops::join(&runners.workspaces, args).await?;
     w.current = w.id() == runners.shown_id;
     // Like a new workspace, its scheduler runs from now on.
     if !runners.runs(w.id()) {
-        let p = Posta::open(&w.path).map_err(message)?;
-        if let Ok(t) = posta.theme() {
+        let p = Dandipost::open(&w.path).map_err(message)?;
+        if let Ok(t) = dandipost.theme() {
             let _ = p.set_theme(t);
         }
         runners.start(w.id(), p);
@@ -167,7 +170,7 @@ pub async fn sync_remove_this_computer<R: Runtime>(
     app: AppHandle<R>,
     runners: State<'_, Runners>,
     background: State<'_, Background>,
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<()> {
     let _ = args;
@@ -175,16 +178,16 @@ pub async fn sync_remove_this_computer<R: Runtime>(
     // Nothing of it runs or is open while it is deleted.
     runners.stop(&id).await;
     background.stop().await;
-    let removed = match posta.close_database() {
+    let removed = match dandipost.close_database() {
         Ok(()) => runners.workspaces.remove_this_computer(&id).await,
         Err(e) => Err(e),
     };
     if let Err(e) = removed {
         // Still there: it goes on as before.
         let e = message(e);
-        if posta.reopen_database().is_ok() {
-            runners.start(&id, posta.inner().clone());
-            background.start(&app, &posta);
+        if dandipost.reopen_database().is_ok() {
+            runners.start(&id, dandipost.inner().clone());
+            background.start(&app, &dandipost);
         }
         return Err(e);
     }
@@ -198,73 +201,82 @@ pub async fn sync_remove_this_computer<R: Runtime>(
 
 #[tauri::command]
 pub async fn sync_remove_lost(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SyncDeviceArgs,
 ) -> CmdResult<LostComputerSteps> {
-    ops::remove_lost(&posta, args).await
+    ops::remove_lost(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn sync_lost_computer(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<Option<LostComputerSteps>> {
     let _ = args;
-    posta.sync_lost_computer().await.map_err(message)
+    dandipost.sync_lost_computer().await.map_err(message)
 }
 
 #[tauri::command]
-pub async fn sync_lost_computer_done(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<()> {
+pub async fn sync_lost_computer_done(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<()> {
     let _ = args;
-    posta.sync_lost_computer_done().await.map_err(message)
+    dandipost.sync_lost_computer_done().await.map_err(message)
 }
 
 #[tauri::command]
 pub async fn sync_set_cloudflare_token(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SyncTokenArgs,
 ) -> CmdResult<()> {
-    ops::set_cloudflare_token(&posta, args).await
+    ops::set_cloudflare_token(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn sync_kept_versions(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<Vec<KeptVersion>> {
     let _ = args;
-    posta.sync_kept_versions().await.map_err(message)
+    dandipost.sync_kept_versions().await.map_err(message)
 }
 
 #[tauri::command]
 pub async fn sync_restore_previous(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SyncVersionArgs,
 ) -> CmdResult<()> {
-    posta.sync_restore_previous(args.seq).await.map_err(message)
+    dandipost
+        .sync_restore_previous(args.seq)
+        .await
+        .map_err(message)
 }
 
 #[tauri::command]
 pub async fn sync_discard_previous(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SyncVersionArgs,
 ) -> CmdResult<()> {
-    posta.sync_discard_previous(args.seq).await.map_err(message)
+    dandipost
+        .sync_discard_previous(args.seq)
+        .await
+        .map_err(message)
 }
 
 /// Post id to the other computer that is sending it.
 #[tauri::command]
 pub async fn sync_sending_from(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<HashMap<String, String>> {
     let _ = args;
-    posta.sync_sending_from().await.map_err(message)
+    dandipost.sync_sending_from().await.map_err(message)
 }
 
 /// Gets a picture or video that isn't on this computer yet.
 #[tauri::command]
-pub async fn sync_fetch_media(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<()> {
-    let got = posta.sync_fetch_media(&args.id).await;
+pub async fn sync_fetch_media(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<()> {
+    let got = dandipost.sync_fetch_media(&args.id).await;
     got.map(|_| ()).map_err(message)
 }

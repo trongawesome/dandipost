@@ -1,7 +1,7 @@
-//! Tauri commands for the Posta desktop app.
+//! Tauri commands for the Dandipost desktop app.
 //!
 //! Each command is a thin wrapper: the work is in [`ops`], plain async
-//! functions over `&Posta` that tests can call without a window. The frontend
+//! functions over `&Dandipost` that tests can call without a window. The frontend
 //! calls every command as `invoke(name, { args })`, so each command takes
 //! exactly one `args` parameter. Errors cross to the UI as `{ code, message }`
 //! ([`CmdError`]): `message` is a sentence to show as is, `code` is the core's
@@ -10,11 +10,11 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use posta_core::confirm::HeldBy;
-use posta_core::{
+use dandipost_core::confirm::HeldBy;
+use dandipost_core::{
     AppCredentialStatus, BucketConfig, Channel, ChannelAnalytics, ChannelCheck, ChannelRemoval,
-    ConnectOutcome, ConnectStart, CopyPost, Fields, LateAction, Media, MentionSearch, NewPost,
-    Post, PostAnalytics, PostFamily, PostPatch, PostSet, PostSetInput, PostStatus, Posta,
+    ConnectOutcome, ConnectStart, CopyPost, Dandipost, Fields, LateAction, Media, MentionSearch,
+    NewPost, Post, PostAnalytics, PostFamily, PostPatch, PostSet, PostSetInput, PostStatus,
     ProviderInfo, Repeat, SchedulerStatus, SendFrom, Series, SeriesChange, SeriesCreated,
     SeriesPatch, Signature, SignatureInput, Tag, TagInput, Template, TemplateInput, ThreadEdit,
 };
@@ -208,7 +208,7 @@ pub struct SearchMentionsArgs {
 }
 
 /// `save_thread`: the first post of the thread and the whole new list of
-/// replies, in order (see `Posta::save_thread`).
+/// replies, in order (see `Dandipost::save_thread`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveThreadArgs {
@@ -261,7 +261,7 @@ pub struct UpdateSeriesArgs {
     pub patch: SeriesPatch,
 }
 
-/// `copy_post`: republish or duplicate a post (see `Posta::copy_post`).
+/// `copy_post`: republish or duplicate a post (see `Dandipost::copy_post`).
 #[derive(Debug, Clone, Deserialize)]
 pub struct CopyPostArgs {
     pub id: String,
@@ -307,20 +307,20 @@ pub struct Attempt {
     pub message: Option<String>,
     /// `message` as a coded message the app translates.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub message_coded: Option<posta_core::messages::Coded>,
+    pub message_coded: Option<dandipost_core::messages::Coded>,
 }
 
 /// An error as the frontend gets it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CmdError {
-    /// The core's stable error kind ([`posta_core::Error::code`]).
+    /// The core's stable error kind ([`dandipost_core::Error::code`]).
     pub code: String,
     /// A sentence the UI can show as is.
     pub message: String,
     /// `message` as a coded message (`{code, params}`, see
-    /// `posta_core::messages`) the app translates; absent when it has none.
+    /// `dandipost_core::messages`) the app translates; absent when it has none.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub coded: Option<posta_core::messages::Coded>,
+    pub coded: Option<dandipost_core::messages::Coded>,
 }
 
 impl std::fmt::Display for CmdError {
@@ -332,14 +332,14 @@ impl std::fmt::Display for CmdError {
 pub type CmdResult<T> = Result<T, CmdError>;
 
 /// Turns a core error into a [`CmdError`].
-pub fn message(e: posta_core::Error) -> CmdError {
-    use posta_core::Error;
+pub fn message(e: dandipost_core::Error) -> CmdError {
+    use dandipost_core::Error;
     let code = e.code().to_string();
     let message = match e {
         Error::NotFound(what) => format!("Could not find {what}. It may have been deleted."),
         other => capitalize(&other.to_string()),
     };
-    let coded = posta_core::messages::recognise(&message);
+    let coded = dandipost_core::messages::recognise(&message);
     CmdError {
         code,
         message,
@@ -357,44 +357,44 @@ fn capitalize(s: &str) -> String {
 
 // ------------------------------------------------------------------ command bodies
 
-/// The command bodies, callable from tests with a `Posta` opened on a temp dir.
+/// The command bodies, callable from tests with a `Dandipost` opened on a temp dir.
 pub mod ops {
     use super::*;
 
-    pub async fn providers(p: &Posta) -> CmdResult<Vec<ProviderInfo>> {
+    pub async fn providers(p: &Dandipost) -> CmdResult<Vec<ProviderInfo>> {
         Ok(p.providers().await)
     }
 
-    pub async fn channels(p: &Posta) -> CmdResult<Vec<Channel>> {
+    pub async fn channels(p: &Dandipost) -> CmdResult<Vec<Channel>> {
         p.channels().await.map_err(message)
     }
 
-    pub async fn add_channel(p: &Posta, a: AddChannelArgs) -> CmdResult<Channel> {
+    pub async fn add_channel(p: &Dandipost, a: AddChannelArgs) -> CmdResult<Channel> {
         p.add_channel(&a.provider, a.fields).await.map_err(message)
     }
 
-    pub async fn remove_channel(p: &Posta, a: IdArgs) -> CmdResult<()> {
+    pub async fn remove_channel(p: &Dandipost, a: IdArgs) -> CmdResult<()> {
         p.remove_channel(&a.id).await.map(drop).map_err(message)
     }
 
-    pub async fn create_post(p: &Posta, a: NewPost) -> CmdResult<Vec<Post>> {
+    pub async fn create_post(p: &Dandipost, a: NewPost) -> CmdResult<Vec<Post>> {
         p.create_post(a).await.map_err(message)
     }
 
-    pub async fn update_post(p: &Posta, a: UpdatePostArgs) -> CmdResult<Post> {
+    pub async fn update_post(p: &Dandipost, a: UpdatePostArgs) -> CmdResult<Post> {
         p.update_post(&a.id, a.patch).await.map_err(message)
     }
 
-    pub async fn delete_post(p: &Posta, a: IdArgs) -> CmdResult<()> {
+    pub async fn delete_post(p: &Dandipost, a: IdArgs) -> CmdResult<()> {
         p.delete_post(&a.id).await.map_err(message)
     }
 
-    pub async fn get_post(p: &Posta, a: IdArgs) -> CmdResult<Post> {
+    pub async fn get_post(p: &Dandipost, a: IdArgs) -> CmdResult<Post> {
         p.get_post(&a.id).await.map_err(message)
     }
 
-    pub async fn list_posts(p: &Posta, a: ListPostsArgs) -> CmdResult<Vec<Post>> {
-        p.query_posts(&posta_core::PostQuery {
+    pub async fn list_posts(p: &Dandipost, a: ListPostsArgs) -> CmdResult<Vec<Post>> {
+        p.query_posts(&dandipost_core::PostQuery {
             from: a.from,
             to: a.to,
             status: a.status,
@@ -407,37 +407,37 @@ pub mod ops {
         .map_err(message)
     }
 
-    pub async fn import_media(p: &Posta, a: ImportMediaArgs) -> CmdResult<Media> {
+    pub async fn import_media(p: &Dandipost, a: ImportMediaArgs) -> CmdResult<Media> {
         p.import_media(&a.path).await.map_err(message)
     }
 
-    pub async fn list_media(p: &Posta) -> CmdResult<Vec<Media>> {
+    pub async fn list_media(p: &Dandipost) -> CmdResult<Vec<Media>> {
         p.list_media().await.map_err(message)
     }
 
-    pub async fn delete_media(p: &Posta, a: IdArgs) -> CmdResult<()> {
+    pub async fn delete_media(p: &Dandipost, a: IdArgs) -> CmdResult<()> {
         p.delete_media(&a.id).await.map_err(message)
     }
 
-    pub async fn scheduler_status(p: &Posta) -> CmdResult<SchedulerStatus> {
+    pub async fn scheduler_status(p: &Dandipost) -> CmdResult<SchedulerStatus> {
         p.scheduler_status().await.map_err(message)
     }
 
-    pub async fn late_posts(p: &Posta) -> CmdResult<Vec<Post>> {
+    pub async fn late_posts(p: &Dandipost) -> CmdResult<Vec<Post>> {
         p.late_posts().await.map_err(message)
     }
 
-    pub async fn resolve_late(p: &Posta, a: ResolveLateArgs) -> CmdResult<Post> {
+    pub async fn resolve_late(p: &Dandipost, a: ResolveLateArgs) -> CmdResult<Post> {
         p.resolve_late(&a.id, a.action).await.map_err(message)
     }
 
     pub async fn platform_posts(
-        p: &Posta,
+        p: &Dandipost,
         a: PlatformPostsArgs,
-    ) -> CmdResult<posta_core::PlatformPostList> {
+    ) -> CmdResult<dandipost_core::PlatformPostList> {
         p.platform_posts(
             &a.id,
-            posta_core::FindOptions {
+            dandipost_core::FindOptions {
                 limit: None,
                 go_ahead: a.go_ahead,
                 refresh: a.refresh,
@@ -447,31 +447,34 @@ pub mod ops {
         .map_err(message)
     }
 
-    pub async fn link_platform_post(p: &Posta, a: LinkPlatformPostArgs) -> CmdResult<Post> {
+    pub async fn link_platform_post(p: &Dandipost, a: LinkPlatformPostArgs) -> CmdResult<Post> {
         p.link_platform_post(&a.id, &a.remote_id)
             .await
             .map_err(message)
     }
 
-    pub async fn mark_not_published(p: &Posta, a: MarkNotPublishedArgs) -> CmdResult<Post> {
+    pub async fn mark_not_published(p: &Dandipost, a: MarkNotPublishedArgs) -> CmdResult<Post> {
         p.mark_not_published(&a.id, a.status, a.publish_at)
             .await
             .map_err(message)
     }
 
-    pub async fn edit_live_post(p: &Posta, a: EditLivePostArgs) -> CmdResult<Post> {
+    pub async fn edit_live_post(p: &Dandipost, a: EditLivePostArgs) -> CmdResult<Post> {
         p.edit_live_post(&a.id, &a.content).await.map_err(message)
     }
 
-    pub async fn late_window_minutes(p: &Posta) -> CmdResult<i64> {
+    pub async fn late_window_minutes(p: &Dandipost) -> CmdResult<i64> {
         p.late_window_minutes().await.map_err(message)
     }
 
-    pub async fn set_late_window_minutes(p: &Posta, a: SetLateWindowArgs) -> CmdResult<()> {
+    pub async fn set_late_window_minutes(p: &Dandipost, a: SetLateWindowArgs) -> CmdResult<()> {
         p.set_late_window_minutes(a.minutes).await.map_err(message)
     }
 
-    pub async fn set_channel_disabled(p: &Posta, a: SetChannelDisabledArgs) -> CmdResult<Channel> {
+    pub async fn set_channel_disabled(
+        p: &Dandipost,
+        a: SetChannelDisabledArgs,
+    ) -> CmdResult<Channel> {
         p.set_channel_disabled(&a.id, a.disabled)
             .await
             .map_err(message)
@@ -479,7 +482,7 @@ pub mod ops {
 
     /// The attempt log of a post, oldest first. Checks the post exists so a
     /// wrong id reads as "not found" rather than an empty log.
-    pub async fn attempts(p: &Posta, a: IdArgs) -> CmdResult<Vec<Attempt>> {
+    pub async fn attempts(p: &Dandipost, a: IdArgs) -> CmdResult<Vec<Attempt>> {
         p.get_post(&a.id).await.map_err(message)?;
         let rows = p.attempts(&a.id).await.map_err(message)?;
         Ok(rows
@@ -487,7 +490,7 @@ pub mod ops {
             .map(|(attempt, outcome, message)| Attempt {
                 attempt,
                 outcome,
-                message_coded: posta_core::messages::recognise_opt(message.as_deref()),
+                message_coded: dandipost_core::messages::recognise_opt(message.as_deref()),
                 message,
             })
             .collect())
@@ -497,18 +500,18 @@ pub mod ops {
 
     /// Starts a browser sign-in. The UI opens `authUrl` with the opener
     /// plugin, then calls `finish_connect`.
-    pub async fn begin_connect(p: &Posta, a: BeginConnectArgs) -> CmdResult<ConnectStart> {
+    pub async fn begin_connect(p: &Dandipost, a: BeginConnectArgs) -> CmdResult<ConnectStart> {
         p.begin_connect_with(&a.provider, a.app_fields, &a.options)
             .await
             .map_err(message)
     }
 
     /// Starts a sign-in on the person's own server (Mastodon): the core
-    /// checks the address, registers Posta there (or reuses the saved
+    /// checks the address, registers Dandipost there (or reuses the saved
     /// registration) and returns the server's sign-in address. Then as
     /// `begin_connect`.
     pub async fn begin_server_connect(
-        p: &Posta,
+        p: &Dandipost,
         a: BeginServerConnectArgs,
     ) -> CmdResult<ConnectStart> {
         p.begin_server_connect(&a.provider, &a.server)
@@ -519,12 +522,12 @@ pub mod ops {
     /// Waits for the browser to come back (up to the core's timeout). It runs
     /// on the async runtime, never on the UI thread, and `cancel_connect`
     /// ends it early with a `connect` error.
-    pub async fn finish_connect(p: &Posta, a: SessionArgs) -> CmdResult<ConnectOutcome> {
+    pub async fn finish_connect(p: &Dandipost, a: SessionArgs) -> CmdResult<ConnectOutcome> {
         p.finish_connect(&a.session_id).await.map_err(message)
     }
 
     pub async fn finish_connect_with_url(
-        p: &Posta,
+        p: &Dandipost,
         a: FinishWithUrlArgs,
     ) -> CmdResult<ConnectOutcome> {
         p.finish_connect_with_url(&a.session_id, &a.url)
@@ -534,14 +537,14 @@ pub mod ops {
 
     /// Ends a sign-in. A session that already ended (finished, timed out or
     /// cancelled) is not an error: the user only wants it gone.
-    pub async fn cancel_connect(p: &Posta, a: SessionArgs) -> CmdResult<()> {
+    pub async fn cancel_connect(p: &Dandipost, a: SessionArgs) -> CmdResult<()> {
         match p.cancel_connect(&a.session_id).await {
-            Err(posta_core::Error::NotFound(_)) => Ok(()),
+            Err(dandipost_core::Error::NotFound(_)) => Ok(()),
             r => r.map_err(message),
         }
     }
 
-    pub async fn choose_accounts(p: &Posta, a: ChooseAccountsArgs) -> CmdResult<Vec<Channel>> {
+    pub async fn choose_accounts(p: &Dandipost, a: ChooseAccountsArgs) -> CmdResult<Vec<Channel>> {
         p.choose_accounts(&a.session_id, a.account_ids)
             .await
             .map_err(message)
@@ -549,49 +552,52 @@ pub mod ops {
 
     /// Whether app credentials are saved for an `oauth` provider (secrets
     /// are never returned).
-    pub async fn oauth_app(p: &Posta, a: ProviderArgs) -> CmdResult<AppCredentialStatus> {
+    pub async fn oauth_app(p: &Dandipost, a: ProviderArgs) -> CmdResult<AppCredentialStatus> {
         p.oauth_app(&a.provider).await.map_err(message)
     }
 
     /// The sign-in choices a channel was granted at its last sign-in
     /// (`optionalScopes` keys), for a reconnect to start with them ticked.
-    pub async fn granted_options(p: &Posta, a: IdArgs) -> CmdResult<Vec<String>> {
+    pub async fn granted_options(p: &Dandipost, a: IdArgs) -> CmdResult<Vec<String>> {
         p.granted_options(&a.id).await.map_err(message)
     }
 
     // ------------------------------------------------------------ media host
 
-    pub async fn media_bucket(p: &Posta) -> CmdResult<Option<BucketConfig>> {
+    pub async fn media_bucket(p: &Dandipost) -> CmdResult<Option<BucketConfig>> {
         p.media_bucket().await.map_err(message)
     }
 
-    pub async fn set_media_bucket(p: &Posta, a: BucketArgs) -> CmdResult<BucketConfig> {
+    pub async fn set_media_bucket(p: &Dandipost, a: BucketArgs) -> CmdResult<BucketConfig> {
         p.set_media_bucket(a.config).await.map_err(message)
     }
 
     /// Uploads, fetches and deletes a small file; returns the URL it fetched.
-    pub async fn test_media_bucket(p: &Posta, a: TestBucketArgs) -> CmdResult<String> {
+    pub async fn test_media_bucket(p: &Dandipost, a: TestBucketArgs) -> CmdResult<String> {
         p.test_media_bucket(a.config).await.map_err(message)
     }
 
-    pub async fn clear_media_bucket(p: &Posta) -> CmdResult<()> {
+    pub async fn clear_media_bucket(p: &Dandipost) -> CmdResult<()> {
         p.clear_media_bucket().await.map_err(message)
     }
 
     // ----------------------------------------------------------------- posts
 
     /// The checks `create_post` runs, without saving anything.
-    pub async fn validate_post(p: &Posta, a: NewPost) -> CmdResult<()> {
+    pub async fn validate_post(p: &Dandipost, a: NewPost) -> CmdResult<()> {
         p.validate_post(&a).await.map_err(message)
     }
 
     /// Where each channel's post would be sent from: `{channelId: sendFrom}`.
-    pub async fn predict_send_from(p: &Posta, a: NewPost) -> CmdResult<HashMap<String, SendFrom>> {
+    pub async fn predict_send_from(
+        p: &Dandipost,
+        a: NewPost,
+    ) -> CmdResult<HashMap<String, SendFrom>> {
         p.predict_send_from(&a).await.map_err(message)
     }
 
     /// Calls a provider tool for a channel (dynamic setting choices).
-    pub async fn run_provider_tool(p: &Posta, a: RunToolArgs) -> CmdResult<Value> {
+    pub async fn run_provider_tool(p: &Dandipost, a: RunToolArgs) -> CmdResult<Value> {
         let input = if a.input.is_null() {
             Value::Object(Default::default())
         } else {
@@ -602,37 +608,37 @@ pub mod ops {
             .map_err(message)
     }
 
-    /// Accounts to mention (`Posta::search_mentions`).
-    pub async fn search_mentions(p: &Posta, a: SearchMentionsArgs) -> CmdResult<MentionSearch> {
+    /// Accounts to mention (`Dandipost::search_mentions`).
+    pub async fn search_mentions(p: &Dandipost, a: SearchMentionsArgs) -> CmdResult<MentionSearch> {
         p.search_mentions(&a.channel_id, &a.query)
             .await
             .map_err(message)
     }
 
-    /// Every problem per channel (`Posta::validate_post_all`).
-    pub async fn validate_post_all(p: &Posta, a: NewPost) -> CmdResult<Vec<ChannelCheck>> {
+    /// Every problem per channel (`Dandipost::validate_post_all`).
+    pub async fn validate_post_all(p: &Dandipost, a: NewPost) -> CmdResult<Vec<ChannelCheck>> {
         p.validate_post_all(&a).await.map_err(message)
     }
 
     /// Replaces a saved thread's replies in one step.
-    pub async fn save_thread(p: &Posta, a: SaveThreadArgs) -> CmdResult<Vec<Post>> {
+    pub async fn save_thread(p: &Dandipost, a: SaveThreadArgs) -> CmdResult<Vec<Post>> {
         p.save_thread(&a.root_id, a.items).await.map_err(message)
     }
 
     /// A post's thread (replies with their delays) and its other channels.
-    pub async fn post_family(p: &Posta, a: IdArgs) -> CmdResult<PostFamily> {
+    pub async fn post_family(p: &Dandipost, a: IdArgs) -> CmdResult<PostFamily> {
         p.post_family(&a.id).await.map_err(message)
     }
 
-    /// Removes a channel, revoking Posta's access first where the platform
+    /// Removes a channel, revoking Dandipost's access first where the platform
     /// allows it, and says what happened.
-    pub async fn disconnect_channel(p: &Posta, a: IdArgs) -> CmdResult<ChannelRemoval> {
+    pub async fn disconnect_channel(p: &Dandipost, a: IdArgs) -> CmdResult<ChannelRemoval> {
         p.disconnect_channel(&a.id).await.map_err(message)
     }
 
     /// The platform that already holds a scheduled post, and whether deleting
     /// the post deletes it there. `null`: no platform holds it.
-    pub async fn held_by(p: &Posta, a: IdArgs) -> CmdResult<Option<Held>> {
+    pub async fn held_by(p: &Dandipost, a: IdArgs) -> CmdResult<Option<Held>> {
         Ok(match p.held_by(&a.id).await.map_err(message)? {
             HeldBy::Nobody => None,
             HeldBy::PlatformCancels(platform) => Some(Held {
@@ -648,27 +654,30 @@ pub mod ops {
 
     /// How many of a channel's scheduled posts its platform publishes even
     /// when the channel is removed.
-    pub async fn held_count(p: &Posta, a: IdArgs) -> CmdResult<usize> {
+    pub async fn held_count(p: &Dandipost, a: IdArgs) -> CmdResult<usize> {
         p.held_count(&a.id).await.map_err(message)
     }
 
     // ------------------------------------------------------- sign-in page
 
-    pub async fn sign_in_page_url(p: &Posta) -> CmdResult<Option<String>> {
+    pub async fn sign_in_page_url(p: &Dandipost) -> CmdResult<Option<String>> {
         p.sign_in_page_url().await.map_err(message)
     }
 
     /// Returns the address now in effect (`null`: turned off).
-    pub async fn set_sign_in_page_url(p: &Posta, a: SignInPageArgs) -> CmdResult<Option<String>> {
+    pub async fn set_sign_in_page_url(
+        p: &Dandipost,
+        a: SignInPageArgs,
+    ) -> CmdResult<Option<String>> {
         p.set_sign_in_page_url(a.url.as_deref())
             .await
             .map_err(message)
     }
 
-    /// A channel's statistics (`Posta::channel_analytics`); platforms
+    /// A channel's statistics (`Dandipost::channel_analytics`); platforms
     /// without them answer `notAvailable`, not an error.
     pub async fn channel_analytics(
-        p: &Posta,
+        p: &Dandipost,
         a: ChannelAnalyticsArgs,
     ) -> CmdResult<ChannelAnalytics> {
         p.channel_analytics(&a.channel_id, a.days, a.refresh)
@@ -676,88 +685,88 @@ pub mod ops {
             .map_err(message)
     }
 
-    /// One published post's statistics (`Posta::post_analytics`).
-    pub async fn post_analytics(p: &Posta, a: PostAnalyticsArgs) -> CmdResult<PostAnalytics> {
+    /// One published post's statistics (`Dandipost::post_analytics`).
+    pub async fn post_analytics(p: &Dandipost, a: PostAnalyticsArgs) -> CmdResult<PostAnalytics> {
         p.post_analytics(&a.post_id, a.refresh)
             .await
             .map_err(message)
     }
 
-    pub async fn create_series(p: &Posta, a: CreateSeriesArgs) -> CmdResult<SeriesCreated> {
+    pub async fn create_series(p: &Dandipost, a: CreateSeriesArgs) -> CmdResult<SeriesCreated> {
         p.create_series(a.post, a.repeat, a.tags)
             .await
             .map_err(message)
     }
 
-    pub async fn get_series(p: &Posta, a: IdArgs) -> CmdResult<Series> {
+    pub async fn get_series(p: &Dandipost, a: IdArgs) -> CmdResult<Series> {
         p.get_series(&a.id).await.map_err(message)
     }
 
-    pub async fn list_series(p: &Posta) -> CmdResult<Vec<Series>> {
+    pub async fn list_series(p: &Dandipost) -> CmdResult<Vec<Series>> {
         p.list_series().await.map_err(message)
     }
 
-    pub async fn update_series(p: &Posta, a: UpdateSeriesArgs) -> CmdResult<SeriesChange> {
+    pub async fn update_series(p: &Dandipost, a: UpdateSeriesArgs) -> CmdResult<SeriesChange> {
         p.update_series(&a.id, a.patch).await.map_err(message)
     }
 
-    pub async fn stop_series(p: &Posta, a: IdArgs) -> CmdResult<SeriesChange> {
+    pub async fn stop_series(p: &Dandipost, a: IdArgs) -> CmdResult<SeriesChange> {
         p.stop_series(&a.id).await.map_err(message)
     }
 
-    pub async fn copy_post(p: &Posta, a: CopyPostArgs) -> CmdResult<Vec<Post>> {
+    pub async fn copy_post(p: &Dandipost, a: CopyPostArgs) -> CmdResult<Vec<Post>> {
         p.copy_post(&a.id, a.copy).await.map_err(message)
     }
 
-    pub async fn set_post_tags(p: &Posta, a: SetPostTagsArgs) -> CmdResult<Post> {
+    pub async fn set_post_tags(p: &Dandipost, a: SetPostTagsArgs) -> CmdResult<Post> {
         p.set_post_tags(&a.id, a.tags).await.map_err(message)
     }
 
-    pub async fn list_tags(p: &Posta) -> CmdResult<Vec<Tag>> {
+    pub async fn list_tags(p: &Dandipost) -> CmdResult<Vec<Tag>> {
         p.list_tags().await.map_err(message)
     }
 
-    pub async fn save_tag(p: &Posta, a: SaveTagArgs) -> CmdResult<Tag> {
+    pub async fn save_tag(p: &Dandipost, a: SaveTagArgs) -> CmdResult<Tag> {
         p.save_tag(a.tag).await.map_err(message)
     }
 
-    pub async fn delete_tag(p: &Posta, a: IdArgs) -> CmdResult<()> {
+    pub async fn delete_tag(p: &Dandipost, a: IdArgs) -> CmdResult<()> {
         p.delete_tag(&a.id).await.map_err(message)
     }
 
-    pub async fn list_templates(p: &Posta) -> CmdResult<Vec<Template>> {
+    pub async fn list_templates(p: &Dandipost) -> CmdResult<Vec<Template>> {
         p.list_templates().await.map_err(message)
     }
 
-    pub async fn save_template(p: &Posta, a: SaveTemplateArgs) -> CmdResult<Template> {
+    pub async fn save_template(p: &Dandipost, a: SaveTemplateArgs) -> CmdResult<Template> {
         p.save_template(a.template).await.map_err(message)
     }
 
-    pub async fn delete_template(p: &Posta, a: IdArgs) -> CmdResult<()> {
+    pub async fn delete_template(p: &Dandipost, a: IdArgs) -> CmdResult<()> {
         p.delete_template(&a.id).await.map_err(message)
     }
 
-    pub async fn list_signatures(p: &Posta) -> CmdResult<Vec<Signature>> {
+    pub async fn list_signatures(p: &Dandipost) -> CmdResult<Vec<Signature>> {
         p.list_signatures().await.map_err(message)
     }
 
-    pub async fn save_signature(p: &Posta, a: SaveSignatureArgs) -> CmdResult<Signature> {
+    pub async fn save_signature(p: &Dandipost, a: SaveSignatureArgs) -> CmdResult<Signature> {
         p.save_signature(a.signature).await.map_err(message)
     }
 
-    pub async fn delete_signature(p: &Posta, a: IdArgs) -> CmdResult<()> {
+    pub async fn delete_signature(p: &Dandipost, a: IdArgs) -> CmdResult<()> {
         p.delete_signature(&a.id).await.map_err(message)
     }
 
-    pub async fn list_sets(p: &Posta) -> CmdResult<Vec<PostSet>> {
+    pub async fn list_sets(p: &Dandipost) -> CmdResult<Vec<PostSet>> {
         p.list_sets().await.map_err(message)
     }
 
-    pub async fn save_set(p: &Posta, a: SaveSetArgs) -> CmdResult<PostSet> {
+    pub async fn save_set(p: &Dandipost, a: SaveSetArgs) -> CmdResult<PostSet> {
         p.save_set(a.set).await.map_err(message)
     }
 
-    pub async fn delete_set(p: &Posta, a: IdArgs) -> CmdResult<()> {
+    pub async fn delete_set(p: &Dandipost, a: IdArgs) -> CmdResult<()> {
         p.delete_set(&a.id).await.map_err(message)
     }
 }
@@ -765,55 +774,67 @@ pub mod ops {
 // ------------------------------------------------------------------ Tauri commands
 
 #[tauri::command]
-pub async fn providers(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<ProviderInfo>> {
+pub async fn providers(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<Vec<ProviderInfo>> {
     let _ = args;
-    ops::providers(&posta).await
+    ops::providers(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn channels(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<Channel>> {
+pub async fn channels(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<Vec<Channel>> {
     let _ = args;
-    ops::channels(&posta).await
+    ops::channels(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn add_channel(posta: State<'_, Posta>, args: AddChannelArgs) -> CmdResult<Channel> {
-    ops::add_channel(&posta, args).await
+pub async fn add_channel(
+    dandipost: State<'_, Dandipost>,
+    args: AddChannelArgs,
+) -> CmdResult<Channel> {
+    ops::add_channel(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn remove_channel(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<()> {
-    ops::remove_channel(&posta, args).await
+pub async fn remove_channel(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<()> {
+    ops::remove_channel(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn create_post(posta: State<'_, Posta>, args: NewPost) -> CmdResult<Vec<Post>> {
-    ops::create_post(&posta, args).await
+pub async fn create_post(dandipost: State<'_, Dandipost>, args: NewPost) -> CmdResult<Vec<Post>> {
+    ops::create_post(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn update_post(posta: State<'_, Posta>, args: UpdatePostArgs) -> CmdResult<Post> {
-    ops::update_post(&posta, args).await
+pub async fn update_post(dandipost: State<'_, Dandipost>, args: UpdatePostArgs) -> CmdResult<Post> {
+    ops::update_post(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn delete_post(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<()> {
-    ops::delete_post(&posta, args).await
+pub async fn delete_post(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<()> {
+    ops::delete_post(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn get_post(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<Post> {
-    ops::get_post(&posta, args).await
+pub async fn get_post(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<Post> {
+    ops::get_post(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn list_posts(posta: State<'_, Posta>, args: ListPostsArgs) -> CmdResult<Vec<Post>> {
-    ops::list_posts(&posta, args).await
+pub async fn list_posts(
+    dandipost: State<'_, Dandipost>,
+    args: ListPostsArgs,
+) -> CmdResult<Vec<Post>> {
+    ops::list_posts(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn import_media(posta: State<'_, Posta>, args: ImportMediaArgs) -> CmdResult<Media> {
-    ops::import_media(&posta, args).await
+pub async fn import_media(
+    dandipost: State<'_, Dandipost>,
+    args: ImportMediaArgs,
+) -> CmdResult<Media> {
+    ops::import_media(&dandipost, args).await
 }
 
 /// The extensions the file picker offers: the core's list, so the app never
@@ -821,376 +842,415 @@ pub async fn import_media(posta: State<'_, Posta>, args: ImportMediaArgs) -> Cmd
 #[tauri::command]
 pub fn media_extensions(args: NoArgs) -> Vec<&'static str> {
     let _ = args;
-    posta_core::media::PICKER_EXTENSIONS.to_vec()
+    dandipost_core::media::PICKER_EXTENSIONS.to_vec()
 }
 
 #[tauri::command]
-pub async fn list_media(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<Media>> {
+pub async fn list_media(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<Vec<Media>> {
     let _ = args;
-    ops::list_media(&posta).await
+    ops::list_media(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn delete_media(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<()> {
-    ops::delete_media(&posta, args).await
+pub async fn delete_media(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<()> {
+    ops::delete_media(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn scheduler_status(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<SchedulerStatus> {
+pub async fn scheduler_status(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<SchedulerStatus> {
     let _ = args;
-    ops::scheduler_status(&posta).await
+    ops::scheduler_status(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn late_posts(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<Post>> {
+pub async fn late_posts(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<Vec<Post>> {
     let _ = args;
-    ops::late_posts(&posta).await
+    ops::late_posts(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn resolve_late(posta: State<'_, Posta>, args: ResolveLateArgs) -> CmdResult<Post> {
-    ops::resolve_late(&posta, args).await
+pub async fn resolve_late(
+    dandipost: State<'_, Dandipost>,
+    args: ResolveLateArgs,
+) -> CmdResult<Post> {
+    ops::resolve_late(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn platform_posts(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: PlatformPostsArgs,
-) -> CmdResult<posta_core::PlatformPostList> {
-    ops::platform_posts(&posta, args).await
+) -> CmdResult<dandipost_core::PlatformPostList> {
+    ops::platform_posts(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn link_platform_post(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: LinkPlatformPostArgs,
 ) -> CmdResult<Post> {
-    ops::link_platform_post(&posta, args).await
+    ops::link_platform_post(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn mark_not_published(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: MarkNotPublishedArgs,
 ) -> CmdResult<Post> {
-    ops::mark_not_published(&posta, args).await
+    ops::mark_not_published(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn edit_live_post(posta: State<'_, Posta>, args: EditLivePostArgs) -> CmdResult<Post> {
-    ops::edit_live_post(&posta, args).await
+pub async fn edit_live_post(
+    dandipost: State<'_, Dandipost>,
+    args: EditLivePostArgs,
+) -> CmdResult<Post> {
+    ops::edit_live_post(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn late_window_minutes(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<i64> {
+pub async fn late_window_minutes(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<i64> {
     let _ = args;
-    ops::late_window_minutes(&posta).await
+    ops::late_window_minutes(&dandipost).await
 }
 
 #[tauri::command]
 pub async fn set_late_window_minutes(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SetLateWindowArgs,
 ) -> CmdResult<()> {
-    ops::set_late_window_minutes(&posta, args).await
+    ops::set_late_window_minutes(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn set_channel_disabled(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SetChannelDisabledArgs,
 ) -> CmdResult<Channel> {
-    ops::set_channel_disabled(&posta, args).await
+    ops::set_channel_disabled(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn attempts(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<Vec<Attempt>> {
-    ops::attempts(&posta, args).await
+pub async fn attempts(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<Vec<Attempt>> {
+    ops::attempts(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn begin_connect(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: BeginConnectArgs,
 ) -> CmdResult<ConnectStart> {
-    ops::begin_connect(&posta, args).await
+    ops::begin_connect(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn begin_server_connect(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: BeginServerConnectArgs,
 ) -> CmdResult<ConnectStart> {
-    ops::begin_server_connect(&posta, args).await
+    ops::begin_server_connect(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn finish_connect(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SessionArgs,
 ) -> CmdResult<ConnectOutcome> {
-    ops::finish_connect(&posta, args).await
+    ops::finish_connect(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn finish_connect_with_url(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: FinishWithUrlArgs,
 ) -> CmdResult<ConnectOutcome> {
-    ops::finish_connect_with_url(&posta, args).await
+    ops::finish_connect_with_url(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn cancel_connect(posta: State<'_, Posta>, args: SessionArgs) -> CmdResult<()> {
-    ops::cancel_connect(&posta, args).await
+pub async fn cancel_connect(dandipost: State<'_, Dandipost>, args: SessionArgs) -> CmdResult<()> {
+    ops::cancel_connect(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn choose_accounts(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: ChooseAccountsArgs,
 ) -> CmdResult<Vec<Channel>> {
-    ops::choose_accounts(&posta, args).await
+    ops::choose_accounts(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn oauth_app(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: ProviderArgs,
 ) -> CmdResult<AppCredentialStatus> {
-    ops::oauth_app(&posta, args).await
+    ops::oauth_app(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn granted_options(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<Vec<String>> {
-    ops::granted_options(&posta, args).await
+pub async fn granted_options(
+    dandipost: State<'_, Dandipost>,
+    args: IdArgs,
+) -> CmdResult<Vec<String>> {
+    ops::granted_options(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn media_bucket(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<Option<BucketConfig>> {
     let _ = args;
-    ops::media_bucket(&posta).await
+    ops::media_bucket(&dandipost).await
 }
 
 #[tauri::command]
 pub async fn set_media_bucket(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: BucketArgs,
 ) -> CmdResult<BucketConfig> {
-    ops::set_media_bucket(&posta, args).await
+    ops::set_media_bucket(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn test_media_bucket(posta: State<'_, Posta>, args: TestBucketArgs) -> CmdResult<String> {
-    ops::test_media_bucket(&posta, args).await
+pub async fn test_media_bucket(
+    dandipost: State<'_, Dandipost>,
+    args: TestBucketArgs,
+) -> CmdResult<String> {
+    ops::test_media_bucket(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn clear_media_bucket(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<()> {
+pub async fn clear_media_bucket(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<()> {
     let _ = args;
-    ops::clear_media_bucket(&posta).await
+    ops::clear_media_bucket(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn validate_post(posta: State<'_, Posta>, args: NewPost) -> CmdResult<()> {
-    ops::validate_post(&posta, args).await
+pub async fn validate_post(dandipost: State<'_, Dandipost>, args: NewPost) -> CmdResult<()> {
+    ops::validate_post(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn predict_send_from(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NewPost,
 ) -> CmdResult<HashMap<String, SendFrom>> {
-    ops::predict_send_from(&posta, args).await
+    ops::predict_send_from(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn run_provider_tool(posta: State<'_, Posta>, args: RunToolArgs) -> CmdResult<Value> {
-    ops::run_provider_tool(&posta, args).await
+pub async fn run_provider_tool(
+    dandipost: State<'_, Dandipost>,
+    args: RunToolArgs,
+) -> CmdResult<Value> {
+    ops::run_provider_tool(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn search_mentions(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SearchMentionsArgs,
 ) -> CmdResult<MentionSearch> {
-    ops::search_mentions(&posta, args).await
+    ops::search_mentions(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn validate_post_all(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NewPost,
 ) -> CmdResult<Vec<ChannelCheck>> {
-    ops::validate_post_all(&posta, args).await
+    ops::validate_post_all(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn save_thread(posta: State<'_, Posta>, args: SaveThreadArgs) -> CmdResult<Vec<Post>> {
-    ops::save_thread(&posta, args).await
+pub async fn save_thread(
+    dandipost: State<'_, Dandipost>,
+    args: SaveThreadArgs,
+) -> CmdResult<Vec<Post>> {
+    ops::save_thread(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn post_family(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<PostFamily> {
-    ops::post_family(&posta, args).await
+pub async fn post_family(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<PostFamily> {
+    ops::post_family(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn disconnect_channel(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: IdArgs,
 ) -> CmdResult<ChannelRemoval> {
-    ops::disconnect_channel(&posta, args).await
+    ops::disconnect_channel(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn held_by(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<Option<Held>> {
-    ops::held_by(&posta, args).await
+pub async fn held_by(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<Option<Held>> {
+    ops::held_by(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn held_count(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<usize> {
-    ops::held_count(&posta, args).await
+pub async fn held_count(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<usize> {
+    ops::held_count(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn sign_in_page_url(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Option<String>> {
+pub async fn sign_in_page_url(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<Option<String>> {
     let _ = args;
-    ops::sign_in_page_url(&posta).await
+    ops::sign_in_page_url(&dandipost).await
 }
 
 #[tauri::command]
 pub async fn set_sign_in_page_url(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SignInPageArgs,
 ) -> CmdResult<Option<String>> {
-    ops::set_sign_in_page_url(&posta, args).await
+    ops::set_sign_in_page_url(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn channel_analytics(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: ChannelAnalyticsArgs,
 ) -> CmdResult<ChannelAnalytics> {
-    ops::channel_analytics(&posta, args).await
+    ops::channel_analytics(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn post_analytics(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: PostAnalyticsArgs,
 ) -> CmdResult<PostAnalytics> {
-    ops::post_analytics(&posta, args).await
+    ops::post_analytics(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn create_series(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: CreateSeriesArgs,
 ) -> CmdResult<SeriesCreated> {
-    ops::create_series(&posta, args).await
+    ops::create_series(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn get_series(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<Series> {
-    ops::get_series(&posta, args).await
+pub async fn get_series(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<Series> {
+    ops::get_series(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn list_series(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<Series>> {
+pub async fn list_series(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<Vec<Series>> {
     let _ = args;
-    ops::list_series(&posta).await
+    ops::list_series(&dandipost).await
 }
 
 #[tauri::command]
 pub async fn update_series(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: UpdateSeriesArgs,
 ) -> CmdResult<SeriesChange> {
-    ops::update_series(&posta, args).await
+    ops::update_series(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn stop_series(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<SeriesChange> {
-    ops::stop_series(&posta, args).await
+pub async fn stop_series(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<SeriesChange> {
+    ops::stop_series(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn copy_post(posta: State<'_, Posta>, args: CopyPostArgs) -> CmdResult<Vec<Post>> {
-    ops::copy_post(&posta, args).await
+pub async fn copy_post(
+    dandipost: State<'_, Dandipost>,
+    args: CopyPostArgs,
+) -> CmdResult<Vec<Post>> {
+    ops::copy_post(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn set_post_tags(posta: State<'_, Posta>, args: SetPostTagsArgs) -> CmdResult<Post> {
-    ops::set_post_tags(&posta, args).await
+pub async fn set_post_tags(
+    dandipost: State<'_, Dandipost>,
+    args: SetPostTagsArgs,
+) -> CmdResult<Post> {
+    ops::set_post_tags(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn list_tags(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<Tag>> {
+pub async fn list_tags(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<Vec<Tag>> {
     let _ = args;
-    ops::list_tags(&posta).await
+    ops::list_tags(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn save_tag(posta: State<'_, Posta>, args: SaveTagArgs) -> CmdResult<Tag> {
-    ops::save_tag(&posta, args).await
+pub async fn save_tag(dandipost: State<'_, Dandipost>, args: SaveTagArgs) -> CmdResult<Tag> {
+    ops::save_tag(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn delete_tag(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<()> {
-    ops::delete_tag(&posta, args).await
+pub async fn delete_tag(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<()> {
+    ops::delete_tag(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn list_templates(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<Template>> {
+pub async fn list_templates(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<Vec<Template>> {
     let _ = args;
-    ops::list_templates(&posta).await
+    ops::list_templates(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn save_template(posta: State<'_, Posta>, args: SaveTemplateArgs) -> CmdResult<Template> {
-    ops::save_template(&posta, args).await
+pub async fn save_template(
+    dandipost: State<'_, Dandipost>,
+    args: SaveTemplateArgs,
+) -> CmdResult<Template> {
+    ops::save_template(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn delete_template(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<()> {
-    ops::delete_template(&posta, args).await
+pub async fn delete_template(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<()> {
+    ops::delete_template(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn list_signatures(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<Signature>> {
+pub async fn list_signatures(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<Vec<Signature>> {
     let _ = args;
-    ops::list_signatures(&posta).await
+    ops::list_signatures(&dandipost).await
 }
 
 #[tauri::command]
 pub async fn save_signature(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SaveSignatureArgs,
 ) -> CmdResult<Signature> {
-    ops::save_signature(&posta, args).await
+    ops::save_signature(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn delete_signature(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<()> {
-    ops::delete_signature(&posta, args).await
+pub async fn delete_signature(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<()> {
+    ops::delete_signature(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn list_sets(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<PostSet>> {
+pub async fn list_sets(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<Vec<PostSet>> {
     let _ = args;
-    ops::list_sets(&posta).await
+    ops::list_sets(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn save_set(posta: State<'_, Posta>, args: SaveSetArgs) -> CmdResult<PostSet> {
-    ops::save_set(&posta, args).await
+pub async fn save_set(dandipost: State<'_, Dandipost>, args: SaveSetArgs) -> CmdResult<PostSet> {
+    ops::save_set(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn delete_set(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<()> {
-    ops::delete_set(&posta, args).await
+pub async fn delete_set(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<()> {
+    ops::delete_set(&dandipost, args).await
 }

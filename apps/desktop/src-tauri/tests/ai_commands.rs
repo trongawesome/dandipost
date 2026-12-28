@@ -1,7 +1,7 @@
-//! The AI commands with the frontend's JSON shapes, against a real `Posta`
+//! The AI commands with the frontend's JSON shapes, against a real `Dandipost`
 //! and a fake Anthropic API. The key never comes back.
 
-use posta_desktop_lib::ai_commands::{
+use dandipost_desktop_lib::ai_commands::{
     ops, GenerateArgs, RewriteArgs, SettingsArgs, SplitArgs, TestArgs,
 };
 use serde_json::json;
@@ -12,7 +12,7 @@ const KEY: &str = "sk-ant-api03-DESKTOPKEYHIDDEN";
 
 #[tokio::test]
 async fn ai_commands() {
-    std::env::set_var("POSTA_SECRETS", "file");
+    std::env::set_var("DANDIPOST_SECRETS", "file");
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1/messages"))
@@ -24,36 +24,36 @@ async fn ai_commands() {
         .mount(&server)
         .await;
     let dir = tempfile::tempdir().unwrap();
-    let posta = posta_core::Posta::open(dir.path()).unwrap();
+    let dandipost = dandipost_core::Dandipost::open(dir.path()).unwrap();
 
     // No key yet: the writing tools say where to add one.
-    let s = ops::ai_settings(&posta).await.unwrap();
+    let s = ops::ai_settings(&dandipost).await.unwrap();
     assert!(!s.ready);
     let a: RewriteArgs = serde_json::from_value(json!({
         "request": {"text": "hello", "action": "tone", "tone": "friendly", "maxLength": 300, "platforms": ["Bluesky"]}
     }))
     .unwrap();
-    let err = ops::ai_rewrite(&posta, a.clone()).await.unwrap_err();
+    let err = ops::ai_rewrite(&dandipost, a.clone()).await.unwrap_err();
     assert_eq!(err.code, "ai_no_key");
 
     let a: SettingsArgs = serde_json::from_value(json!({
         "settings": {"provider": "anthropic", "model": "claude-sonnet-5-5", "baseUrl": server.uri(), "apiKey": KEY}
     }))
     .unwrap();
-    let s = ops::set_ai_settings(&posta, a).await.unwrap();
+    let s = ops::set_ai_settings(&dandipost, a).await.unwrap();
     let shown = serde_json::to_string(&s).unwrap();
     assert!(!shown.contains("DESKTOPKEY"), "{shown}");
     assert!(s.ready && s.has_key);
 
     let t: TestArgs = serde_json::from_value(json!({})).unwrap();
-    assert!(ops::test_ai(&posta, t)
+    assert!(ops::test_ai(&dandipost, t)
         .await
         .unwrap()
         .message
         .contains("It works"));
 
     assert_eq!(
-        ops::ai_rewrite(&posta, a_rewrite()).await.unwrap(),
+        ops::ai_rewrite(&dandipost, a_rewrite()).await.unwrap(),
         "Hello, friends!"
     );
 
@@ -61,7 +61,7 @@ async fn ai_commands() {
         "request": {"topic": "spring", "tone": "playful", "audience": null, "channelIds": []}
     }))
     .unwrap();
-    let drafts = ops::ai_generate(&posta, g).await.unwrap();
+    let drafts = ops::ai_generate(&dandipost, g).await.unwrap();
     assert_eq!(drafts.len(), 1);
     assert_eq!(drafts[0].platform, "Any platform");
 
@@ -69,11 +69,11 @@ async fn ai_commands() {
         "request": {"text": "Word ".repeat(60), "channelIds": [], "maxLength": 50}
     }))
     .unwrap();
-    let t = ops::ai_split(&posta, s).await.unwrap();
+    let t = ops::ai_split(&dandipost, s).await.unwrap();
     assert!(t.posts.iter().all(|p| p.chars().count() <= 50));
 
-    ops::clear_ai_settings(&posta).await.unwrap();
-    let err = ops::ai_rewrite(&posta, a_rewrite()).await.unwrap_err();
+    ops::clear_ai_settings(&dandipost).await.unwrap();
+    let err = ops::ai_rewrite(&dandipost, a_rewrite()).await.unwrap_err();
     assert_eq!(err.code, "ai_no_key");
     assert!(!err.message.contains("DESKTOPKEY"));
 }

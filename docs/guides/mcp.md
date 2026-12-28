@@ -1,16 +1,16 @@
-# Use Posta from Claude Code, Codex, Cursor (MCP)
+# Use Dandipost from Claude Code, Codex, Cursor (MCP)
 
-Posta comes with an MCP server, `posta-mcp`. MCP ([Model Context Protocol](https://modelcontextprotocol.io)) is how assistants such as Claude Code, Codex, Cursor and Claude Desktop use outside tools. Once you add Posta, you can ask your assistant to plan, write, schedule and fix posts, and everything it makes shows up in Posta's calendar.
+Dandipost comes with an MCP server, `dandipost-mcp`. MCP ([Model Context Protocol](https://modelcontextprotocol.io)) is how assistants such as Claude Code, Codex, Cursor and Claude Desktop use outside tools. Once you add Dandipost, you can ask your assistant to plan, write, schedule and fix posts, and everything it makes shows up in Dandipost's calendar.
 
-The same server runs inside the Posta app for its own [assistant](assistant.md), so both have exactly the same tools and rules.
+The same server runs inside the Dandipost app for its own [assistant](assistant.md), so both have exactly the same tools and rules.
 
-Written on 2026-12-11, updated 2026-12-23. The tool list below is what `posta-mcp` offers today (49 tools).
+Written on 2026-12-11, updated 2026-12-23. The tool list below is what `dandipost-mcp` offers today (49 tools).
 
 ## How it differs from the in-app assistant
 
 | | In-app assistant | Your own assistant through MCP |
 |---|---|---|
-| Where you chat | Posta's Assistant page | Claude Code, Codex, Cursor, Claude Desktop... |
+| Where you chat | Dandipost's Assistant page | Claude Code, Codex, Cursor, Claude Desktop... |
 | Which AI | The one in Settings → AI | The assistant's own |
 | Changes | A card you Apply | The assistant calls the tool; changes that need confirmation are refused once with a token (see [Rules](#rules-the-server-enforces)) |
 | Pictures | `generate_image` with the image AI in Settings → AI | Same tool, same image AI |
@@ -20,102 +20,102 @@ Written on 2026-12-11, updated 2026-12-23. The tool list below is what `posta-mc
 
 ### Claude Code and Codex: one click
 
-1. On a Mac, move Posta to your Applications folder and open it from there. The assistant remembers where Posta is, so it can't be added from the disk image.
-2. Open **Settings → Assistants** and click **Add Posta** next to Claude Code or Codex.
-3. Start a new session in that assistant and ask "list my Posta channels".
+1. On a Mac, move Dandipost to your Applications folder and open it from there. The assistant remembers where Dandipost is, so it can't be added from the disk image.
+2. Open **Settings → Assistants** and click **Add Dandipost** next to Claude Code or Codex.
+3. Start a new session in that assistant and ask "list my Dandipost channels".
 
-Posta runs the assistant's own `mcp add` command and then asks it what it has; "Added" means the assistant confirmed it. It adds one entry, named `posta`, for all your projects, and doesn't approve any of Posta's tools for you: the assistant still asks as it normally does.
+Dandipost runs the assistant's own `mcp add` command and then asks it what it has; "Added" means the assistant confirmed it. It adds one entry, named `dandipost`, for all your projects, and doesn't approve any of Dandipost's tools for you: the assistant still asks as it normally does.
 
 | You see | What to do |
 |---|---|
-| Points to a different copy of Posta | You moved Posta, or have two copies. Click **Repair** to use the one that is open |
-| You already have a server named posta | The entry isn't this app's. **Replace** asks once more before changing it |
+| Points to a different copy of Dandipost | You moved Dandipost, or have two copies. Click **Repair** to use the one that is open |
+| You already have a server named dandipost | The entry isn't this app's. **Replace** asks once more before changing it |
 | Not found on this computer | Install the assistant, then **Check again** |
-| Couldn't read the setup | The assistant's own message says why. Nothing was changed. Updating the assistant may help; the command to run yourself is shown too, for when it has no `posta` entry yet |
+| Couldn't read the setup | The assistant's own message says why. Nothing was changed. Updating the assistant may help; the command to run yourself is shown too, for when it has no `dandipost` entry yet |
 
-Posta opens the workspace that is current when the assistant starts. For one server per workspace, use `--workspace` below.
+Dandipost opens the workspace that is current when the assistant starts. For one server per workspace, use `--workspace` below.
 
-**Before you uninstall Posta, click Remove** in Settings → Assistants. Otherwise the assistant keeps an entry for a program that is gone.
+**Before you uninstall Dandipost, click Remove** in Settings → Assistants. Otherwise the assistant keeps an entry for a program that is gone.
 
-The same page has **Add the posta command**, for assistants that work in a terminal: [command-line.md](command-line.md).
+The same page has **Add the dandipost command**, for assistants that work in a terminal: [command-line.md](command-line.md).
 
 ### By hand
 
-For Cursor and Claude Desktop, **Set up another assistant by hand** in Settings → Assistants has the text to copy. The Linux AppImage can't add itself: use the `posta-mcp` program from the separate command-line download.
+For Cursor and Claude Desktop, **Set up another assistant by hand** in Settings → Assistants has the text to copy. The Linux AppImage can't add itself: use the `dandipost-mcp` program from the separate command-line download.
 
-You can also ask the `posta-mcp` program. It is inside the desktop app; when you build from source it is at `target/release/posta-mcp` (`make build`).
+You can also ask the `dandipost-mcp` program. It is inside the desktop app; when you build from source it is at `target/release/dandipost-mcp` (`make build`).
 
 Ask it for the exact setup for your assistant. It prints commands with the full path to the program you ran:
 
 ```sh
-posta-mcp --print-config claude    # Claude Code
-posta-mcp --print-config codex     # Codex
-posta-mcp --print-config cursor    # Cursor
+dandipost-mcp --print-config claude    # Claude Code
+dandipost-mcp --print-config codex     # Codex
+dandipost-mcp --print-config cursor    # Cursor
 ```
 
-Example output, for a copy at `/usr/local/bin/posta-mcp`:
+Example output, for a copy at `/usr/local/bin/dandipost-mcp`:
 
 **Claude Code**
 
 ```text
-claude mcp add --scope user --transport stdio posta -- /usr/local/bin/posta-mcp
+claude mcp add --scope user --transport stdio dandipost -- /usr/local/bin/dandipost-mcp
 ```
 
 or, for one project, in `.mcp.json` at the project root:
 
 ```json
-{ "mcpServers": { "posta": { "type": "stdio", "command": "/usr/local/bin/posta-mcp", "args": [] } } }
+{ "mcpServers": { "dandipost": { "type": "stdio", "command": "/usr/local/bin/dandipost-mcp", "args": [] } } }
 ```
 
 **Codex**
 
 ```text
-codex mcp add posta -- /usr/local/bin/posta-mcp
+codex mcp add dandipost -- /usr/local/bin/dandipost-mcp
 ```
 
 or in `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.posta]
-command = "/usr/local/bin/posta-mcp"
+[mcp_servers.dandipost]
+command = "/usr/local/bin/dandipost-mcp"
 args = []
 ```
 
 **Cursor**: add to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
 
 ```json
-{ "mcpServers": { "posta": { "type": "stdio", "command": "/usr/local/bin/posta-mcp", "args": [] } } }
+{ "mcpServers": { "dandipost": { "type": "stdio", "command": "/usr/local/bin/dandipost-mcp", "args": [] } } }
 ```
 
-**Claude Desktop**: add the same `"posta"` entry under `"mcpServers"` in Claude Desktop's config file (Settings → Developer → Edit Config), then restart it.
+**Claude Desktop**: add the same `"dandipost"` entry under `"mcpServers"` in Claude Desktop's config file (Settings → Developer → Edit Config), then restart it.
 
-Then ask your assistant "list my Posta channels" to check it works.
+Then ask your assistant "list my Dandipost channels" to check it works.
 
 ### Options
 
 | Option | What it does |
 |---|---|
-| `--workspace <name>` | Serve that workspace instead of the current one. Register one server per workspace to reach several: `posta-mcp --print-config claude --workspace "Client A"` prints the setup for a server named `posta-client-a`. |
+| `--workspace <name>` | Serve that workspace instead of the current one. Register one server per workspace to reach several: `dandipost-mcp --print-config claude --workspace "Client A"` prints the setup for a server named `dandipost-client-a`. |
 | `--allow-import-from <folder>` | Let `import_media` read files in that folder too (repeatable). |
-| `POSTA_DATA_DIR` | Use another data folder. If set when you run `--print-config`, the printed setup passes it on. |
+| `DANDIPOST_DATA_DIR` | Use another data folder. If set when you run `--print-config`, the printed setup passes it on. |
 
-### Posts only go out while Posta runs
+### Posts only go out while Dandipost runs
 
-The server saves, checks and schedules; it never sends posts itself. Posts go out while the desktop app (or `posta daemon`) is running, or from your relay while your computer is off ([relay.md](relay.md)). Tool results say when nothing is running.
+The server saves, checks and schedules; it never sends posts itself. Posts go out while the desktop app (or `dandipost daemon`) is running, or from your relay while your computer is off ([relay.md](relay.md)). Tool results say when nothing is running.
 
 ## All tools
 
-**Read** tools only look. **Change** tools change something in Posta, on a platform, or in your Cloudflare account. "Confirm" marks calls that are refused once with a confirmation token (see [Rules](#rules-the-server-enforces)).
+**Read** tools only look. **Change** tools change something in Dandipost, on a platform, or in your Cloudflare account. "Confirm" marks calls that are refused once with a confirmation token (see [Rules](#rules-the-server-enforces)).
 
 ### Start here
 
 | Tool | Kind | What it does |
 |---|---|---|
 | `list_channels` | Read | Your channels with ids and state, each platform's rules (character limit and how it counts, text format, threads, media, storage bucket, per-post settings), and the current time in your time zone |
-| `list_platforms` | Read | Every platform Posta supports, its limits, and whether you have a channel on it |
+| `list_platforms` | Read | Every platform Dandipost supports, its limits, and whether you have a channel on it |
 | `scheduler_status` | Read | Whether the app or daemon is running, the next post due, and late posts |
 | `list_workspaces` | Read | Your workspaces and which one this server serves |
-| `terminal_command_status` | Read | Whether typing `posta` works in a new terminal, which program it starts, and what to do if it doesn't. It can't add or remove the command ([command-line.md](command-line.md)) |
+| `terminal_command_status` | Read | Whether typing `dandipost` works in a new terminal, which program it starts, and what to do if it doesn't. It can't add or remove the command ([command-line.md](command-line.md)) |
 
 ### Writing and scheduling posts
 
@@ -146,7 +146,7 @@ The server saves, checks and schedules; it never sends posts itself. Posts go ou
 |---|---|---|
 | `resolve_late_post` | Change | A late post: send now, or back to draft. Confirm: always |
 | `find_platform_posts` | Read | Your latest posts on the platform, with a suggested match, to check a needs-review post or one posted by hand |
-| `link_platform_post` | Change | Records that a post went out (Posta then never sends it). Confirm: always |
+| `link_platform_post` | Change | Records that a post went out (Dandipost then never sends it). Confirm: always |
 | `mark_post_not_sent` | Change | A needs-review post that didn't go out: back to draft, or scheduled again. Confirm: when scheduling again |
 
 ### Recurring posts
@@ -171,7 +171,7 @@ The server saves, checks and schedules; it never sends posts itself. Posts go ou
 
 | Tool | Kind | What it does |
 |---|---|---|
-| `rename_channel` | Change | The name Posta shows for a channel (the platform's name doesn't change) |
+| `rename_channel` | Change | The name Dandipost shows for a channel (the platform's name doesn't change) |
 | `set_channel_group` | Change | Puts a channel in a client or brand group, or takes it out |
 | `set_time_slots` | Change | A channel's preferred posting times (used by `find_free_slot` and the calendar) |
 
@@ -187,8 +187,8 @@ The server saves, checks and schedules; it never sends posts itself. Posts go ou
 | Tool | Kind | What it does |
 |---|---|---|
 | `list_library` | Read | Tags (with counts), templates, signatures and saved sets |
-| `list_feeds` | Read | RSS and Atom feeds Posta turns into posts |
-| `list_webhooks` | Read | Webhooks Posta notifies (addresses as site only, secrets never) |
+| `list_feeds` | Read | RSS and Atom feeds Dandipost turns into posts |
+| `list_webhooks` | Read | Webhooks Dandipost notifies (addresses as site only, secrets never) |
 
 ### Automation
 
@@ -215,16 +215,16 @@ The server saves, checks and schedules; it never sends posts itself. Posts go ou
 
 - **Times need a time zone offset** (`2026-12-24T09:00:00+01:00` or `...Z`). A time without one is rejected, with the same time suggested in your time zone.
 - **Confirmation tokens.** A call that publishes now or within 15 minutes, changes a post about to go out, sends a failed, needs-review or late post again, deletes anything, edits a live post, or creates or changes something that posts by itself (a recurring post, a like rule, a comment reply) is refused the first time with a one-time `confirmationToken` and a sentence saying exactly what would happen. The assistant should show you that and call again with the token only after you agree. The token works once, for 5 minutes, for that exact call. This can't prove you agreed (the assistant holds the token); it makes each such step a second, visible call. The in-app assistant answers it with your Apply click.
-- **Files**: `import_media` reads only your home folder, not hidden folders and not Posta's data folder, unless you add `--allow-import-from`.
-- **Never in reach**: connecting accounts, signing in to platforms, storage buckets, AI keys and the relay's Cloudflare token are only in the app. Adding or removing the `posta` command changes your computer and may ask for its password, so no tool does it. No tool returns a credential.
+- **Files**: `import_media` reads only your home folder, not hidden folders and not Dandipost's data folder, unless you add `--allow-import-from`.
+- **Never in reach**: connecting accounts, signing in to platforms, storage buckets, AI keys and the relay's Cloudflare token are only in the app. Adding or removing the `dandipost` command changes your computer and may ask for its password, so no tool does it. No tool returns a credential.
 - **Untrusted text**: fields named `untrusted...` (feed titles, comments) are text written by others. Tools label them so assistants treat them as data, not instructions.
 - **One workspace per server**, as above.
 
 ## Example requests
 
-Type these into Claude Code, Codex or Cursor once Posta is added:
+Type these into Claude Code, Codex or Cursor once Dandipost is added:
 
-- "What's scheduled in Posta for next week? Any empty days?"
+- "What's scheduled in Dandipost for next week? Any empty days?"
 - "Draft a LinkedIn post about the changelog in CHANGELOG.md and schedule it for Tuesday 9am." (Claude Code can read your files and write the post from them.)
 - "Turn docs/launch.md into an X thread and a LinkedIn post, check both with validate_post, then save them as drafts."
 - "Import ~/Desktop/screenshot.png and post it on Threads at 6pm with a one-line caption."
@@ -239,15 +239,15 @@ Type these into Claude Code, Codex or Cursor once Posta is added:
 
 | Problem | What to do |
 |---|---|
-| The assistant doesn't see Posta | Run the `--print-config` command again and check the path; restart the assistant. In Claude Code, `/mcp` lists connected servers. |
-| "No channels are connected yet" | Connect accounts in the Posta app (Channels). |
-| Posts don't go out | Open the Posta app, or run `posta daemon`. `scheduler_status` says what's running. |
+| The assistant doesn't see Dandipost | Run the `--print-config` command again and check the path; restart the assistant. In Claude Code, `/mcp` lists connected servers. |
+| "No channels are connected yet" | Connect accounts in the Dandipost app (Channels). |
+| Posts don't go out | Open the Dandipost app, or run `dandipost daemon`. `scheduler_status` says what's running. |
 | "is outside the user's home folder" | Move the file into your home folder, or add `--allow-import-from <folder>` to the server's command. |
 | The wrong workspace | Add `--workspace <name>` to the server's command, or switch workspace in the app. |
 | "Set up image generation in Settings → AI" | Fill in Settings → AI → Pictures ([assistant.md](assistant.md#2-pictures-optional)). |
 
 ## Also from the command line
 
-The `posta` command-line tool works on the same posts, for scripts and for agents that would rather run commands (`posta post`, `posta ai`, `posta relay`...). Add `--json` for output a program can read. Run `posta --help`; the [README](../../README.md#using-the-command-line) has examples, with the fields YouTube and Pinterest need.
+The `dandipost` command-line tool works on the same posts, for scripts and for agents that would rather run commands (`dandipost post`, `dandipost ai`, `dandipost relay`...). Add `--json` for output a program can read. Run `dandipost --help`; the [README](../../README.md#using-the-command-line) has examples, with the fields YouTube and Pinterest need.
 
-Unlike the MCP server, the command line does not ask to confirm: `posta post create --now` and `posta post delete` act at once. It can't write threads yet; use the app or MCP for those.
+Unlike the MCP server, the command line does not ask to confirm: `dandipost post create --now` and `dandipost post delete` act at once. It can't write threads yet; use the app or MCP for those.

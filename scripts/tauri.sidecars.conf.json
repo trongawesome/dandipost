@@ -1,8 +1,8 @@
 {
   "bundle": {
     "externalBin": [
-      "../../../target/sidecars/posta",
-      "../../../target/sidecars/posta-mcp"
+      "../../../target/sidecars/dandipost",
+      "../../../target/sidecars/dandipost-mcp"
     ]
   }
 }

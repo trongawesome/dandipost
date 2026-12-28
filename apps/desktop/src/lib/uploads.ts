@@ -1,5 +1,5 @@
 // Posts that are uploaded in pieces and then held by the platform until their
-// time (YouTube). Posta can still change them, unlike posts being sent.
+// time (YouTube). Dandipost can still change them, unlike posts being sent.
 
 import type { Post, UploadView } from "./types";
 
@@ -20,7 +20,7 @@ export function isLocked(opened: Pick<Post, "status" | "upload">, now: Pick<Post
 
 export type MoveBlock = "reply" | "held" | "sending" | "published" | "resend";
 
-/** Why a post can't move to another time. `managesHeld`: its platform lets Posta change what it holds (ProviderInfo). */
+/** Why a post can't move to another time. `managesHeld`: its platform lets Dandipost change what it holds (ProviderInfo). */
 export function moveBlock(p: Pick<Post, "status" | "upload" | "parentId" | "releaseUrl">, managesHeld: boolean): MoveBlock | null {
   if (p.parentId) return "reply";
   switch (p.status) {

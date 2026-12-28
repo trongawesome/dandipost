@@ -32,8 +32,8 @@ import { errorText, t } from "../i18n";
 
 /**
  * Store posts with no formatting as plain text; formatted posts are stored as
- * HTML. posta-core turns stored text into each platform's format before it
- * checks and sends a post (posta-text's strip_html_validation, through
+ * HTML. dandipost-core turns stored text into each platform's format before it
+ * checks and sends a post (dandipost-text's strip_html_validation, through
  * text::for_provider), and plain text passes through it unchanged, so this
  * only keeps unformatted posts readable in the database and in exports.
  */
@@ -217,8 +217,8 @@ type MentionRef = { current: MentionSetup | null | undefined };
 type MentionAttrs = { id: string; label: string; platform: string | null };
 
 // Postiz writes mentions as <span data-mention-id="…" data-mention-label="…">@name</span>.
-// Posta adds data-mention-platform: the platform the account was found on, so
-// other platforms get the mention's text instead (posta-core text.rs).
+// Dandipost adds data-mention-platform: the platform the account was found on, so
+// other platforms get the mention's text instead (dandipost-core text.rs).
 function mentionExtension(setup: MentionRef) {
   return Mention.extend({
     addAttributes() {

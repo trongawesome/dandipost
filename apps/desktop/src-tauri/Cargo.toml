@@ -1,21 +1,21 @@
 [package]
-name = "posta-desktop"
-description = "Posta desktop app (Tauri shell)"
+name = "dandipost-desktop"
+description = "Dandipost desktop app (Tauri shell)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [lib]
-name = "posta_desktop_lib"
+name = "dandipost_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-posta-core = { workspace = true }
-posta-agent = { path = "../../../crates/posta-agent" }
+dandipost-core = { workspace = true }
+dandipost-agent = { path = "../../../crates/dandipost-agent" }
 tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

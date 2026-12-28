@@ -1,5 +1,5 @@
 // Repeat rules for recurring posts, as the core has them
-// (crates/posta-core/src/series.rs): words for a rule, and the next times in
+// (crates/dandipost-core/src/series.rs): words for a rule, and the next times in
 // the computer's time zone. The mock uses `nextSlot` to play the series; the
 // real app gets `Series.upcoming` from the core.
 

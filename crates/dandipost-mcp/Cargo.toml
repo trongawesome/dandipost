@@ -1,0 +1,34 @@
+[package]
+name = "dandipost-mcp"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+publish = false
+description = "Model Context Protocol server (stdio) for Dandipost"
+
+[lib]
+name = "dandipost_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "dandipost-mcp"
+path = "src/main.rs"
+
+[dependencies]
+dandipost-core = { workspace = true }
+dandipost-text = { path = "../dandipost-text" }
+rmcp = { version = "3.13", features = ["server", "macros", "transport-io"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "sync"] }
+anyhow = "1"
+
+[dev-dependencies]
+async-trait = "0.1"
+base64 = "0.22"
+reqwest = { version = "0.13", default-features = false }
+tempfile = "3"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }

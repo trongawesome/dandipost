@@ -11,7 +11,7 @@ import { CopyBox, GuideBefore, GuideLimits, GuideSteps, GuideTroubleshooting, St
 import { Avatar, Button, EmptyState, ErrorNote, PageHeader, Spinner, TextField, useToast, TestAreaTag } from "../components/ui";
 import { ChannelMenu, GroupsSection, byGroup, useDismiss } from "../components/ChannelOrg";
 import { coreMessage, currentLanguage, errorText, t, tr, type MessageKey } from "../i18n";
-import { PostaError } from "../lib/errors";
+import { DandipostError } from "../lib/errors";
 import { formatDate } from "../i18n/format";
 
 // ---------------------------------------------------------------- list
@@ -539,7 +539,7 @@ type ServerStage = { name: "address" } | { name: "waiting"; session: SignInSessi
 
 /**
  * Mastodon: the person types their server's address and signs in there.
- * Posta registers itself on the server (core begin_server_connect), so no
+ * Dandipost registers itself on the server (core begin_server_connect), so no
  * developer app or keys. Pasting an access token stays under Advanced, for
  * servers that don't let apps register.
  */
@@ -762,7 +762,7 @@ type Stage =
   /** `chosen`: the sign-in choices this sign-in asked for (`optionalScopes` keys). */
   | { name: "waiting"; session: SignInSession; chosen: string[] }
   | { name: "choose"; session: SignInSession; accounts: PickableAccount[] }
-  /** Signed in through Posta's sign-in page: the account is shown and stays off until the user says it is the right one. */
+  /** Signed in through Dandipost's sign-in page: the account is shown and stays off until the user says it is the right one. */
   | { name: "confirm"; channel: Channel }
   | { name: "done"; channels: Channel[] };
 
@@ -790,8 +790,8 @@ function OAuthSetup({ info, reconnecting, options }: { info: ProviderInfo; recon
         </div>
       )}
 
-      {/* The limits come before any setup step; the line above already says what Connect with Posta will do. */}
-      {guide && <GuideLimits guide={guide} skip={(l) => l.includes("Connect with Posta")} />}
+      {/* The limits come before any setup step; the line above already says what Connect with Dandipost will do. */}
+      {guide && <GuideLimits guide={guide} skip={(l) => l.includes("Connect with Dandipost")} />}
 
       <OwnKeys info={info} guide={guide} reconnecting={reconnecting} initialOptions={options} />
     </div>
@@ -982,7 +982,7 @@ function OwnKeys({
           setStage({ name: "keys" });
           // With choices: a refused permission, a cancel or a time-out offers
           // to connect without them (the core's code says which, never the words).
-          const code = e instanceof PostaError ? e.coded?.code : undefined;
+          const code = e instanceof DandipostError ? e.coded?.code : undefined;
           if (chosen.length && code === "sign_in_scope_refused") {
             setTrouble({ keys: chosen, message: errorText(e) });
             return;
@@ -1180,7 +1180,7 @@ function OwnKeys({
 }
 
 /** The setup guides, where `ScopeOption.guideAnchor` points. */
-const GUIDES_URL = "https://github.com/trongawesome/posta/blob/HEAD/docs/guides/";
+const GUIDES_URL = "https://github.com/trongawesome/dandipost/blob/HEAD/docs/guides/";
 
 /** Permission names in a sentence ("a, b and c"), the language's way. */
 const listOf = (names: string[]) => new Intl.ListFormat(currentLanguage(), { type: "conjunction" }).format(names);
@@ -1410,7 +1410,7 @@ function Waiting({
 }) {
   // Asking for a permission the platform hasn't granted before: Facebook
   // may show "Invalid Scopes" on its own page, which never comes back to
-  // Posta, so the way out is shown from the start rather than after a wait.
+  // Dandipost, so the way out is shown from the start rather than after a wait.
   const slow = chosen.length > 0;
   const [pasting, setPasting] = useState(false);
   const [url, setUrl] = useState("");
@@ -1576,7 +1576,7 @@ function ChooseAccounts({
   );
 }
 
-/** After a sign-in through Posta's sign-in page: whose account came back, before Posta posts to it. */
+/** After a sign-in through Dandipost's sign-in page: whose account came back, before Dandipost posts to it. */
 function ConfirmAccount({ info, channel, error, onAnswer }: { info: ProviderInfo; channel: Channel; error: string | null; onAnswer: (yes: boolean) => Promise<void> }) {
   const [busy, setBusy] = useState<"yes" | "no" | null>(null);
   const answer = async (yes: boolean) => {

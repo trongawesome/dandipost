@@ -768,7 +768,7 @@ function HookEditor({ initial, onCancel, onSaved }: { initial: HookForm; onCance
         </div>
         {made && made === f.secret && <CopyField label={t("automation.webhook.copySecret")} value={made} />}
         <p className="text-[12px] text-muted">
-          {tr("automation.webhook.secretHelp", { header: mono("X-Posta-Signature") })}
+          {tr("automation.webhook.secretHelp", { header: mono("X-Dandipost-Signature") })}
         </p>
         {f.hasSecret && (
           <label className="flex cursor-pointer items-center gap-2 text-[12px]">

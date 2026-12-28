@@ -1,4 +1,4 @@
-# Pricing: what others charge, and what Posta's paid service would cost to run
+# Pricing: what others charge, and what Dandipost's paid service would cost to run
 
 Written 2026-12-17. A proposal: no price is decided. Competitor prices come from third-party reviews and aggregators unless marked "official"; vendors' own pricing pages were not all reached, so check them before quoting any number publicly. The paid service itself is defined in `FREE-AND-PAID.md` ("What the paid service is made of").
 
@@ -18,20 +18,20 @@ Written 2026-12-17. A proposal: no price is decided. Competitor prices come from
 
 What the market says:
 
-- **Solo creators pay $5 to $30 a month.** Hootsuite and Sprout are team tools at $79+ per seat and not Posta's fight.
-- **X is now charged separately by some tools** (Metricool's $10 per X account), because X charges per post. That gives Posta room to treat X differently.
-- **The cheapest real competitor for Posta's audience is TryPost at $10 per workspace** and Buffer at $6 per channel (a typical 5-channel solo user pays Buffer $30).
+- **Solo creators pay $5 to $30 a month.** Hootsuite and Sprout are team tools at $79+ per seat and not Dandipost's fight.
+- **X is now charged separately by some tools** (Metricool's $10 per X account), because X charges per post. That gives Dandipost room to treat X differently.
+- **The cheapest real competitor for Dandipost's audience is TryPost at $10 per workspace** and Buffer at $6 per channel (a typical 5-channel solo user pays Buffer $30).
 
-## 2. What Posta's paid service is made of
+## 2. What Dandipost's paid service is made of
 
 From `FREE-AND-PAID.md`:
 
-1. **Connect with Posta**: sign-in through Posta's reviewed apps.
+1. **Connect with Dandipost**: sign-in through Dandipost's reviewed apps.
 2. **Media relay**: short-lived public links on a domain verified with TikTok.
-3. **Cloud send**: scheduled posts published from Posta's servers (the relay, run by Posta).
-4. **Hosted sync** (proposal): end-to-end encrypted sync on Posta's servers.
+3. **Cloud send**: scheduled posts published from Dandipost's servers (the relay, run by Dandipost).
+4. **Hosted sync** (proposal): end-to-end encrypted sync on Dandipost's servers.
 
-AI is never part of it. The heavy work (editing, media, the database) stays on the user's computer, so Posta's servers only hold what is needed to send a post and short-lived media. That is why the costs below are small.
+AI is never part of it. The heavy work (editing, media, the database) stays on the user's computer, so Dandipost's servers only hold what is needed to send a post and short-lived media. That is why the costs below are small.
 
 ## 3. Running costs
 
@@ -61,7 +61,7 @@ Only X charges per post. The others charge nothing; the cost is time (reviews) a
 | LinkedIn | Free | Personal posting is open; company pages need LinkedIn's approval of the app | Daily call limits per member and per app |
 | Bluesky, Mastodon | Free | None | Server rate limits |
 
-For Posta these limits are per account, so a solo user never meets them. The real costs are one-off: the time to pass each review, and a registered company for Meta's business verification.
+For Dandipost these limits are per account, so a solo user never meets them. The real costs are one-off: the time to pass each review, and a registered company for Meta's business verification.
 
 
 Assumed "typical solo user": 5 channels, 60 scheduled posts a month (300 platform sends), 3 GB of media passing through, 2 GB of synced data, 30 of the posts going to X (10 with a link).
@@ -91,7 +91,7 @@ Assumed "typical solo user": 5 channels, 60 scheduled posts a month (300 platfor
 | Transactional email (sign-in links, receipts) | $0 to $20 |
 | **Total** | **about $25 to $45** |
 
-Not counted: the owner's time (platform reviews, support), a company to own the Meta and TikTok apps (Meta's business verification needs one), accounting, and the cost of a platform suspending Posta's app for everyone at once.
+Not counted: the owner's time (platform reviews, support), a company to own the Meta and TikTok apps (Meta's business verification needs one), accounting, and the cost of a platform suspending Dandipost's app for everyone at once.
 
 ## 4. What a price could look like
 
@@ -101,11 +101,11 @@ A proposal to argue with, not a decision.
 |---|---|---|---|
 | **A. One plan, X included up to a limit** | $9/month or $90/year | about $9 − $0.95 fees − $0.05 − $2.30 X ≈ **$5.70 (63%)** | Includes 50 X posts and 10 X posts with a link a month; more X is bought as credit. Simple to explain |
 | B. One plan, X passed on at cost | $8/month | about $8 − $0.90 − $0.05 ≈ **$7.05 (88%)** | X usage billed monthly at X's own price. Fair, but a bill that changes every month |
-| C. One plan, X with the user's own X key | $8/month | **about 88%** | Connect with Posta for every platform except X; X stays on the person's own developer app (as in the free tier). No X risk for Posta, but X keeps the hardest setup step |
+| C. One plan, X with the user's own X key | $8/month | **about 88%** | Connect with Dandipost for every platform except X; X stays on the person's own developer app (as in the free tier). No X risk for Dandipost, but X keeps the hardest setup step |
 
 Recommendation: **A at $9/month ($90/year)**.
 
-- Undercuts the tools Posta's audience compares it with: Postiz $29, Later $25, Buffer $30 for 5 channels; matches TryPost's $10.
+- Undercuts the tools Dandipost's audience compares it with: Postiz $29, Later $25, Buffer $30 for 5 channels; matches TryPost's $10.
 - Per account, not per channel: matches the "simple, no counting" feel of a desktop app.
 - Covers the fixed costs at about 5 paying users; everything after that is mostly X fees and payment fees.
 - The X limit protects against the one user who posts 100 links a day.

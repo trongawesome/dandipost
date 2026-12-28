@@ -174,7 +174,7 @@ function General() {
 }
 
 /** The built-in address (oauth::DEFAULT_SIGN_IN_PAGE_URL in the core). */
-const BUILT_IN_SIGN_IN_PAGE = "https://posta.undivided.app/oauth/";
+const BUILT_IN_SIGN_IN_PAGE = "https://dandipost.com/oauth/";
 
 /** Advanced: the https:// page LinkedIn, Facebook, Instagram and Threads send the browser back to. */
 function SignInPage() {
@@ -418,7 +418,7 @@ function MediaHosting() {
               label={t("settings.mediaHosting.bucket")}
               value={form.bucket}
               onChange={set("bucket")}
-              placeholder="posta-media" // i18n-ignore: an example bucket name
+              placeholder="dandipost-media" // i18n-ignore: an example bucket name
             />
           </div>
           <TextField label={t("settings.mediaHosting.accessKey")} value={form.accessKey} onChange={set("accessKey")} />
@@ -483,7 +483,7 @@ function MediaHosting() {
 function About() {
   return (
     <>
-      <Section title="Posta">
+      <Section title="Dandipost">
         <dl className="grid grid-cols-[120px_1fr] gap-y-2">
           <dt className="text-muted">{t("settings.about.version")}</dt>
           <dd>0.1.0</dd>

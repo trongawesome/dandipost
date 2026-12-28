@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { inTauri, PostaError } from "./api";
+import { inTauri, DandipostError } from "./api";
 import { workspaceMock } from "./workspaceMock";
 import type { Workspace, WorkspaceInput } from "./workspaceTypes";
 
@@ -17,9 +17,9 @@ async function call<K extends keyof WorkspaceMock>(name: K, args: Parameters<Wor
       if (e instanceof Error) throw e;
       if (e && typeof e === "object" && "message" in e) {
         const o = e as { code?: unknown; message?: unknown };
-        throw new PostaError(typeof o.code === "string" ? o.code : "unknown", String(o.message));
+        throw new DandipostError(typeof o.code === "string" ? o.code : "unknown", String(o.message));
       }
-      throw new PostaError("unknown", String(e));
+      throw new DandipostError("unknown", String(e));
     }
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

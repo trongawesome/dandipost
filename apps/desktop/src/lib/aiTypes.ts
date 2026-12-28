@@ -1,4 +1,4 @@
-// Shapes of the AI commands (posta-core 0.10, crates/posta-core/src/ai.rs).
+// Shapes of the AI commands (dandipost-core 0.10, crates/dandipost-core/src/ai.rs).
 // Kept apart from types.ts so the AI work stays in its own files.
 
 export type AiProvider = "anthropic" | "openai" | "local" | "apple" | "claudeCode" | "codex" | "geminiCli";
@@ -43,7 +43,7 @@ export interface ToolDetection {
   missing: string[];
 }
 
-/** What an assistant has under the name `posta` (`assistant_setup_status`). */
+/** What an assistant has under the name `dandipost` (`assistant_setup_status`). */
 export type SetupState =
   | { state: "notFound" | "notAdded" | "added" }
   | { state: "moved" | "foreign"; command: string }
@@ -66,25 +66,25 @@ export interface ManualSetup {
 
 export interface SetupReport {
   server: string | null;
-  /** Why this copy of Posta can't be added to an assistant. */
+  /** Why this copy of Dandipost can't be added to an assistant. */
   noServer: NoServer | null;
   tools: AssistantSetup[];
   manual: ManualSetup[];
 }
 
-/** What typing `posta` in a new terminal does (`terminal_command_status`). */
+/** What typing `dandipost` in a new terminal does (`terminal_command_status`). */
 export type CommandState =
   | { state: "notAdded" }
   | { state: "added" | "unchecked"; path: string }
   /** `line` goes in `file`, the shell's settings file. */
   | { state: "notOnPath"; path: string; line: string; file: string }
   | { state: "moved"; path: string; target: string }
-  /** `kept`: the name the other program would be kept under; null when Posta leaves it alone. */
+  /** `kept`: the name the other program would be kept under; null when Dandipost leaves it alone. */
   | { state: "foreign"; path: string; target: string | null; kept: string | null }
   | { state: "broken"; path: string; message: string };
 
 export interface CommandReport {
-  /** The program inside this copy of Posta. */
+  /** The program inside this copy of Dandipost. */
   program: string | null;
   noCommand: NoServer | null;
   state: CommandState;
@@ -180,7 +180,7 @@ export interface AiSplit {
 export interface AiThread {
   posts: string[];
   maxLength: number;
-  /** Posta split some of it itself so that every post fits and no words changed. */
+  /** Dandipost split some of it itself so that every post fits and no words changed. */
   adjusted: boolean;
 }
 

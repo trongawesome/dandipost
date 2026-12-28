@@ -2,26 +2,26 @@
 
 ## What this is for
 
-Instagram does not accept image files sent directly. It fetches each image from a public web address. A storage bucket (online file storage you own) gives Posta that address. Posta uploads the image just before posting and deletes it afterwards.
+Instagram does not accept image files sent directly. It fetches each image from a public web address. A storage bucket (online file storage you own) gives Dandipost that address. Dandipost uploads the image just before posting and deletes it afterwards.
 
-This guide uses Cloudflare R2. Posta also works with other S3-compatible buckets (S3: a common storage standard).
+This guide uses Cloudflare R2. Dandipost also works with other S3-compatible buckets (S3: a common storage standard).
 
 ## What you'll be able to do
 
-- Post images to Instagram from Posta.
+- Post images to Instagram from Dandipost.
 
 ## What you won't
 
 - Use it without a Cloudflare account and an R2 subscription. Cloudflare's free tier for standard storage is 10 GB-month of storage, 1 million Class A operations (mostly uploads) and 10 million Class B operations (mostly reads) a month, with free data transfer. Cloudflare bills usage above that monthly.
 
-If you would rather skip this setup, "Connect with Posta" will hold images for you for a few minutes. It is coming later and will be part of the paid service.
+If you would rather skip this setup, "Connect with Dandipost" will hold images for you for a few minutes. It is coming later and will be part of the paid service.
 
 ## Before you start
 
 - A Cloudflare account. Sign up at [dash.cloudflare.com](https://dash.cloudflare.com).
-- Posta open on the storage bucket screen.
+- Dandipost open on the storage bucket screen.
 
-## Values Posta shows you
+## Values Dandipost shows you
 
 None. Everything comes from Cloudflare.
 
@@ -30,34 +30,34 @@ None. Everything comes from Cloudflare.
 1. Sign in to the [Cloudflare dashboard](https://dash.cloudflare.com).
 2. Go to **Storage & databases**, then **R2**, then **Overview**.
 3. If Cloudflare asks, complete the checkout to add an R2 subscription.
-4. Create a bucket. <!-- unverified label: Cloudflare's docs do not name the button --> Name it `posta-media`. Names may use lowercase letters, numbers and hyphens, 3 to 63 characters.
+4. Create a bucket. <!-- unverified label: Cloudflare's docs do not name the button --> Name it `dandipost-media`. Names may use lowercase letters, numbers and hyphens, 3 to 63 characters.
 5. Go back to R2 **Overview**. Under **Account Details**, click **Manage** next to **API Tokens**.
 6. Click **Create Account API token**.
 7. Under **Permissions**, choose **Object Read and Write**.
-8. Limit the token to the `posta-media` bucket. <!-- unverified label: the docs describe this option without naming it -->
+8. Limit the token to the `dandipost-media` bucket. <!-- unverified label: the docs describe this option without naming it -->
 9. Click **Create Account API token**.
 10. Copy the **Access Key ID** and the **Secret Access Key** now. Cloudflare will not show the secret again.
 11. Find your Account ID: press Cmd+K (Mac) or Ctrl+K (Windows), type `Copy account ID` and select the result.
-12. In Posta, fill in the fields below and click the button to test the bucket. Posta uploads a test file, fetches it and deletes it.
+12. In Dandipost, fill in the fields below and click the button to test the bucket. Dandipost uploads a test file, fetches it and deletes it.
 
 ### Optional: a public address
 
-Posta works without this step for most platforms: it hands them a private link that lasts 15 minutes. TikTok photo posts and slideshows do need it, on a domain you own (see the TikTok guide). Otherwise add a public address only if Instagram fails to fetch your images.
+Dandipost works without this step for most platforms: it hands them a private link that lasts 15 minutes. TikTok photo posts and slideshows do need it, on a domain you own (see the TikTok guide). Otherwise add a public address only if Instagram fails to fetch your images.
 
 1. In **R2**, select your bucket, then **Settings**.
 2. Under **Public Development URL**, click **Enable**.
 3. Type `allow` and click **Allow**.
-4. Copy the address it shows and paste it into Posta's public address field.
+4. Copy the address it shows and paste it into Dandipost's public address field.
 
 Cloudflare says this address "is rate-limited and should only be used for development purposes." If you own a domain on Cloudflare, use **Custom Domains** on the same Settings page instead.
 
-## Copy these into Posta
+## Copy these into Dandipost
 
-| From Cloudflare | Posta field |
+| From Cloudflare | Dandipost field |
 |---|---|
 | `https://` + your Account ID + `.r2.cloudflarestorage.com` | Endpoint |
 | `auto` (type it) | Region |
-| `posta-media` (your bucket name) | Bucket |
+| `dandipost-media` (your bucket name) | Bucket |
 | Access Key ID | Access key ID |
 | Secret Access Key | Secret access key |
 | Public Development URL (optional) | Public address |
@@ -83,4 +83,4 @@ If your bucket is in the EU jurisdiction, the endpoint ends in `.eu.r2.cloudflar
 - https://developers.cloudflare.com/r2/pricing/
 - https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/
 - https://developers.facebook.com/docs/instagram-platform/content-publishing (why Instagram needs a public address)
-- crates/posta-core/src/media_host.rs (Posta's bucket fields and error messages)
+- crates/dandipost-core/src/media_host.rs (Dandipost's bucket fields and error messages)

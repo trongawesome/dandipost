@@ -9,7 +9,7 @@ import * as api from "../lib/api";
 import { routeHref, useStore } from "../lib/store";
 import { t } from "../i18n";
 
-/** Values for the placeholders a guide may use. Leave a name out when Posta doesn't have it. */
+/** Values for the placeholders a guide may use. Leave a name out when Dandipost doesn't have it. */
 export type GuideValues = Record<string, string | null | undefined>;
 
 /** Guide text with its placeholders filled in or marked as not available yet. */
@@ -257,7 +257,7 @@ function GuideParts({
   );
 }
 
-/** The storage bucket as Posta has it: undefined while loading, null when there is none. */
+/** The storage bucket as Dandipost has it: undefined while loading, null when there is none. */
 type BucketCheck = { bucket: string; publicUrl: string | null } | null | undefined;
 
 /** Reads the bucket only for a guide that has a step about it, again whenever it changes. */
@@ -295,7 +295,7 @@ function checkPassed(check: GuideCheck, bucket: BucketCheck): boolean {
   return !!ownDomain(bucket);
 }
 
-/** What Posta already knows about a step, so the person needn't go and look. */
+/** What Dandipost already knows about a step, so the person needn't go and look. */
 function StepCheck({ check, bucket }: { check: GuideCheck; bucket: BucketCheck }) {
   if (bucket === undefined) return null;
   const domain = ownDomain(bucket);

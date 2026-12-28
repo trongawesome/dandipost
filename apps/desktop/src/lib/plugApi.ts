@@ -2,7 +2,7 @@
 // Inside Tauri they go through `invoke`; in a plain browser to ./plugMock.ts.
 
 import { invoke } from "@tauri-apps/api/core";
-import { inTauri, PostaError } from "./api";
+import { inTauri, DandipostError } from "./api";
 import { plugMock } from "./plugMock";
 import type { PlatformPlugs, PlugActivity, PlugQuery, PlugRule, PlugRuleInput } from "./plugTypes";
 
@@ -16,9 +16,9 @@ async function call<K extends keyof PlugMock>(name: K, args: Parameters<PlugMock
       if (e instanceof Error) throw e;
       if (e && typeof e === "object" && "message" in e) {
         const o = e as { code?: unknown; message?: unknown };
-        throw new PostaError(typeof o.code === "string" ? o.code : "unknown", String(o.message));
+        throw new DandipostError(typeof o.code === "string" ? o.code : "unknown", String(o.message));
       }
-      throw new PostaError("unknown", String(e));
+      throw new DandipostError("unknown", String(e));
     }
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

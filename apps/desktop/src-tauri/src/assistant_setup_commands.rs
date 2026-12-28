@@ -1,10 +1,10 @@
-//! Tauri commands that add Posta to Claude Code and Codex
-//! (`posta_core::assistant_setup`). Same rules as `commands.rs`: one `args`
+//! Tauri commands that add Dandipost to Claude Code and Codex
+//! (`dandipost_core::assistant_setup`). Same rules as `commands.rs`: one `args`
 //! object each, the work in [`ops`].
 
-use posta_core::ai_cli::CliTool;
-use posta_core::assistant_setup::{AssistantSetup, SetupReport};
-use posta_core::Posta;
+use dandipost_core::ai_cli::CliTool;
+use dandipost_core::assistant_setup::{AssistantSetup, SetupReport};
+use dandipost_core::Dandipost;
 use serde::Deserialize;
 use tauri::State;
 
@@ -13,7 +13,7 @@ use crate::commands::{message, CmdResult, NoArgs};
 #[derive(Debug, Clone, Deserialize)]
 pub struct AddArgs {
     pub tool: CliTool,
-    /// Also replace an entry named `posta` that isn't Posta's.
+    /// Also replace an entry named `dandipost` that isn't Dandipost's.
     #[serde(default)]
     pub replace: bool,
 }
@@ -28,15 +28,15 @@ pub mod ops {
 
     use super::*;
 
-    pub async fn status(p: &Posta, exe: &Path) -> CmdResult<SetupReport> {
+    pub async fn status(p: &Dandipost, exe: &Path) -> CmdResult<SetupReport> {
         p.assistant_setup_status(exe).await.map_err(message)
     }
-    pub async fn add(p: &Posta, exe: &Path, a: AddArgs) -> CmdResult<AssistantSetup> {
+    pub async fn add(p: &Dandipost, exe: &Path, a: AddArgs) -> CmdResult<AssistantSetup> {
         p.assistant_setup_add(exe, a.tool, a.replace)
             .await
             .map_err(message)
     }
-    pub async fn remove(p: &Posta, exe: &Path, a: RemoveArgs) -> CmdResult<AssistantSetup> {
+    pub async fn remove(p: &Dandipost, exe: &Path, a: RemoveArgs) -> CmdResult<AssistantSetup> {
         p.assistant_setup_remove(exe, a.tool).await.map_err(message)
     }
 }
@@ -47,25 +47,25 @@ fn exe() -> CmdResult<std::path::PathBuf> {
 
 #[tauri::command]
 pub async fn assistant_setup_status(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<SetupReport> {
     let _ = args;
-    ops::status(&posta, &exe()?).await
+    ops::status(&dandipost, &exe()?).await
 }
 
 #[tauri::command]
 pub async fn assistant_setup_add(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: AddArgs,
 ) -> CmdResult<AssistantSetup> {
-    ops::add(&posta, &exe()?, args).await
+    ops::add(&dandipost, &exe()?, args).await
 }
 
 #[tauri::command]
 pub async fn assistant_setup_remove(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: RemoveArgs,
 ) -> CmdResult<AssistantSetup> {
-    ops::remove(&posta, &exe()?, args).await
+    ops::remove(&dandipost, &exe()?, args).await
 }

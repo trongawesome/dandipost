@@ -42,7 +42,7 @@ function ChannelList({ channels, selected }: { channels: Channel[]; selected: st
       <ul className="flex flex-col gap-0.5">{withStats.map((c) => item(c, false))}</ul>
       {without.length > 0 && (
         <div>
-          <p className="px-2 pb-1 text-[11px] font-medium text-faint">{t("analytics.noStatsInPosta")}</p>
+          <p className="px-2 pb-1 text-[11px] font-medium text-faint">{t("analytics.noStatsInDandipost")}</p>
           <ul className="flex flex-col gap-0.5">{without.map((c) => item(c, true))}</ul>
         </div>
       )}

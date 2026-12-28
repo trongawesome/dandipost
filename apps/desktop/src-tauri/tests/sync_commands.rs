@@ -1,21 +1,21 @@
 //! Sync commands on temp data folders, without a relay: what the page sends
-//! and gets. The syncing itself is tested in posta-core (`sync_e2e.rs`).
+//! and gets. The syncing itself is tested in dandipost-core (`sync_e2e.rs`).
 
-use posta_core::{Posta, Workspaces};
-use posta_desktop_lib::sync_commands::{
+use dandipost_core::{Dandipost, Workspaces};
+use dandipost_desktop_lib::sync_commands::{
     ops, SyncDeviceArgs, SyncJoinArgs, SyncNameArgs, SyncStatusView, SyncTokenArgs, SyncVersionArgs,
 };
 use serde_json::{from_value, json, to_value};
 
-fn posta(dir: &std::path::Path) -> Posta {
-    std::env::set_var("POSTA_SECRETS", "file");
-    Posta::open(dir).unwrap()
+fn dandipost(dir: &std::path::Path) -> Dandipost {
+    std::env::set_var("DANDIPOST_SECRETS", "file");
+    Dandipost::open(dir).unwrap()
 }
 
 #[tokio::test]
 async fn sync_commands_take_the_frontend_json() {
     let root = tempfile::tempdir().unwrap();
-    let p = posta(root.path());
+    let p = dandipost(root.path());
     let s = to_value(ops::status(&p).await.unwrap()).unwrap();
     assert_eq!(s["enabled"], false);
     assert_eq!(s["devices"], json!([]));
@@ -40,10 +40,10 @@ async fn sync_commands_take_the_frontend_json() {
 
 #[tokio::test]
 async fn something_else_than_a_pairing_code_changes_nothing() {
-    std::env::set_var("POSTA_SECRETS", "file");
+    std::env::set_var("DANDIPOST_SECRETS", "file");
     let root = tempfile::tempdir().unwrap();
     let ws = Workspaces::at(root.path());
-    for code in ["", "hello", "posta-sync-1:abc"] {
+    for code in ["", "hello", "dandipost-sync-1:abc"] {
         let a: SyncJoinArgs = from_value(json!({ "code": code, "name": "" })).unwrap();
         let e = ops::join(&ws, a).await.unwrap_err();
         assert!(e.coded.is_some(), "{code}: {e}");
@@ -53,10 +53,10 @@ async fn something_else_than_a_pairing_code_changes_nothing() {
 
 #[test]
 fn a_problem_is_translated_and_tells_a_removed_computer_apart() {
-    let problem = posta_core::messages::Msg::SyncRemoved.to_string();
+    let problem = dandipost_core::messages::Msg::SyncRemoved.to_string();
     let v = SyncStatusView {
-        problem_coded: posta_core::messages::recognise(&problem),
-        status: posta_core::sync::SyncStatus {
+        problem_coded: dandipost_core::messages::recognise(&problem),
+        status: dandipost_core::sync::SyncStatus {
             enabled: true,
             problem: Some(problem),
             ..Default::default()

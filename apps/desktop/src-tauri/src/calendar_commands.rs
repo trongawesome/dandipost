@@ -3,7 +3,7 @@
 //! each, the work in [`ops`].
 
 use chrono::{DateTime, Utc};
-use posta_core::{Media, Page, Post, PostQuery, Posta};
+use dandipost_core::{Dandipost, Media, Page, Post, PostQuery};
 use serde::Deserialize;
 use tauri::State;
 
@@ -40,15 +40,15 @@ pub struct SearchMediaArgs {
 pub mod ops {
     use super::*;
 
-    pub async fn query_posts(p: &Posta, a: QueryPostsArgs) -> CmdResult<Page<Post>> {
+    pub async fn query_posts(p: &Dandipost, a: QueryPostsArgs) -> CmdResult<Page<Post>> {
         p.query_posts(&a.query).await.map_err(message)
     }
 
-    pub async fn move_post(p: &Posta, a: MovePostArgs) -> CmdResult<Post> {
+    pub async fn move_post(p: &Dandipost, a: MovePostArgs) -> CmdResult<Post> {
         p.move_post(&a.id, a.at).await.map_err(message)
     }
 
-    pub async fn search_media(p: &Posta, a: SearchMediaArgs) -> CmdResult<Page<Media>> {
+    pub async fn search_media(p: &Dandipost, a: SearchMediaArgs) -> CmdResult<Page<Media>> {
         p.search_media(a.search.as_deref(), a.limit, a.offset)
             .await
             .map_err(message)
@@ -56,19 +56,22 @@ pub mod ops {
 }
 
 #[tauri::command]
-pub async fn query_posts(posta: State<'_, Posta>, args: QueryPostsArgs) -> CmdResult<Page<Post>> {
-    ops::query_posts(&posta, args).await
+pub async fn query_posts(
+    dandipost: State<'_, Dandipost>,
+    args: QueryPostsArgs,
+) -> CmdResult<Page<Post>> {
+    ops::query_posts(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn move_post(posta: State<'_, Posta>, args: MovePostArgs) -> CmdResult<Post> {
-    ops::move_post(&posta, args).await
+pub async fn move_post(dandipost: State<'_, Dandipost>, args: MovePostArgs) -> CmdResult<Post> {
+    ops::move_post(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn search_media(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SearchMediaArgs,
 ) -> CmdResult<Page<Media>> {
-    ops::search_media(&posta, args).await
+    ops::search_media(&dandipost, args).await
 }

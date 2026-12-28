@@ -1,7 +1,7 @@
 // Browser-preview versions of the 0.16 commands (plug_commands.rs).
 // Nothing is sent anywhere: like counts are made up.
 
-import { PostaError } from "./errors";
+import { DandipostError } from "./errors";
 import { mockStore } from "./mock";
 import type { PlatformPlugs, PlugActivity, PlugQuery, PlugRule, PlugRuleInput, PostPlug } from "./plugTypes";
 
@@ -48,7 +48,7 @@ const cancelled = new Set<string>();
 
 function providerOf(channelId: string) {
   const ch = mockStore.channels().find((c) => c.id === channelId);
-  if (!ch) throw new PostaError("not_found", "Could not find this channel. It may have been removed.");
+  if (!ch) throw new DandipostError("not_found", "Could not find this channel. It may have been removed.");
   return ch.provider;
 }
 
@@ -80,7 +80,7 @@ function choices(settings: unknown): PostPlug[] {
 
 function ofPost(postId: string): PlugActivity[] {
   const post = mockStore.post(postId);
-  if (!post) throw new PostaError("not_found", "Could not find this post.");
+  if (!post) throw new DandipostError("not_found", "Could not find this post.");
   const out = watched(postId);
   if (post.parentId) return out;
   for (const pl of choices(post.settings)) {
@@ -112,11 +112,11 @@ export const plugMock = {
     const provider = providerOf(rule.channelId);
     const caps = SUPPORT.find((s) => s.provider === provider);
     if (!caps || !(rule.plug === "repost" ? caps.likeRepost : rule.plug === "reply" ? caps.likeReply : false))
-      throw new PostaError("invalid", `Posta can't ${rule.plug} automatically on ${caps?.name ?? provider}.`);
-    if (!Number.isInteger(rule.likes) || rule.likes < 1 || rule.likes > 10_000_000) throw new PostaError("invalid", "The number of likes must be between 1 and 10,000,000.");
+      throw new DandipostError("invalid", `Dandipost can't ${rule.plug} automatically on ${caps?.name ?? provider}.`);
+    if (!Number.isInteger(rule.likes) || rule.likes < 1 || rule.likes > 10_000_000) throw new DandipostError("invalid", "The number of likes must be between 1 and 10,000,000.");
     const text = rule.plug === "reply" ? (rule.text ?? "").trim() : null;
-    if (rule.plug === "reply" && !text) throw new PostaError("invalid", "Write the text to post.");
-    if (text && text.length > (LIMIT[provider] ?? 500)) throw new PostaError("invalid", `The text is ${text.length} characters; ${caps.name} allows ${LIMIT[provider]}.`);
+    if (rule.plug === "reply" && !text) throw new DandipostError("invalid", "Write the text to post.");
+    if (text && text.length > (LIMIT[provider] ?? 500)) throw new DandipostError("invalid", `The text is ${text.length} characters; ${caps.name} allows ${LIMIT[provider]}.`);
     const now = new Date().toISOString();
     const enabled = rule.enabled ?? true;
     const old = rules.find((r) => r.channelId === rule.channelId && r.plug === rule.plug);
@@ -128,7 +128,7 @@ export const plugMock = {
   },
   async remove_plug_rule({ id }: { id: string }): Promise<void> {
     await delay();
-    if (!rules.some((r) => r.id === id)) throw new PostaError("not_found", "Could not find this rule. It may have been removed.");
+    if (!rules.some((r) => r.id === id)) throw new DandipostError("not_found", "Could not find this rule. It may have been removed.");
     rules = rules.filter((r) => r.id !== id);
   },
   async plug_activity({ query }: { query: PlugQuery }): Promise<PlugActivity[]> {
@@ -151,8 +151,8 @@ export const plugMock = {
       .posts()
       .flatMap((p) => (p.parentId ? [] : ofPost(p.id)))
       .find((a) => a.id === id);
-    if (!found) throw new PostaError("not_found", "Could not find this action.");
-    if (found.state !== "watching" && found.state !== "waiting") throw new PostaError("invalid", `This action can't be cancelled: it is ${found.state}.`);
+    if (!found) throw new DandipostError("not_found", "Could not find this action.");
+    if (found.state !== "watching" && found.state !== "waiting") throw new DandipostError("invalid", `This action can't be cancelled: it is ${found.state}.`);
     cancelled.add(id);
     return { ...found, state: "cancelled", message: "Cancelled" };
   },

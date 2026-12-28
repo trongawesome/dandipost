@@ -1,5 +1,5 @@
 // Plugs (additions 0.16): like rules per channel and the actions that
-// follow a post. Mirrors crates/posta-core/src/plugs.rs.
+// follow a post. Mirrors crates/dandipost-core/src/plugs.rs.
 
 export type PlugKind = "repost" | "reply" | "comment";
 

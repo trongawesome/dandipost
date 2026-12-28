@@ -3,7 +3,7 @@
 // plain browser to ./syncMock.ts.
 
 import { invoke } from "@tauri-apps/api/core";
-import { inTauri, PostaError } from "./api";
+import { inTauri, DandipostError } from "./api";
 import type { Coded } from "../i18n";
 import { syncMock } from "./syncMock";
 import { reloadWorkspaces } from "./workspaceApi";
@@ -21,9 +21,9 @@ async function call<K extends keyof SyncMock>(name: K, args: Parameters<SyncMock
       if (e instanceof Error) throw e;
       if (e && typeof e === "object" && "message" in e) {
         const o = e as { code?: unknown; message?: unknown; coded?: Coded | null };
-        throw new PostaError(typeof o.code === "string" ? o.code : "unknown", String(o.message), (o.coded as PostaError["coded"]) ?? null);
+        throw new DandipostError(typeof o.code === "string" ? o.code : "unknown", String(o.message), (o.coded as DandipostError["coded"]) ?? null);
       }
-      throw new PostaError("unknown", String(e));
+      throw new DandipostError("unknown", String(e));
     }
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

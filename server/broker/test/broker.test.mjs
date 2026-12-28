@@ -1,12 +1,12 @@
 // The broker under Node, with a fake KV and a fake platform. The rule tests
-// are the security boundary: Posta's app secrets may only be used for the
-// user's own sign-in (design: docs/superpowers/specs/2026-12-18-connect-with-posta-broker-design.md).
+// are the security boundary: Dandipost's app secrets may only be used for the
+// user's own sign-in (design: docs/superpowers/specs/2026-12-18-connect-with-dandipost-broker-design.md).
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 
 import worker, { DAILY_LIMIT, PLACEHOLDER, hooks, sha256 } from "../worker.ts";
 
-const REDIRECT = "https://posta.undivided.app/oauth/";
+const REDIRECT = "https://dandipost.com/oauth/";
 const SECRETS = {
   META_APP_SECRET: "meta-secret-1",
   INSTAGRAM_APP_SECRET: "ig-secret-2",
@@ -58,7 +58,7 @@ beforeEach(async () => {
 
 async function createLicence(kind) {
   const res = await worker.fetch(
-    new Request("https://posta.undivided.app/broker/admin/licences", {
+    new Request("https://dandipost.com/broker/admin/licences", {
       method: "POST",
       headers: { Authorization: `Bearer ${ADMIN}`, "Content-Type": "application/json" },
       body: JSON.stringify({ action: "create", kind }),
@@ -71,7 +71,7 @@ async function createLicence(kind) {
 
 async function forward(req) {
   const res = await worker.fetch(
-    new Request("https://posta.undivided.app/broker/forward", {
+    new Request("https://dandipost.com/broker/forward", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ licence, ...req }),
@@ -209,7 +209,7 @@ test("a request without the placeholder is refused", async () => {
   await refused({ method: "GET", url: metaCodeUrl({ client_secret: "mine" }) }, "placeholder_missing");
 });
 
-test("a redirect other than Posta's sign-in page is refused", async () => {
+test("a redirect other than Dandipost's sign-in page is refused", async () => {
   await refused({ method: "GET", url: metaCodeUrl({ redirect_uri: "https://evil.example/" }) }, "wrong_redirect");
   const u = new URL(metaCodeUrl());
   u.searchParams.delete("redirect_uri");
@@ -228,13 +228,13 @@ test("a repeated parameter is refused", async () => {
 });
 
 test("an unknown, revoked or missing licence is refused", async () => {
-  licence = "posta_" + "a".repeat(26);
+  licence = "dandipost_" + "a".repeat(26);
   await refused({ method: "GET", url: metaCodeUrl() }, "licence_invalid");
   licence = "not-a-key";
   await refused({ method: "GET", url: metaCodeUrl() }, "licence_invalid");
   licence = await createLicence("paid");
   const res = await worker.fetch(
-    new Request("https://posta.undivided.app/broker/admin/licences", {
+    new Request("https://dandipost.com/broker/admin/licences", {
       method: "POST",
       headers: { Authorization: `Bearer ${ADMIN}` },
       body: JSON.stringify({ action: "revoke", licence }),
@@ -266,7 +266,7 @@ test("licences are stored by hash only", async () => {
 
 test("the admin route needs the admin token", async () => {
   const res = await worker.fetch(
-    new Request("https://posta.undivided.app/broker/admin/licences", {
+    new Request("https://dandipost.com/broker/admin/licences", {
       method: "POST",
       headers: { Authorization: "Bearer wrong" },
       body: JSON.stringify({ action: "create", kind: "paid" }),
@@ -277,6 +277,6 @@ test("the admin route needs the admin token", async () => {
 });
 
 test("health answers without a licence", async () => {
-  const res = await worker.fetch(new Request("https://posta.undivided.app/broker/health"), env);
+  const res = await worker.fetch(new Request("https://dandipost.com/broker/health"), env);
   assert.equal(res.status, 200);
 });

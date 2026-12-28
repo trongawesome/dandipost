@@ -1,6 +1,6 @@
 // Dates, times, numbers and "3 days ago" in the interface language.
 //
-// Dates here are wall times already moved into Posta's time zone
+// Dates here are wall times already moved into Dandipost's time zone
 // (lib/zone.ts `zoned`), so they are formatted as they are, without a zone.
 // In English the output is exactly what the screens showed before (date-fns
 // patterns); other languages get Intl's own order and words for the same

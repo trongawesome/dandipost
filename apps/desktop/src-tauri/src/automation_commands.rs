@@ -1,9 +1,9 @@
-//! Tauri commands for automation (posta-core 0.11): feeds that become
+//! Tauri commands for automation (dandipost-core 0.11): feeds that become
 //! posts, webhooks, the local HTTP API and media from a web address. Same
 //! rules as `commands.rs`: one `args` object each, the work in [`ops`].
 
-use posta_core::{
-    Feed, FeedCheck, FeedInput, LocalApiChange, LocalApiStatus, Media, Posta, Reach, Webhook,
+use dandipost_core::{
+    Dandipost, Feed, FeedCheck, FeedInput, LocalApiChange, LocalApiStatus, Media, Reach, Webhook,
     WebhookDelivery, WebhookInput,
 };
 use serde::Deserialize;
@@ -37,70 +37,70 @@ pub struct UrlArgs {
 
 /// Starts the local HTTP API if the user turned it on, and stops it when
 /// the app quits (`stop` turns true).
-pub async fn run_local_api(posta: Posta, mut stop: watch::Receiver<bool>) {
+pub async fn run_local_api(dandipost: Dandipost, mut stop: watch::Receiver<bool>) {
     // A failure (port taken) is kept and shown in Settings.
-    let _ = posta.apply_local_api().await;
+    let _ = dandipost.apply_local_api().await;
     let _ = stop.wait_for(|v| *v).await;
-    posta.stop_local_api().await;
+    dandipost.stop_local_api().await;
 }
 
 /// The command bodies, callable from tests.
 pub mod ops {
     use super::*;
 
-    pub async fn feeds(p: &Posta) -> CmdResult<Vec<Feed>> {
+    pub async fn feeds(p: &Dandipost) -> CmdResult<Vec<Feed>> {
         p.feeds().await.map_err(message)
     }
 
-    pub async fn save_feed(p: &Posta, a: SaveFeedArgs) -> CmdResult<Feed> {
+    pub async fn save_feed(p: &Dandipost, a: SaveFeedArgs) -> CmdResult<Feed> {
         p.save_feed(a.feed).await.map_err(message)
     }
 
-    pub async fn remove_feed(p: &Posta, a: IdArgs) -> CmdResult<()> {
+    pub async fn remove_feed(p: &Dandipost, a: IdArgs) -> CmdResult<()> {
         p.remove_feed(&a.id).await.map_err(message)
     }
 
-    pub async fn check_feed(p: &Posta, a: IdArgs) -> CmdResult<FeedCheck> {
+    pub async fn check_feed(p: &Dandipost, a: IdArgs) -> CmdResult<FeedCheck> {
         p.check_feed(&a.id).await.map_err(message)
     }
 
-    pub async fn webhooks(p: &Posta) -> CmdResult<Vec<Webhook>> {
+    pub async fn webhooks(p: &Dandipost) -> CmdResult<Vec<Webhook>> {
         p.webhooks().await.map_err(message)
     }
 
-    pub async fn save_webhook(p: &Posta, a: SaveWebhookArgs) -> CmdResult<Webhook> {
+    pub async fn save_webhook(p: &Dandipost, a: SaveWebhookArgs) -> CmdResult<Webhook> {
         p.save_webhook(a.webhook).await.map_err(message)
     }
 
-    pub async fn remove_webhook(p: &Posta, a: IdArgs) -> CmdResult<()> {
+    pub async fn remove_webhook(p: &Dandipost, a: IdArgs) -> CmdResult<()> {
         p.remove_webhook(&a.id).await.map_err(message)
     }
 
-    pub async fn test_webhook(p: &Posta, a: IdArgs) -> CmdResult<WebhookDelivery> {
+    pub async fn test_webhook(p: &Dandipost, a: IdArgs) -> CmdResult<WebhookDelivery> {
         p.test_webhook(&a.id).await.map_err(message)
     }
 
-    pub async fn webhook_deliveries(p: &Posta, a: IdArgs) -> CmdResult<Vec<WebhookDelivery>> {
+    pub async fn webhook_deliveries(p: &Dandipost, a: IdArgs) -> CmdResult<Vec<WebhookDelivery>> {
         p.webhook_deliveries(&a.id).await.map_err(message)
     }
 
-    pub async fn local_api_status(p: &Posta) -> CmdResult<LocalApiStatus> {
+    pub async fn local_api_status(p: &Dandipost) -> CmdResult<LocalApiStatus> {
         p.local_api_status().await.map_err(message)
     }
 
-    pub async fn set_local_api(p: &Posta, a: SetLocalApiArgs) -> CmdResult<LocalApiChange> {
+    pub async fn set_local_api(p: &Dandipost, a: SetLocalApiArgs) -> CmdResult<LocalApiChange> {
         p.set_local_api(a.enabled, a.port).await.map_err(message)
     }
 
     /// The new key, shown once.
-    pub async fn regenerate_local_api_token(p: &Posta) -> CmdResult<String> {
+    pub async fn regenerate_local_api_token(p: &Dandipost) -> CmdResult<String> {
         p.regenerate_local_api_token().await.map_err(message)
     }
 
     /// The person at the computer typed the address, so addresses on this
     /// computer and the local network are allowed (unlike the MCP server
     /// and the local HTTP API).
-    pub async fn upload_media_from_url(p: &Posta, a: UrlArgs) -> CmdResult<Media> {
+    pub async fn upload_media_from_url(p: &Dandipost, a: UrlArgs) -> CmdResult<Media> {
         p.upload_media_from_url(a.url.trim(), Reach::Any)
             .await
             .map_err(message)
@@ -108,79 +108,91 @@ pub mod ops {
 }
 
 #[tauri::command]
-pub async fn feeds(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<Feed>> {
+pub async fn feeds(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<Vec<Feed>> {
     let _ = args;
-    ops::feeds(&posta).await
+    ops::feeds(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn save_feed(posta: State<'_, Posta>, args: SaveFeedArgs) -> CmdResult<Feed> {
-    ops::save_feed(&posta, args).await
+pub async fn save_feed(dandipost: State<'_, Dandipost>, args: SaveFeedArgs) -> CmdResult<Feed> {
+    ops::save_feed(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn remove_feed(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<()> {
-    ops::remove_feed(&posta, args).await
+pub async fn remove_feed(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<()> {
+    ops::remove_feed(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn check_feed(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<FeedCheck> {
-    ops::check_feed(&posta, args).await
+pub async fn check_feed(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<FeedCheck> {
+    ops::check_feed(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn webhooks(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<Vec<Webhook>> {
+pub async fn webhooks(dandipost: State<'_, Dandipost>, args: NoArgs) -> CmdResult<Vec<Webhook>> {
     let _ = args;
-    ops::webhooks(&posta).await
+    ops::webhooks(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn save_webhook(posta: State<'_, Posta>, args: SaveWebhookArgs) -> CmdResult<Webhook> {
-    ops::save_webhook(&posta, args).await
+pub async fn save_webhook(
+    dandipost: State<'_, Dandipost>,
+    args: SaveWebhookArgs,
+) -> CmdResult<Webhook> {
+    ops::save_webhook(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn remove_webhook(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<()> {
-    ops::remove_webhook(&posta, args).await
+pub async fn remove_webhook(dandipost: State<'_, Dandipost>, args: IdArgs) -> CmdResult<()> {
+    ops::remove_webhook(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn test_webhook(posta: State<'_, Posta>, args: IdArgs) -> CmdResult<WebhookDelivery> {
-    ops::test_webhook(&posta, args).await
+pub async fn test_webhook(
+    dandipost: State<'_, Dandipost>,
+    args: IdArgs,
+) -> CmdResult<WebhookDelivery> {
+    ops::test_webhook(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn webhook_deliveries(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: IdArgs,
 ) -> CmdResult<Vec<WebhookDelivery>> {
-    ops::webhook_deliveries(&posta, args).await
+    ops::webhook_deliveries(&dandipost, args).await
 }
 
 #[tauri::command]
-pub async fn local_api_status(posta: State<'_, Posta>, args: NoArgs) -> CmdResult<LocalApiStatus> {
+pub async fn local_api_status(
+    dandipost: State<'_, Dandipost>,
+    args: NoArgs,
+) -> CmdResult<LocalApiStatus> {
     let _ = args;
-    ops::local_api_status(&posta).await
+    ops::local_api_status(&dandipost).await
 }
 
 #[tauri::command]
 pub async fn set_local_api(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: SetLocalApiArgs,
 ) -> CmdResult<LocalApiChange> {
-    ops::set_local_api(&posta, args).await
+    ops::set_local_api(&dandipost, args).await
 }
 
 #[tauri::command]
 pub async fn regenerate_local_api_token(
-    posta: State<'_, Posta>,
+    dandipost: State<'_, Dandipost>,
     args: NoArgs,
 ) -> CmdResult<String> {
     let _ = args;
-    ops::regenerate_local_api_token(&posta).await
+    ops::regenerate_local_api_token(&dandipost).await
 }
 
 #[tauri::command]
-pub async fn upload_media_from_url(posta: State<'_, Posta>, args: UrlArgs) -> CmdResult<Media> {
-    ops::upload_media_from_url(&posta, args).await
+pub async fn upload_media_from_url(
+    dandipost: State<'_, Dandipost>,
+    args: UrlArgs,
+) -> CmdResult<Media> {
+    ops::upload_media_from_url(&dandipost, args).await
 }

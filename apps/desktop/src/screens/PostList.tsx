@@ -1,6 +1,6 @@
 // The calendar's list view (additions 0.9), after Postiz's ListView
 // (apps/frontend/src/components/launches/calendar.tsx) and getPostsList:
-// posts by day under status tabs, a page at a time. Posta adds a tab for
+// posts by day under status tabs, a page at a time. Dandipost adds a tab for
 // posts that need a decision (failed, needs review, late) and searches
 // every post, not only upcoming ones.
 

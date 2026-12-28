@@ -18,13 +18,13 @@ export function useWorkspaceScope(): string | undefined {
   return t("workspaces.scope", { name: current.name });
 }
 
-/** The MCP server name `posta-mcp --print-config --workspace` uses (config.rs `server_name`). */
+/** The MCP server name `dandipost-mcp --print-config --workspace` uses (config.rs `server_name`). */
 const mcpName = (name: string) => {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return slug ? `posta-${slug}` : "posta-workspace";
+  return slug ? `dandipost-${slug}` : "dandipost-workspace";
 };
 
 const shellQuote = (s: string) => (/^[A-Za-z0-9._-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
@@ -89,7 +89,7 @@ export function WorkspaceSettings() {
       <SettingsSection
         title={t("workspaces.cliTitle")}
         description={tr("workspaces.cliDescription", {
-          command: <code className="font-mono text-[12px]">posta</code>,
+          command: <code className="font-mono text-[12px]">dandipost</code>,
           flag: <code className="font-mono text-[12px]">--workspace</code>,
         })}
       >
@@ -97,7 +97,7 @@ export function WorkspaceSettings() {
           <div>
             <p className="text-[12px] text-muted">{t("workspaces.forClaudeCode", { name: open.name })}</p>
             <code className="mt-1.5 block overflow-x-auto rounded-btn bg-hover px-3 py-2 font-mono text-[12px] whitespace-nowrap select-all">
-              {`claude mcp add ${mcpName(open.name)} -- posta-mcp --workspace ${shellQuote(open.name)}` /* i18n-ignore: a command to paste */}
+              {`claude mcp add ${mcpName(open.name)} -- dandipost-mcp --workspace ${shellQuote(open.name)}` /* i18n-ignore: a command to paste */}
             </code>
           </div>
         )}

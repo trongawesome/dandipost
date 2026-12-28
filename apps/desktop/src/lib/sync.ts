@@ -43,7 +43,7 @@ export function setupSteps(relay: Pick<RelayStatus, "setUp" | "bucket" | "deploy
 
 export type LostCheck = Extract<GuideCheck, "new_token" | "old_token" | "computers_back">;
 
-/** What Posta sees about a step of the guide for a lost computer. */
+/** What Dandipost sees about a step of the guide for a lost computer. */
 export function guideCheck(check: LostCheck, lost: LostComputer): "done" | "todo" | "later" | "unknown" {
   switch (check) {
     case "new_token":

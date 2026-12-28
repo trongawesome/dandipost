@@ -5,7 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { LinkSquare02Icon, Tick02Icon } from "../components/icons";
 import * as api from "../lib/api";
-import { PostaError } from "../lib/errors";
+import { DandipostError } from "../lib/errors";
 import { useStore } from "../lib/store";
 import type { RelaySetupGuide, RelayStatus } from "../lib/types";
 import { Button, ErrorNote, Spinner, TextField, Toggle, useToast } from "../components/ui";
@@ -95,8 +95,8 @@ function RelaySetup({ guide, onStatus }: { guide: RelaySetupGuide | null; onStat
       onStatus(s);
       toast(t("relay.setUpToast"));
     } catch (e) {
-      if (e instanceof PostaError && e.coded?.code === "cloudflare_many_accounts") setAskAccount(true);
-      if (e instanceof PostaError && e.coded?.code === "relay_in_use") setAskReplace(true);
+      if (e instanceof DandipostError && e.coded?.code === "cloudflare_many_accounts") setAskAccount(true);
+      if (e instanceof DandipostError && e.coded?.code === "relay_in_use") setAskReplace(true);
       setError(errorText(e));
     } finally {
       setBusy(false);

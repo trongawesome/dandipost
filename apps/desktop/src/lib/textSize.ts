@@ -9,8 +9,8 @@ import { isTauri } from "@tauri-apps/api/core";
 export const TEXT_SIZES = [0.9, 1, 1.1, 1.25, 1.5] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 
-const KEY = "posta.textSize";
-const CHANGED = "posta:textSize";
+const KEY = "dandipost.textSize";
+const CHANGED = "dandipost:textSize";
 
 export function textSizePref(): TextSize {
   try {

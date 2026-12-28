@@ -33,7 +33,7 @@ const ANTHROPIC_PRICING = "https://www.anthropic.com/pricing";
 const OLLAMA_DOWNLOAD = "https://ollama.com/download";
 const LMSTUDIO_DOWNLOAD = "https://lmstudio.ai";
 
-/** The model apps Posta looks for, by name. */
+/** The model apps Dandipost looks for, by name. */
 // i18n-ignore: product names
 const LOCAL_APP_NAMES = ["Ollama", "LM Studio", "Jan", "llama.cpp"];
 
