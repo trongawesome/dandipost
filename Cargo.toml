@@ -10,6 +10,20 @@ license = "AGPL-3.0-only"
 [workspace.dependencies]
 dandipost-core = { path = "crates/dandipost-core" }
 
+# Faster development builds and a smaller target folder:
+# https://doc.rust-lang.org/cargo/guide/build-performance.html
+# A panic still names its file and line. For a debugger, build with
+# `--profile debugging`.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.debugging]
+inherits = "dev"
+debug = true
+
 # Smaller, faster release binaries for the app and the standalone CLI/MCP
 # programs, at the cost of longer release builds. Debug builds are unchanged.
 [profile.release]
