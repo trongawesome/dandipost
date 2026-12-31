@@ -18,6 +18,8 @@ pub mod relay_commands;
 pub mod reply_commands;
 pub mod sync_commands;
 pub mod terminal_command_commands;
+pub mod update_commands;
+pub mod updates;
 pub mod workspace_commands;
 
 use std::sync::Mutex;
@@ -83,7 +85,13 @@ impl Background {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let updatable = updates::is_configured(context.config());
+    let mut builder = tauri::Builder::default();
+    if updatable {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
@@ -100,10 +108,23 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .setup(|app| {
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            CHECK_FOR_UPDATES => open_updates(app),
+            WHATS_NEW => {
+                show_main_window(app);
+                let _ = app.emit(updates::WHATS_NEW_EVENT, ());
+            }
+            _ => {}
+        })
+        .setup(move |app| {
             // The workspace the window shows (Additions 0.17); every
             // workspace's scheduler runs below.
             let workspaces = dandipost_core::Workspaces::from_env();
+            // First of all: an empty folder means someone new.
+            let launch = dandipost_core::updates::note_launch(
+                workspaces.root(),
+                &app.package_info().version,
+            );
             // The interface language the page last chose, for the tray,
             // notifications and the dialog below.
             lang::set_current(lang::resolve(&lang::saved_choice(workspaces.root())));
@@ -166,6 +187,12 @@ pub fn run() {
             // The window in the saved theme's colours before the page paints.
             app_commands::apply_theme(app.handle(), dandipost.theme().unwrap_or_default());
 
+            app.manage(updates::Updates::new(updatable, runners.root(), launch));
+            #[cfg(target_os = "macos")]
+            if updatable || cfg!(whats_new) {
+                set_app_menu(app.handle(), updatable)?;
+            }
+
             // On a Mac the Dock icon does all of this already.
             if cfg!(not(target_os = "macos")) {
                 create_tray(app.handle())?;
@@ -175,6 +202,7 @@ pub fn run() {
             app.manage(dandipost);
             app.manage(runners);
             app.manage(background);
+            updates::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -369,12 +397,30 @@ pub fn run() {
             sync_commands::sync_sending_from,
             sync_commands::sync_fetch_media,
             glass::glass_lay_out,
+            update_commands::update_status,
+            update_commands::update_check,
+            update_commands::update_seen,
+            update_commands::update_restart,
+            update_commands::set_update_automatic,
+            update_commands::whats_new_due,
+            update_commands::whats_new_seen,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Dandipost");
 
     app.run(|handle, event| match event {
-        RunEvent::Exit => shutdown(handle),
+        RunEvent::ExitRequested {
+            code: Some(tauri::RESTART_EXIT_CODE),
+            ..
+        } => {
+            if let Some(u) = handle.try_state::<updates::Updates>() {
+                u.restarting();
+            }
+        }
+        RunEvent::Exit => {
+            shutdown(handle);
+            updates::install_on_quit(handle);
+        }
         // Clicking the Dock icon while the window is hidden.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => show_main_window(handle),
@@ -382,16 +428,119 @@ pub fn run() {
     });
 }
 
-/// The tray menu, Open and Quit, in the current interface language.
+const CHECK_FOR_UPDATES: &str = "check-for-updates";
+const WHATS_NEW: &str = "whats-new";
+
+/// What the menus call the update: looking for one, or the one that is ready.
+fn updates_label<R: tauri::Runtime>(app: &AppHandle<R>) -> String {
+    use dandipost_core::updates::UpdateStatus;
+    match app.state::<updates::Updates>().status() {
+        UpdateStatus::Available { version } | UpdateStatus::Ready { version } => {
+            lang::t("updates.menu.updateTo", &[("version", version.into())])
+        }
+        _ => lang::t("updates.menu.check", &[]),
+    }
+}
+
+/// Shows the window with the update alert, and looks for an update.
+fn open_updates(app: &AppHandle) {
+    show_main_window(app);
+    let _ = app.emit(updates::OPEN_EVENT, ());
+    updates::send(app, dandipost_core::updates::UpdateEvent::Asked);
+}
+
+fn whats_new_item<R: tauri::Runtime>(app: &AppHandle<R>) -> tauri::Result<MenuItem<R>> {
+    let label = lang::t("whatsNew.menu", &[]);
+    MenuItem::with_id(app, WHATS_NEW, label, true, None::<&str>)
+}
+
+/// macOS: the standard menus, with Check for Updates… under About, and What's
+/// New when this version has that screen.
+#[cfg(target_os = "macos")]
+fn set_app_menu<R: tauri::Runtime>(app: &AppHandle<R>, updatable: bool) -> tauri::Result<()> {
+    let menu = Menu::default(app)?;
+    let whats_new = whats_new_item(app)?;
+    let check = MenuItem::with_id(
+        app,
+        CHECK_FOR_UPDATES,
+        updates_label(app),
+        true,
+        None::<&str>,
+    )?;
+    if let Some(first) = menu.items()?.first().and_then(|i| i.as_submenu()) {
+        if cfg!(whats_new) {
+            first.insert(&whats_new, 1)?;
+        }
+        if updatable {
+            first.insert(&check, 1)?;
+        }
+    }
+    app.manage(AppMenuItems { check, whats_new });
+    app.set_menu(menu)?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+struct AppMenuItems<R: tauri::Runtime> {
+    check: MenuItem<R>,
+    whats_new: MenuItem<R>,
+}
+
+/// Gives the menus' own rows their words again. Menus change on the main
+/// thread only when the words do: a download reports four times a second.
+pub fn update_menu_changed<R: tauri::Runtime>(app: &AppHandle<R>) {
+    static SHOWN: Mutex<String> = Mutex::new(String::new());
+    let label = updates_label(app);
+    let whats_new = lang::t("whatsNew.menu", &[]);
+    let words = format!("{label}\n{whats_new}");
+    {
+        let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+        if *shown == words {
+            return;
+        }
+        *shown = words;
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(item) = app.try_state::<AppMenuItems<R>>() {
+        let _ = item.check.set_text(&label);
+        let _ = item.whats_new.set_text(&whats_new);
+    }
+    rebuild_tray(app);
+}
+
+/// The tray menu, Open, updates, What's New and Quit, in the current interface language.
 fn tray_menu<R: tauri::Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let open = MenuItem::with_id(app, "open", lang::t("tray.open", &[]), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", lang::t("tray.quit", &[]), true, None::<&str>)?;
-    Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])
+    let line = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open])?;
+    if app.state::<updates::Updates>().is_supported() {
+        let label = updates_label(app);
+        menu.append(&MenuItem::with_id(
+            app,
+            CHECK_FOR_UPDATES,
+            label,
+            true,
+            None::<&str>,
+        )?)?;
+    }
+    if cfg!(whats_new) {
+        menu.append(&whats_new_item(app)?)?;
+    }
+    menu.append_items(&[&line, &quit])?;
+    Ok(menu)
 }
 
-/// Rebuilds the tray menu, where there is one, after the interface language
-/// changed.
+/// The menus in the interface language, after it changed.
 pub fn retranslate_tray<R: tauri::Runtime>(app: &AppHandle<R>) {
+    rebuild_tray(app);
+    if app.try_state::<updates::Updates>().is_some() {
+        update_menu_changed(app);
+    }
+}
+
+/// Rebuilds the tray menu, where there is one.
+fn rebuild_tray<R: tauri::Runtime>(app: &AppHandle<R>) {
     if let (Some(tray), Ok(menu)) = (app.tray_by_id("dandipost"), tray_menu(app)) {
         let _ = tray.set_menu(Some(menu));
     }
@@ -427,7 +576,7 @@ fn show_main_window(app: &AppHandle) {
 
 /// Stops every workspace's scheduler and the watcher, letting sends in
 /// progress finish (a scheduler waits up to 30 seconds for them).
-fn shutdown(handle: &tauri::AppHandle) {
+pub(crate) fn shutdown<R: tauri::Runtime>(handle: &AppHandle<R>) {
     let Some(bg) = handle.try_state::<Background>() else {
         return;
     };

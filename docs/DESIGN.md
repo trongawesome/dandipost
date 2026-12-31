@@ -93,3 +93,8 @@ One grid for every page, so titles, lists and forms share one left edge.
 - **Icons**: Solar Linear (480 Design, CC BY 4.0) through `components/icons.tsx`,
   outline only, 2px stroke. 20px in the sidebar and toolbars, smaller in badges
   and rows. Platform previews use a 1.5px stroke, like the real feeds.
+- **Update alert**: a 272px card by the rail, above everything, that covers nothing: icon, title,
+  one line, then a bar or up to two buttons that share the row. It opens only when asked for. The
+  rail's button has a ring that fills with the download.
+- **What's New screen** (after a big update): 860 × 540, a 320px list and a square clip. The open row
+  says what the feature does over a 3px line that fills as the clip plays.
