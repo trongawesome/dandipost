@@ -18,6 +18,8 @@ How a release is built, what the release workflow does, and what is still needed
 
 3. Builds the standalone `dandipost` and `dandipost-mcp` programs for the same four targets and uploads one archive per target (`dandipost-cli-<tag>-<target>.tar.gz`, `.zip` on Windows) with a `.sha256` file. Each archive also holds `LICENSE`, `NOTICE` and `README.md`.
 
+4. When the update signing key is set, adds `latest.json`, which installed copies read to find the update (see "Auto-update").
+
 The release stays a draft until someone publishes it.
 
 ## Release checklist
@@ -28,12 +30,13 @@ The release stays a draft until someone publishes it.
    - `apps/desktop/package.json`, `version`
    - `apps/desktop/src-tauri/tauri.conf.json`, `version`
 3. Run `cargo build` once so `Cargo.lock` picks up the new version, and commit.
-4. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-5. Wait for the `Release` workflow. Check in each job's log whether signing ran or was skipped (each signing step prints one line saying which).
-6. Download every installer from the draft and install it on a clean machine of that OS: macOS arm64, macOS x64 (Intel), Windows 10 or 11, and at least one Debian-based and one Fedora-based Linux. Open the app, connect a test channel, schedule and publish a post.
-7. Edit the release notes: what changed, known issues, and which platforms work.
-8. On the website (its own repository), replace "Keep me updated" with the download, add `downloadUrl` in `src/app/page.tsx`, and change the "no installer" line in `src/lib/llms.ts`. In this repository, change "Status" in `README.md`.
-9. Publish the release. Only then does `releases/latest/download/...` point to it (this matters for the updater, below).
+4. For a big release, decide on a What's New screen (`apps/desktop/src/whats-new`), and delete the last one's folder.
+5. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+6. Wait for the `Release` workflow. Check in each job's log whether signing ran or was skipped (each signing step prints one line saying which).
+7. Download every installer from the draft and install it on a clean machine of that OS: macOS arm64, macOS x64 (Intel), Windows 10 or 11, and at least one Debian-based and one Fedora-based Linux. Open the app, connect a test channel, schedule and publish a post.
+8. Edit the release notes: what changed, known issues, and which platforms work.
+9. On the website (its own repository), replace "Keep me updated" with the download, add `downloadUrl` in `src/app/page.tsx`, and change the "no installer" line in `src/lib/llms.ts`. In this repository, change "Status" in `README.md`.
+10. Check the draft has `latest.json`, with every kind of computer in it. Then publish the release: that offers it to every installed copy.
 
 ## Installing without security warnings
 
@@ -118,40 +121,57 @@ Also not covered: signing the standalone `dandipost.exe` and `dandipost-mcp.exe`
 
 Prices change and were not checked for this document; look them up on the vendors' own pages before budgeting.
 
-## Auto-update (Tauri updater): not set up yet
+## Auto-update
 
-The app has no updater today. To add one:
+Installed copies read `latest.json` on the newest **published** release, download their file from it, check its signature and replace themselves (`apps/desktop/src-tauri/src/updates.rs`; the steps are in `crates/dandipost-core/src/updates`; why it is this way: [the design](superpowers/specs/2026-12-31-auto-update-design.md)).
 
-1. Generate an update signing key pair (this is separate from OS code signing):
+### Set it up once
+
+Until this is done, releases build as before and don't update themselves.
+
+1. Make the signing key. It is separate from Apple's and Windows' signing.
 
    ```sh
    cd apps/desktop
    pnpm tauri signer generate -w ~/.tauri/dandipost-updater.key
    ```
 
-   Keep the private key and its password safe; losing it means existing installs can never update again.
-2. Add the updater plugin: the `tauri-plugin-updater` crate in `apps/desktop/src-tauri/Cargo.toml`, `tauri_plugin_updater::Builder::new().build()` in the app builder, `@tauri-apps/plugin-updater` in `package.json`, and the `updater:default` permission in `src-tauri/capabilities/default.json`. Add a "check for updates" flow in the interface.
-3. In `tauri.conf.json`, set `bundle.createUpdaterArtifacts` to `true` and add:
+   **Back up the key and its password.** Without them, installed copies can never update again. Whoever has both can publish an update that every copy installs.
+2. Put the contents of `~/.tauri/dandipost-updater.key.pub` in `scripts/tauri.updater.conf.json`, as `pubkey`, and commit it. The public half is not a secret.
+3. Add the repository secrets. `gh` asks for the password, so it stays out of the shell's history:
 
-   ```json
-   "plugins": {
-     "updater": {
-       "pubkey": "<contents of ~/.tauri/dandipost-updater.key.pub>",
-       "endpoints": [
-         "https://github.com/<owner>/<repo>/releases/latest/download/latest.json"
-       ]
-     }
-   }
+   ```sh
+   gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/dandipost-updater.key
+   gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
    ```
 
-4. Add the repository secrets `TAURI_SIGNING_PRIVATE_KEY` (the private key file's contents) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. `release.yml` already exports them when present, and tauri-action then uploads the `.sig` files and a `latest.json` to the release.
+Version 0.1.0 has no updater: its users download the next version by hand, once.
 
-Notes:
+### At a release
 
-- `latest.json` is served from the latest *published* release, so drafts are invisible to the updater until published.
-- If `createUpdaterArtifacts` is `true` but the signing key secret is missing, the build fails. Add the secret before turning it on.
-- On Linux the updater replaces AppImages; users who installed a `.deb` or `.rpm` update through their package manager or by downloading the new package. Check the updater plugin's documentation for the current list of supported formats.
-- On macOS, updates only install cleanly when the app is signed with the same Developer ID each time.
+- With the key set, the builds get `scripts/tauri.updater.conf.json`, which turns the updater on and makes the `.sig` files. The workflow stops at once if the public key is missing.
+- The `update-feed` job (`scripts/update-feed.mjs`) then writes `latest.json` once from everything that was signed. It fails if a file was signed with another key than the one the app has, and warns for each kind of computer that has no file, whose people then get no update.
+- A draft reaches nobody. Publishing it does, within a day. A release marked as a pre-release is never offered.
+- To take a bad release back, publish a higher version. Installed copies never go down.
+
+### What each kind of copy does
+
+| Copy | Update |
+|---|---|
+| macOS, `/Applications` | Replaces itself. Asks for a password if the folder belongs to someone else |
+| Windows, `-setup.exe` | Runs the new installer without questions. A running `dandipost-mcp.exe` is moved aside first (`src-tauri/windows/hooks.nsh`), because an assistant keeps it open |
+| Windows, `.msi` | Runs the new installer; Windows asks for permission |
+| `.AppImage` | Replaces its own file |
+| `.deb`, `.rpm` | Says that there is a new version and opens the download page |
+| Built from source, `make package` | Never checks |
+
+### Trying it without a release
+
+Build two versions with a throwaway key and a local feed: a copy of `scripts/tauri.updater.conf.json` with another `version`, `identifier`, `pubkey` and `endpoints` (`http://127.0.0.1:…`, with `"dangerousInsecureTransportProtocol": true`), passed with `--config`. Serve a `latest.json`, and start the older one with `DANDIPOST_DATA_DIR` set to an empty folder and `DANDIPOST_SECRETS=memory`.
+
+### The What's New screen
+
+A big release can show its features once to everyone who updates to it: [apps/desktop/src/whats-new/README.md](../apps/desktop/src/whats-new/README.md).
 
 ## Bundling the CLI and MCP server with the app
 

@@ -13,8 +13,10 @@ import { Automation } from "./AutomationSettings";
 import { LinkSettings } from "./LinkSettings";
 import { RelaySettings } from "./RelaySettings";
 import { SyncSettings } from "./SyncSettings";
+import { UpdateSettings } from "./UpdateSettings";
 import { WorkspaceSettings, useWorkspaceScope } from "./WorkspaceSettings";
 import { Button, ErrorNote, PageHeader, Spinner, TextField, Toggle, useToast } from "../components/ui";
+import { useUpdate } from "../lib/updateApi";
 import { errorText, t, tr } from "../i18n";
 
 const TABS: Tab[] = ["general", "recurring", "library", "media-hosting", "relay", "sync", "ai", "automation", "links", "assistants", "appearance", "notifications", "workspaces", "about"];
@@ -153,6 +155,9 @@ function General() {
             <ErrorNote message={error} />
           </div>
         )}
+      </Section>
+      <Section title={t("updates.settings.title")}>
+        <UpdateSettings />
       </Section>
       <Section title={t("settings.general.startUpTitle")}>
         <Toggle
@@ -481,12 +486,13 @@ function MediaHosting() {
 }
 
 function About() {
+  const update = useUpdate();
   return (
     <>
       <Section title="Dandipost">
         <dl className="grid grid-cols-[120px_1fr] gap-y-2">
           <dt className="text-muted">{t("settings.about.version")}</dt>
-          <dd>0.1.0</dd>
+          <dd>{update?.current}</dd>
           <dt className="text-muted">{t("settings.about.licence")}</dt>
           <dd>GNU Affero General Public License v3.0 (AGPL-3.0)</dd>
           <dt className="text-muted">{t("settings.about.data")}</dt>

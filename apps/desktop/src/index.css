@@ -443,8 +443,21 @@
   animation: draw-check 360ms ease-out 140ms both;
 }
 
+/* The What's New screen: a row opens to say what the feature does. */
+.whats-new-row { transition: grid-template-rows 300ms var(--ease-snap), opacity 200ms ease-out; }
+
+/* A bar with no way to tell how far. */
+@keyframes update-moving {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+.update-moving { animation: update-moving 1.4s var(--ease-standard) infinite; }
+[dir="rtl"] .update-moving { animation-direction: reverse; }
+
 @media (prefers-reduced-motion: reduce) {
-  .anim-fade, .anim-pop, .anim-land, .anim-reveal, .anim-swap, .toast-check path { animation: none; }
+  .update-moving { width: 100%; opacity: 0.4; }
+  .whats-new-row { transition: none; }
+  .anim-fade, .update-moving, .anim-pop, .anim-land, .anim-reveal, .anim-swap, .toast-check path { animation: none; }
 }
 
 /* ---------------------------------------------------------------- glass buttons */

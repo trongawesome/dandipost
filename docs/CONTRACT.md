@@ -1126,3 +1126,12 @@ Every request is signed as in 0.19, and carries the workspace's `syncId` (12 hex
 - MCP: `sync_status`, `sync_now`, `list_replaced_versions`, `restore_replaced_version` (always confirmed). Turning on, joining, removing and the pairing code are not there: the code would pass through the assistant's provider. [`crates/dandipost-mcp/tests/sync.rs`]
 
 Not verified, because nothing was deployed: the relay's sync part on the real Cloudflare (storage limits and the free plan's daily counts included), the bucket on the real R2, and two physical computers.
+
+## Updates (0.30)
+
+- Core (`updates`): `UpdateFlow::handle(UpdateEvent) -> Option<Effect {Check, Download, Install}>` and `status()` are the whole flow; `UpdateSettings {automatic, lastCheckedAt}` in `updates.json` and the What's New screen's history in `whats-new.json`, both in the data root, not in a workspace; `look(feed, current) -> UpdateReport {current, latest, updateAvailable, downloadPage}`. None of it needs a workspace. [`updates::flow`, `updates::progress`, `updates::welcome` tests]
+- Asking sends GitHub nothing but Dandipost's version. It happens once a day while `automatic` is on (default), otherwise only when asked.
+- What someone asked for is reported, failures included. What Dandipost does on its own stays quiet.
+- The app installs, nothing else does: on **Restart now**, never while a post is being sent; and on quitting, unless the system would ask something. An update is only ever installed with a signature by our key for that very version.
+- Desktop commands: `update_status`, `update_check`, `update_seen`, `update_restart`, `set_update_automatic {on}`, each `-> UpdateView {supported, current, automatic, lastCheckedAt, access: "free"|"asks"|"byHand", unseen, status}`; `whats_new_due {page}`, `whats_new_seen {page}`. Events: `updates://changed` with the view, `updates://open`.
+- CLI: `dandipost updates check | automatic [on|off]`. MCP: `update_status`, read-only `{summary, update, automatic}`. [`crates/dandipost-cli/tests/updates.rs`]

@@ -320,6 +320,11 @@ impl Runners {
         self.lock().drain().flat_map(|(_, r)| r.stop()).collect()
     }
 
+    /// The data folder every workspace is under.
+    pub fn root(&self) -> std::path::PathBuf {
+        self.workspaces.root().to_path_buf()
+    }
+
     /// The `Dandipost` of each running workspace.
     pub fn workspaces_open(&self) -> Vec<Dandipost> {
         self.lock().values().map(|r| r.dandipost.clone()).collect()

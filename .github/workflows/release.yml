@@ -7,6 +7,8 @@
 #    binaries (scripts/prepare-sidecars.mjs, scripts/tauri.sidecars.conf.json).
 # 3. `binaries` builds the standalone `dandipost` and `dandipost-mcp` command-line
 #    programs for the same four targets and uploads them as archives.
+# 4. `update-feed` adds latest.json, which installed copies read to find the
+#    update (scripts/update-feed.mjs). Only when the builds were signed for it.
 #
 # The release stays a draft until someone publishes it by hand.
 #
@@ -230,6 +232,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            node scripts/update-feed.mjs --check-key
+            # Only these builds can update themselves.
+            echo "TAURI_UPDATER_ARGS=--config $GITHUB_WORKSPACE/scripts/tauri.updater.conf.json" >> "$GITHUB_ENV"
             delim="EOF_$(openssl rand -hex 8)"
             { echo "TAURI_SIGNING_PRIVATE_KEY<<$delim"; echo "$TAURI_SIGNING_PRIVATE_KEY"; echo "$delim"; } >> "$GITHUB_ENV"
             delim="EOF_$(openssl rand -hex 8)"
@@ -253,8 +258,31 @@ jobs:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          args: --target ${{ matrix.target }} --config ${{ github.workspace }}/scripts/tauri.sidecars.conf.json ${{ env.TAURI_EXTRA_ARGS }}
+          args: --target ${{ matrix.target }} --config ${{ github.workspace }}/scripts/tauri.sidecars.conf.json ${{ env.TAURI_UPDATER_ARGS }} ${{ env.TAURI_EXTRA_ARGS }}
+          # The update-feed job writes it, once, when every build is done.
+          uploadUpdaterJson: false
           retryAttempts: 1
+
+  update-feed:
+    name: Update feed
+    needs: [create-release, desktop]
+    # Also when one build failed: the others' people still get the update.
+    if: ${{ !cancelled() && needs.create-release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - name: Write latest.json (skipped without the signing key)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$SIGNED" = "true" ]; then
+            node scripts/update-feed.mjs "$TAG"
+          else
+            echo "Update feed: skipped (no TAURI_SIGNING_PRIVATE_KEY)"
+          fi
 
   binaries:
     name: CLI and MCP binaries (${{ matrix.target }})

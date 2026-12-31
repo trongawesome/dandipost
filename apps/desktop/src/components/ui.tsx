@@ -140,16 +140,21 @@ export const escapeLayer = {
 /** Open dialogs, oldest first. */
 const openModals: object[] = [];
 
+/** Whether a dialog is up. */
+export const isModalOpen = () => openModals.length > 0;
+
 export function Modal({
   label,
   onClose,
   children,
   className = "",
+  staysOnOutsideClick = false,
 }: {
   label: string;
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  staysOnOutsideClick?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -200,7 +205,7 @@ export function Modal({
     <div
       className="anim-fade fixed inset-0 z-40 flex items-center justify-center bg-scrim p-12"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !staysOnOutsideClick) onClose();
       }}
     >
       <div

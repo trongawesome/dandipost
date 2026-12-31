@@ -310,7 +310,7 @@ mod tests {
         for (code, _) in CATALOGUES {
             let c = catalogue(code);
             assert!(c.len() > 100, "{code}.json parses");
-            for key in ["tray.open", "tray.quit"] {
+            for key in ["tray.open", "tray.quit", "whatsNew.menu"] {
                 assert!(
                     c.get(key).and_then(Value::as_str).is_some(),
                     "{code}: {key}"

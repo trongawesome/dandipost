@@ -1,4 +1,4 @@
-# The crates use Rust edition 2024, so Rust 1.85 or newer is required.
+# Rust 1.90 or newer is required (tauri-plugin-updater).
 # Development and the first release builds used Rust 1.100.1.
 # To pin an exact version for reproducible releases, replace "stable" with it.
 [toolchain]

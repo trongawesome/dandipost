@@ -44,6 +44,7 @@ pub mod sync;
 pub mod terminal_command;
 pub mod text;
 pub mod types;
+pub mod updates;
 pub mod video_length;
 pub mod workspace;
 pub mod zone;

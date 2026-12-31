@@ -11,6 +11,7 @@ import { navigate, routeHref, useStore, type Route } from "../lib/store";
 import { Avatar, TestAreaTag } from "./ui";
 import { isTestArea, platformLabel } from "../lib/pinterest";
 import { GroupFilter, byGroup } from "./ChannelOrg";
+import { RailUpdate } from "./Update";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /** On a Mac the window has no native title bar (tauri.macos.conf.json): the page draws it, with room for the traffic lights. */
@@ -82,6 +83,7 @@ export function Rail({ route, onCalendar }: { route: Route; onCalendar: () => vo
       <RailItem href={routeHref({ name: "analytics" })} active={route.name === "analytics"} label={t("nav.analytics")} icon={<ChartLineData01Icon size={20} />} />
       <RailItem href={routeHref({ name: "channels" })} active={channelsActive} label={reconnect ? `${t("nav.channels")}: ${t("sidebar.needsReconnecting")}` : t("nav.channels")} icon={<AtIcon size={20} />} dot={reconnect} />
       <div className="flex-1" />
+      <RailUpdate />
       <RailItem href={routeHref({ name: "settings", tab: "general" })} active={route.name === "settings"} label={t("nav.settings")} icon={<Settings02Icon size={20} />} glass />
     </nav>
   );

@@ -402,6 +402,7 @@ async fn every_tool_over_stdio() {
             "terminal_command_status",
             "update_post",
             "update_recurring_post",
+            "update_status",
             "upload_media_from_url",
             "validate_post",
         ]
@@ -433,6 +434,7 @@ async fn every_tool_over_stdio() {
         "sync_status",
         "list_replaced_versions",
         "terminal_command_status",
+        "update_status",
     ] {
         assert_eq!(
             find(&tools, name)["annotations"]["readOnlyHint"],
