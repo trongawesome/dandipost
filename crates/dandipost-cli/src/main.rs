@@ -33,6 +33,7 @@ mod replies;
 mod settings;
 mod sync;
 mod terminal_command;
+mod updates;
 mod workspaces;
 
 #[derive(Parser)]
@@ -129,6 +130,10 @@ enum Cmd {
     /// same as Settings → Assistants in the app.
     #[command(subcommand)]
     Command(terminal_command::CommandCmd),
+    /// New versions of Dandipost: check, or turn the app's automatic updates on
+    /// or off. The app downloads and installs them.
+    #[command(subcommand)]
+    Updates(updates::UpdatesCmd),
     /// Repost or reply after likes, and other accounts acting on posts.
     #[command(subcommand)]
     Plugs(plugs::PlugsCmd),
@@ -728,6 +733,10 @@ async fn run(cli: Cli) -> Result<()> {
     }
     if let Cmd::Command(cmd) = cli.cmd {
         return terminal_command::run(&out, cmd).await;
+    }
+    if let Cmd::Updates(cmd) = cli.cmd {
+        let root = cli.data_dir.unwrap_or_else(default_data_dir);
+        return updates::run(&root, &out, cmd).await;
     }
     if let Cmd::Sync(sync::SyncCmd::Join {
         code_from_stdin,
@@ -1421,7 +1430,7 @@ async fn run(cli: Cli) -> Result<()> {
         Cmd::Sync(cmd) => sync::run(&dandipost, &out, cmd).await?,
         Cmd::Feeds(cmd) => automation::run_feeds(&dandipost, &out, cmd).await?,
         Cmd::Webhooks(cmd) => automation::run_webhooks(&dandipost, &out, cmd).await?,
-        Cmd::Workspaces(_) | Cmd::Command(_) => unreachable!("handled above"),
+        Cmd::Workspaces(_) | Cmd::Command(_) | Cmd::Updates(_) => unreachable!("handled above"),
         Cmd::Plugs(cmd) => plugs::run(&dandipost, &out, cmd).await?,
         Cmd::Replies(cmd) => replies::run(&dandipost, &out, cmd).await?,
         Cmd::Daemon => {

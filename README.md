@@ -58,7 +58,7 @@ Other things to know:
 
 You need:
 
-- **Rust** (1.85 or newer), installed with [rustup](https://rustup.rs). The repository's `rust-toolchain.toml` picks the right toolchain and installs `rustfmt` and `clippy`.
+- **Rust** (1.90 or newer), installed with [rustup](https://rustup.rs). The repository's `rust-toolchain.toml` picks the right toolchain and installs `rustfmt` and `clippy`.
 - **Node.js 22** and **pnpm** (`npm install -g pnpm`, or see [pnpm.io](https://pnpm.io/installation)).
 - The system packages Tauri needs on your operating system:
 
@@ -184,6 +184,9 @@ dandipost post delete <post-id>
 # See what is scheduled, and the scheduler's state
 dandipost post list --status scheduled
 dandipost status
+
+# Is there a new version? The app installs it (Settings > General > Updates)
+dandipost updates check
 
 # Does a new terminal find this copy of dandipost? Add it, or remove it
 dandipost command status

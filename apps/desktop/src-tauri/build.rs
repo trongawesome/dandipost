@@ -1,6 +1,18 @@
 fn main() {
     apple_ai::build();
+    whats_new();
     tauri_build::build()
+}
+
+/// `cfg(whats_new)`: this version has a What's New screen, so the menus offer it.
+fn whats_new() {
+    println!("cargo:rerun-if-changed=../src/whats-new");
+    println!("cargo:rustc-check-cfg=cfg(whats_new)");
+    let has_page = std::fs::read_dir("../src/whats-new")
+        .is_ok_and(|d| d.flatten().any(|e| e.path().join("page.json").is_file()));
+    if has_page {
+        println!("cargo:rustc-cfg=whats_new");
+    }
 }
 
 /// The Apple Intelligence helper (`apple-ai/main.swift`, see

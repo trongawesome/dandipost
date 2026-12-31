@@ -86,4 +86,9 @@ One grid for every page, so titles, lists and forms share one left edge.
 - **Segmented**: a grey pill track with a white raised pill for the choice.
 - **Fields**: 36px, radius 10; on focus, an accent border with a soft accent ring.
 - **Icons**: Lucide at 16-18px, line 1.75 on Lucide's 24 grid (about 1.2px on
-  screen), outline only.
+outline only.
+- **Update alert**: a 272px card by the rail, above everything, that covers nothing: icon, title,
+  one line, then a bar or up to two buttons that share the row. It opens only when asked for. The
+  rail's button has a ring that fills with the download.
+- **What's New screen** (after a big update): 860 × 540, a 320px list and a square clip. The open row
+  says what the feature does over a 3px line that fills as the clip plays.

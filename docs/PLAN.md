@@ -178,7 +178,7 @@ After launch: watch Postiz's provider files for upstream fixes and port the rele
 | 3. Assistants | CLI and MCP server on the same core; one-click setup for Claude Code and Codex | An assistant can draft and schedule a week of posts |
 | 4. Five platforms | X, LinkedIn, Facebook, Instagram (with bucket), TikTok (drafts and private) | Request parity cases and nightly live run pass for each |
 | 5. Connect with Dandipost, then paid service | Sign-in broker (built, not deployed), media relay, cloud send. Platform app reviews submitted once the broker and a signed build exist (see "When Connect with Dandipost is taken up") | TikTok and Meta reviews passed. Not required for version 1 |
-| 6. Distribution | Auto-update, Apple notarisation, Windows code signing, Linux packages | Installable by a non-technical user on all three systems |
+| 6. Distribution | Auto-update (built, see [RELEASING.md](RELEASING.md)), Apple notarisation, Windows code signing, Linux packages | Installable by a non-technical user on all three systems |
 
 Phases 1 to 3 do not depend on any platform rule and can proceed while Phase 0 findings come in.
 

@@ -47,6 +47,7 @@ Also tried live: the hosted sign-in page (`dandipost.com/oauth/`), the R2 storag
 | MCP server for Claude Code, Codex, Cursor | Yes | — | Its own test over stdio |
 | One-click setup in Settings → Assistants (Claude Code, Codex) | Yes (22 Dec) | — | Adding, repairing and removing from the installed app; putting an old Claude Code entry back after a failed Replace (`real_claude_code_round_trip`, run from a normal terminal); whether macOS asks about the keychain, unsigned and signed |
 | `dandipost` in a terminal: Settings → Assistants, `dandipost command`, `terminal_command_status` | Yes (23 Dec) | — | macOS's real password window (a script stood in for it); a clean Mac; anything on Windows (compiled and its rules tested on a Mac, never run); Linux |
+| Auto-update from GitHub Releases, `dandipost updates`, `update_status`, and a What's New screen after a big update | Yes (31 Dec) | — | Two test builds on one Mac with a local feed and a throwaway key: found, downloaded, installed on quitting and by Restart now. Not tried: a real GitHub release, a notarised build, a Mac that asks for a password, Windows, Linux |
 | New look (after Pond) | Yes (11 Dec) | Desktop build | Windows and Linux |
 
 ## Compared with Postiz

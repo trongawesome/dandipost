@@ -109,6 +109,7 @@ mod relay;
 mod replies;
 mod sync;
 mod terminal_command;
+mod updates;
 mod workspaces;
 
 fn opt_time(field: &str, s: Option<&str>) -> Result<Option<DateTime<Utc>>, String> {
@@ -804,7 +805,8 @@ impl DandipostServer {
                 + replies::router()
                 + relay::router()
                 + sync::router()
-                + terminal_command::router(),
+                + terminal_command::router()
+                + updates::router(),
             confirmations: Arc::new(Confirmations::default()),
             imports: Arc::new(imports),
         }

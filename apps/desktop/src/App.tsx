@@ -12,6 +12,8 @@ import { Media } from "./screens/Media";
 import { Assistant } from "./screens/Assistant";
 import { Settings } from "./screens/Settings";
 import { WorkspaceSwitchHost } from "./components/WorkspaceSwitcher";
+import { UpdateHost } from "./components/Update";
+import { WhatsNewHost } from "./components/WhatsNew";
 import { SchedulerBanner } from "./components/SchedulerBanner";
 import { requestSwitch } from "./lib/workspaceApi";
 import { t } from "./i18n";
@@ -129,6 +131,8 @@ function Shell() {
       </div>
       {composer && <Composer key={composer.postId ?? composer.setId ?? "new"} request={composer} onClose={() => setComposer(null)} onOpen={setComposer} />}
       <WorkspaceSwitchHost editorOpen={!!composer} />
+      <UpdateHost editorOpen={!!composer} />
+      <WhatsNewHost ready={!!channels} />
     </div>
   );
 }
