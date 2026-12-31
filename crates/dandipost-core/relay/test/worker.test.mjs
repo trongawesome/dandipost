@@ -98,7 +98,7 @@ beforeEach(() => {
 });
 
 test("worker.js is worker.ts without types", async () => {
-  const { build, lf } = await import(join(here, "..", "build.mjs"));
+  const { build, lf } = await import(new URL("../build.mjs", import.meta.url));
   // Compared without regard to line endings (a Windows checkout without
   // .gitattributes); the Rust test `the_embedded_worker_has_unix_line_endings`
   // checks the bytes that are deployed.

@@ -441,7 +441,7 @@ function Conversation({
           />
           {busy ? (
             <button type="button" onClick={stop} aria-label={t("assistant.stop")} title={t("assistant.stop")} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full glass-ink">
-              <SquareIcon size={12} fill="currentColor" />
+              <SquareIcon size={12} />
             </button>
           ) : (
             <button

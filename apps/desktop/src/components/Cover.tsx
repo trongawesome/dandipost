@@ -117,7 +117,7 @@ export function Cover({
       {badges && (kind === "video" || p.media.length > 1) && (
         <span className="absolute end-2 top-2 inline-flex h-[22px] min-w-[22px] items-center justify-center gap-1 rounded-full bg-black/45 px-1.5 text-[11px] font-medium text-white backdrop-blur-md">
           {kind === "video" ? (
-            <PlayIcon size={11} fill="currentColor" aria-label={t("cover.video")} />
+            <PlayIcon size={11} aria-label={t("cover.video")} />
           ) : (
             <>
               <Layers01Icon size={12} aria-hidden />

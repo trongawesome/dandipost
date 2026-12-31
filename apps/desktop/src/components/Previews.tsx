@@ -3,7 +3,7 @@
 // No platform artwork beyond the simple marks in ../lib/platforms.tsx.
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Bookmark02Icon, BubbleChatIcon, ChartColumnIcon, Comment01Icon, FavouriteIcon, Globe02Icon, MoreHorizontalIcon, MusicNote01Icon, PlayIcon, RepeatIcon, SentIcon, Share01Icon, Share08Icon, ThumbsUpIcon } from "./icons";
+import { Bookmark02Icon, BubbleIcon, ChartColumnIcon, Comment01Icon, FavouriteIcon, Globe02Icon, MoreHorizontalIcon, MusicNote01Icon, PlayIcon, RepeatIcon, SentIcon, Share01Icon, Share08Icon, ThumbsUpIcon } from "./icons";
 import type { Channel, MediaRef, ProviderInfo } from "../lib/types";
 import { toPlainText, type MentionTarget } from "../lib/text";
 import { PlatformMark } from "../lib/platforms";
@@ -159,7 +159,7 @@ function XPost({ channel, text, media, when, line, first }: { channel: Channel; 
           </div>
         )}
         <div className="mt-3 flex items-center justify-between pe-4" aria-hidden>
-          <Action icon={<BubbleChatIcon size={16} strokeWidth={1.5} />} />
+          <Action icon={<BubbleIcon size={16} strokeWidth={1.5} />} />
           <Action icon={<RepeatIcon size={17} strokeWidth={1.5} />} />
           <Action icon={<FavouriteIcon size={16} strokeWidth={1.5} />} />
           <Action icon={<ChartColumnIcon size={16} strokeWidth={1.5} />} />
@@ -263,7 +263,7 @@ function FacebookPreview({ channel, text, media, thread }: PreviewProps) {
       </div>
       <div className="flex items-center justify-around px-2 py-1.5" aria-hidden>
         <Action icon={<ThumbsUpIcon size={16} strokeWidth={1.5} />} label={t("preview.facebook.like")} />
-        <Action icon={<BubbleChatIcon size={16} strokeWidth={1.5} />} label={t("preview.facebook.comment")} />
+        <Action icon={<BubbleIcon size={16} strokeWidth={1.5} />} label={t("preview.facebook.comment")} />
         <Action icon={<Share01Icon size={16} strokeWidth={1.5} />} label={t("preview.facebook.share")} />
       </div>
       {thread[0] !== undefined && <Comment channel={channel} text={thread[0]} />}
@@ -304,7 +304,7 @@ function InstagramPreview({ channel, text, media, thread, settings }: PreviewPro
       )}
       <div className="relative flex items-center gap-3.5 px-3 pt-2.5" aria-hidden>
         <FavouriteIcon size={22} strokeWidth={1.5} />
-        <BubbleChatIcon size={22} strokeWidth={1.5} className="-scale-x-100" />
+        <BubbleIcon size={22} strokeWidth={1.5} className="-scale-x-100" />
         <SentIcon size={21} strokeWidth={1.5} />
         <span className="flex-1" />
         {media.length > 1 && (
@@ -354,7 +354,7 @@ function TikTokPreview({ channel, text, media }: PreviewProps) {
           <FavouriteIcon size={26} strokeWidth={1.5} />0
         </span>
         <span className="flex flex-col items-center gap-0.5">
-          <BubbleChatIcon size={25} strokeWidth={1.5} />0
+          <BubbleIcon size={25} strokeWidth={1.5} />0
         </span>
         <span className="flex flex-col items-center gap-0.5">
           <Bookmark02Icon size={24} strokeWidth={1.5} />0
@@ -407,7 +407,7 @@ function YouTubePreview({ channel, text, media, settings }: PreviewProps) {
             <MediaThumb media={cover ?? video} alt={video.alt ?? ""} className={`absolute inset-0 h-full w-full ${short || cover ? "object-cover" : "object-contain"}`} />
             <span className="absolute inset-0 grid place-items-center" aria-hidden>
               <span className="grid h-10 w-14 place-items-center rounded-[12px] bg-black/60 text-white">
-                <PlayIcon size={20} fill="currentColor" />
+                <PlayIcon size={20} />
               </span>
             </span>
           </>
@@ -452,7 +452,7 @@ function PinterestPreview({ channel, text, media, settings }: PreviewProps) {
           {isVideo && (
             <span className="absolute inset-0 grid place-items-center" aria-hidden>
               <span className="grid h-10 w-10 place-items-center rounded-full bg-black/60 text-white">
-                <PlayIcon size={18} fill="currentColor" />
+                <PlayIcon size={18} />
               </span>
             </span>
           )}
@@ -525,7 +525,7 @@ function GenericPreview({ channel, info, text, media, thread, when }: PreviewPro
               </div>
             )}
             <div className="mt-3 flex items-center gap-8" aria-hidden>
-              <Action icon={<BubbleChatIcon size={15} strokeWidth={1.5} />} />
+              <Action icon={<BubbleIcon size={15} strokeWidth={1.5} />} />
               <Action icon={<RepeatIcon size={16} strokeWidth={1.5} />} />
               <Action icon={<FavouriteIcon size={15} strokeWidth={1.5} />} />
               <Action icon={<MoreHorizontalIcon size={15} strokeWidth={1.5} />} />

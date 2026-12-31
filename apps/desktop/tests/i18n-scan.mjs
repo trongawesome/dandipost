@@ -388,7 +388,7 @@ export function sourceFiles(dir = SRC) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) out.push(...sourceFiles(p));
     else if (/\.tsx?$/.test(name)) {
-      const rel = relative(SRC, p);
+      const rel = relative(SRC, p).replaceAll("\\", "/");
       if (!SKIP_FILES.some((r) => r.test(rel))) out.push(rel);
     }
   }
