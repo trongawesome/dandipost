@@ -10,24 +10,10 @@ import { REPEAT_PRESETS, describeRepeat, presetLabel, weekdays, repeatProblem } 
 import { PlatformMark } from "../lib/platforms";
 import { isHtml, plainToHtml, previewText, toPlainText } from "../lib/text";
 import type { PostSet, Repeat, Series, Signature, Tag, Template } from "../lib/types";
-import { Button, ErrorNote, IconButton, Spinner, TextField, Toggle, useToast } from "../components/ui";
+import { Button, ErrorNote, IconButton, Select, Spinner, TextField, Toggle, useToast } from "../components/ui";
+import { SettingsSection } from "./SettingsSection";
 import { errorText, t } from "../i18n";
 import { formatDate } from "../i18n/format";
-
-function Section({ title, description, action, children }: { title: string; description?: ReactNode; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="border-b border-line pb-8 not-first:pt-8 last:border-b-0">
-      <div className="flex items-start gap-4">
-        <div className="flex-1">
-          <h2 className="font-medium">{title}</h2>
-          {description && <p className="mt-1 text-muted">{description}</p>}
-        </div>
-        {action}
-      </div>
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
 
 /** Loads a list and reloads it after changes. */
 function useList<T>(load: () => Promise<T[]>) {
@@ -155,8 +141,7 @@ export function RecurringPosts() {
 
   return (
     <>
-      <Section
-        title={t("librarySettings.recurringTitle")}
+      <SettingsSection
         description={t("librarySettings.recurringDescription")}
       >
         {error && <ErrorNote message={error} onRetry={reload} />}
@@ -165,11 +150,11 @@ export function RecurringPosts() {
         ) : (
           <p className="text-muted">{t("librarySettings.noRecurring")}</p>
         )}
-      </Section>
+      </SettingsSection>
       {stopped.length > 0 && (
-        <Section title={t("librarySettings.stoppedTitle")} description={t("librarySettings.stoppedDescription")}>
+        <SettingsSection title={t("librarySettings.stoppedTitle")} description={t("librarySettings.stoppedDescription")}>
           <ul>{stopped.map(card)}</ul>
-        </Section>
+        </SettingsSection>
       )}
     </>
   );
@@ -223,10 +208,10 @@ function SeriesEditor({ series, onDone }: { series: Series; onDone: () => void }
       <TextArea label={t("librarySettings.text")} value={text} onChange={setText} />
       <label className="flex items-center gap-2">
         <span className="text-[13px] font-medium">{t("librarySettings.repeats")}</span>
-        <select
+        <Select
           value={repeat.kind === "weekly" ? "weekly" : String(presetIndex)}
           onChange={(e) => setRepeat(e.target.value === "weekly" ? { kind: "weekly", weekdays: repeat.kind === "weekly" ? repeat.weekdays : [0] } : REPEAT_PRESETS[Number(e.target.value)].repeat)}
-          className="h-8 rounded-btn border border-line-strong bg-field px-1.5 outline-none focus:border-ink"
+          className="h-8"
         >
           {presetIndex < 0 && repeat.kind !== "weekly" && <option value="-1">{describeRepeat(repeat)}</option>}
           {REPEAT_PRESETS.map((p, i) => (
@@ -235,7 +220,7 @@ function SeriesEditor({ series, onDone }: { series: Series; onDone: () => void }
             </option>
           ))}
           <option value="weekly">{t("library.onWeekdays")}</option>
-        </select>
+        </Select>
       </label>
       {repeat.kind === "weekly" && (
         <div className="flex gap-1" role="group" aria-label={t("library.daysOfWeek")}>
@@ -272,20 +257,9 @@ function SeriesEditor({ series, onDone }: { series: Series; onDone: () => void }
 
 // ---------------------------------------------------------------- library
 
-export function Library() {
-  return (
-    <>
-      <Tags />
-      <Templates />
-      <Signatures />
-      <Sets />
-    </>
-  );
-}
-
 const COLORS = ["#2563eb", "#16a34a", "#d97706", "#db2777", "#7c3aed", "#0891b2", "#52525b"];
 
-function Tags() {
+export function Tags() {
   const { postsChanged } = useStore();
   const { items, error, reload, setError } = useList(api.listTags);
   const [name, setName] = useState("");
@@ -301,7 +275,7 @@ function Tags() {
     }
   };
   return (
-    <Section title={t("librarySettings.tagsTitle")} description={t("librarySettings.tagsDescription")}>
+    <SettingsSection description={t("librarySettings.tagsDescription")}>
       {error && <ErrorNote message={error} />}
       <ul>
         {(items ?? []).map((tag: Tag) => (
@@ -374,7 +348,7 @@ function Tags() {
           {t("librarySettings.addTag")}
         </Button>
       </form>
-    </Section>
+    </SettingsSection>
   );
 }
 
@@ -427,12 +401,11 @@ function NamedTextForm({
   );
 }
 
-function Templates() {
+export function Templates() {
   const { items, error, reload } = useList(api.listTemplates);
   const [open, setOpen] = useState<Template | "new" | null>(null);
   return (
-    <Section
-      title={t("librarySettings.templatesTitle")}
+    <SettingsSection
       description={t("librarySettings.templatesDescription")}
       action={
         <Button size="sm" onClick={() => setOpen("new")}>
@@ -487,7 +460,7 @@ function Templates() {
         )}
       </ul>
       {items?.length === 0 && open !== "new" && <p className="text-muted">{t("librarySettings.noTemplates")}</p>}
-    </Section>
+    </SettingsSection>
   );
 }
 
@@ -497,10 +470,10 @@ function SignatureExtra({ channelId, autoAdd, onChange }: { channelId: string | 
     <>
       <label className="flex flex-col gap-1.5">
         <span className="text-[13px] font-medium">{t("librarySettings.for")}</span>
-        <select
+        <Select
           value={channelId ?? ""}
           onChange={(e) => onChange({ channelId: e.target.value || null, autoAdd })}
-          className="h-8 rounded-btn border border-line-strong bg-field px-1.5 outline-none focus:border-ink"
+          className="h-8"
         >
           <option value="">{t("librarySettings.everyChannelOption")}</option>
           {(channels ?? []).map((c) => (
@@ -508,7 +481,7 @@ function SignatureExtra({ channelId, autoAdd, onChange }: { channelId: string | 
               {c.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <Toggle
         checked={autoAdd}
@@ -520,7 +493,7 @@ function SignatureExtra({ channelId, autoAdd, onChange }: { channelId: string | 
   );
 }
 
-function Signatures() {
+export function Signatures() {
   const { channel } = useStore();
   const { items, error, reload } = useList(api.listSignatures);
   const [open, setOpen] = useState<Signature | "new" | null>(null);
@@ -542,8 +515,7 @@ function Signatures() {
     />
   );
   return (
-    <Section
-      title={t("librarySettings.signaturesTitle")}
+    <SettingsSection
       description={t("librarySettings.signaturesDescription")}
       action={
         <Button size="sm" onClick={() => start("new")}>
@@ -585,15 +557,15 @@ function Signatures() {
         )}
       </ul>
       {items?.length === 0 && open !== "new" && <p className="text-muted">{t("librarySettings.noSignatures")}</p>}
-    </Section>
+    </SettingsSection>
   );
 }
 
-function Sets() {
+export function Sets() {
   const { channel } = useStore();
   const { items, error, reload } = useList(api.listSets);
   return (
-    <Section title={t("librarySettings.setsTitle")} description={t("librarySettings.setsDescription")}>
+    <SettingsSection description={t("librarySettings.setsDescription")}>
       {error && <ErrorNote message={error} />}
       <ul>
         {(items ?? []).map((s: PostSet) => (
@@ -619,6 +591,6 @@ function Sets() {
         ))}
       </ul>
       {items?.length === 0 && <p className="text-muted">{t("librarySettings.noSets")}</p>}
-    </Section>
+    </SettingsSection>
   );
 }

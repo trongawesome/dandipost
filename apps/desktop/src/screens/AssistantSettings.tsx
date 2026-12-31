@@ -220,9 +220,8 @@ export function AssistantSettings() {
   });
 
   return (
-    <section className="pb-8">
-      <h2 className="font-medium">{t("settings.assistants.title")}</h2>
-      <p className="mt-1 text-muted">{t("settings.assistants.description")}</p>
+    <section>
+      <p className="text-muted">{t("settings.assistants.description")}</p>
       <div className="mt-4">
         {error && <ErrorNote message={error} onRetry={start} />}
         {!report && !error && <Spinner />}

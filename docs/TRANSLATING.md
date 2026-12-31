@@ -4,7 +4,7 @@ Dandipost's desktop app speaks English and 14 other languages: Arabic, Bengali, 
 
 **Every translation except English was made by a language model and has not been read by a native speaker yet.** Each file says so in its first line: `"_status": "machine-translated, not reviewed by a native speaker"`. Corrections are very welcome, small or large.
 
-People pick the language in **Settings → Appearance → Language**. "Match system" (the default) uses the first language in the computer's list that Dandipost has, and English otherwise.
+People pick the language in **Settings → Language**. "Match system" (the default) uses the first language in the computer's list that Dandipost has, and English otherwise.
 
 ## Where the words are
 
@@ -39,7 +39,7 @@ A catalogue is one JSON object. Each key maps to a text:
 
 1. Edit the text in `apps/desktop/src/i18n/locales/<code>.json`. Don't change keys.
 2. Check it: `cd apps/desktop && pnpm test`. The test fails if a key is missing or extra, a placeholder is lost or renamed, or a plural form your language needs is missing.
-3. Look at it in the app: `pnpm dev`, open http://localhost:1420, pick the language in Settings → Appearance. The browser preview has sample data.
+3. Look at it in the app: `pnpm dev`, open http://localhost:1420, pick the language in Settings → Language. The browser preview has sample data.
 4. When a native speaker has read the whole file, change `_status` to `"reviewed by a native speaker"` (you may add a date or name after it).
 
 ## Adding a language

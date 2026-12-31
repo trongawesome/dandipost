@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { ChannelPane, Rail, TitleBar } from "./components/Sidebar";
-import { ErrorNote, Spinner, ToastProvider } from "./components/ui";
-import { StoreProvider, navigate, useRoute, useStore } from "./lib/store";
+import { ChannelPane, IS_MAC, Rail, TitleBar } from "./components/Sidebar";
+import { ErrorNote, Spinner, ToastProvider, isModalOpen } from "./components/ui";
+import { StoreProvider, navigate, useRoute, useStore, type Route } from "./lib/store";
 import { onOpenRequest } from "./lib/api";
 import { Analytics } from "./screens/Analytics";
 import { Calendar, type ComposerRequest } from "./screens/Calendar";
@@ -10,7 +10,7 @@ import { Composer } from "./screens/Composer";
 import { FirstRun, FirstRunAi, useAiStep } from "./screens/FirstRun";
 import { Media } from "./screens/Media";
 import { Assistant } from "./screens/Assistant";
-import { Settings } from "./screens/Settings";
+import { SettingsPanel } from "./screens/SettingsPanel";
 import { WorkspaceSwitchHost } from "./components/WorkspaceSwitcher";
 import { UpdateHost } from "./components/Update";
 import { WhatsNewHost } from "./components/WhatsNew";
@@ -19,7 +19,10 @@ import { requestSwitch } from "./lib/workspaceApi";
 import { t } from "./i18n";
 
 function Shell() {
-  const route = useRoute();
+  const address = useRoute();
+  // Settings is a panel over the page the person was on, so that page stays.
+  const [route, setPage] = useState<Exclude<Route, { name: "settings" }>>(address.name === "settings" ? { name: "calendar" } : address);
+  if (address.name !== "settings" && address !== route) setPage(address);
   const { channels, loadError, reloadChannels } = useStore();
   const [channelFilter, setChannelFilter] = useState<string | null>(null);
   const [composer, setComposer] = useState<ComposerRequest | null>(null);
@@ -34,7 +37,7 @@ function Shell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.key.toLowerCase() !== "n" || e.metaKey || e.ctrlKey || e.altKey || composer) return;
+      if (e.key.toLowerCase() !== "n" || e.metaKey || e.ctrlKey || e.altKey || composer || isModalOpen()) return;
       if (t.closest("input, textarea, select, [contenteditable]")) return;
       if (!channels?.length) return;
       // Otherwise the "n" lands in the new post's text box.
@@ -44,6 +47,17 @@ function Shell() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [composer, channels]);
+
+  // ⌘, (Ctrl+, elsewhere) opens Settings, unless something else is open over the page.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "," || e.altKey || e.shiftKey || !(IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return;
+      e.preventDefault();
+      if (!composer && !isModalOpen()) navigate({ name: "settings" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [composer]);
 
   // A click on a desktop notification: open the post, or the page it is about.
   useEffect(
@@ -100,9 +114,6 @@ function Shell() {
           />
         );
         break;
-      case "settings":
-        main = <Settings tab={route.tab} />;
-        break;
     }
   }
 
@@ -120,7 +131,7 @@ function Shell() {
     <div className="flex h-full flex-col">
       <TitleBar title={pageTitle} onNewPost={channels?.length ? () => setComposer({}) : undefined} />
       <div className="flex min-h-0 flex-1">
-        <Rail route={route} onCalendar={() => setChannelFilter(null)} />
+        <Rail route={address} onCalendar={() => setChannelFilter(null)} />
         <div data-glass-sheet="" className="me-frame mb-frame flex min-w-0 flex-1 overflow-hidden rounded-sheet bg-surface shadow-sheet">
           {showChannels && <ChannelPane channelFilter={channelFilter} onChannelFilter={setChannelFilter} />}
           <main className="flex min-w-0 flex-1 flex-col">
@@ -129,6 +140,7 @@ function Shell() {
           </main>
         </div>
       </div>
+      {address.name === "settings" && channels && <SettingsPanel route={address} onClose={() => navigate(route)} />}
       {composer && <Composer key={composer.postId ?? composer.setId ?? "new"} request={composer} onClose={() => setComposer(null)} onOpen={setComposer} />}
       <WorkspaceSwitchHost editorOpen={!!composer} />
       <UpdateHost editorOpen={!!composer} />

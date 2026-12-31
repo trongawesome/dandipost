@@ -302,7 +302,7 @@ function StepCheck({ check, bucket }: { check: GuideCheck; bucket: BucketCheck }
   if (check === "bucket_domain_done") return null;
   if (check === "bucket_domain_copy") return domain ? <CopyBox value={domain} label={t("guide.check.copyDomain")} /> : null;
   const settings = (
-    <a href={routeHref({ name: "settings", tab: "media-hosting" })} className="text-ink underline underline-offset-2">
+    <a href={routeHref({ name: "settings", setting: "media-hosting" })} className="text-ink underline underline-offset-2">
       {t("guide.check.openSettings")}
     </a>
   );

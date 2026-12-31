@@ -1,188 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+// The forms of three settings: the sign-in page, media hosting and About.
+// They open inside their rows in the panel (SettingsPanel).
+
+import { useEffect, useRef, useState } from "react";
 import { Tick02Icon } from "../components/icons";
 import * as api from "../lib/api";
-import { routeHref, useStore, type SettingsTab as Tab } from "../lib/store";
+import { useStore } from "../lib/store";
 import type { StorageSettings } from "../lib/types";
-import { Library, RecurringPosts } from "./LibrarySettings";
-import { AiSettingsTab } from "./AiSettings";
-import { AppearanceSettings } from "./AppearanceSettings";
-import { AssistantSettings } from "./AssistantSettings";
-import { TerminalCommandSettings } from "./TerminalCommandSettings";
-import { NotificationSettings } from "./NotificationSettings";
-import { Automation } from "./AutomationSettings";
-import { LinkSettings } from "./LinkSettings";
-import { RelaySettings } from "./RelaySettings";
-import { SyncSettings } from "./SyncSettings";
-import { UpdateSettings } from "./UpdateSettings";
-import { WorkspaceSettings, useWorkspaceScope } from "./WorkspaceSettings";
-import { Button, ErrorNote, PageHeader, Spinner, TextField, Toggle, useToast } from "../components/ui";
-import { useUpdate } from "../lib/updateApi";
+import { SettingsSection } from "./SettingsSection";
+import { UpdateStatus } from "./UpdateSettings";
+import { Button, ErrorNote, Spinner, TextField, useToast } from "../components/ui";
 import { errorText, t, tr } from "../i18n";
-
-const TABS: Tab[] = ["general", "recurring", "library", "media-hosting", "relay", "sync", "ai", "automation", "links", "assistants", "appearance", "notifications", "workspaces", "about"];
-
-/** A tab's name in the side list. */
-const tabLabel = (tab: Tab): string => t(`settings.tab.${tab}`);
-
-export function Settings({ tab }: { tab: Tab }) {
-  const scope = useWorkspaceScope();
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title={t("settings.title")} description={scope} />
-      <div className="flex min-h-0 flex-1">
-        <nav aria-label={t("settings.sectionsLabel")} className="w-[180px] shrink-0 border-e border-line px-3 py-page">
-          {TABS.map((id) => (
-            <a
-              key={id}
-              href={routeHref({ name: "settings", tab: id })}
-              aria-current={tab === id ? "page" : undefined}
-              className={`flex min-h-8 items-center rounded-btn px-3 py-1.5 leading-[1.3] ${tab === id ? "bg-hover font-medium" : "text-ink-soft hover:bg-hover"}`}
-            >
-              {tabLabel(id)}
-            </a>
-          ))}
-        </nav>
-        {/* Forms take 8 of the page's 12 columns, from the start edge. */}
-        <div className="scroll-quiet @container min-h-0 flex-1 overflow-y-auto">
-          <div className="page grid-12">
-          <div className="col-span-12 @3xl:col-span-8">
-            {tab === "general" && <General />}
-            {tab === "recurring" && <RecurringPosts />}
-            {tab === "library" && <Library />}
-            {tab === "media-hosting" && <MediaHosting />}
-            {tab === "relay" && <RelaySettings />}
-            {tab === "sync" && <SyncSettings />}
-            {tab === "ai" && <AiSettingsTab />}
-            {tab === "automation" && <Automation />}
-            {tab === "links" && <LinkSettings />}
-            {tab === "assistants" && (
-              <>
-                <AssistantSettings />
-                <TerminalCommandSettings />
-              </>
-            )}
-            {tab === "appearance" && <AppearanceSettings />}
-            {tab === "notifications" && <NotificationSettings />}
-            {tab === "workspaces" && <WorkspaceSettings />}
-            {tab === "about" && <About />}
-          </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="border-b border-line pb-8 not-first:pt-8 last:border-b-0">
-      <h2 className="font-medium">{title}</h2>
-      {description && <p className="mt-1 text-muted">{description}</p>}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
-
-function General() {
-  // Open at login: the autostart plugin inside Tauri.
-  const [launch, setLaunch] = useState<boolean | null>(null);
-  const [launchError, setLaunchError] = useState<string | null>(null);
-  useEffect(() => {
-    api
-      .getLaunchAtLogin()
-      .then(setLaunch)
-      .catch((e: Error) => setLaunchError(t("settings.general.launchReadError", { error: errorText(e) })));
-  }, []);
-  const changeLaunch = async (on: boolean) => {
-    const before = launch;
-    setLaunch(on);
-    setLaunchError(null);
-    try {
-      await api.setLaunchAtLogin(on);
-    } catch (e) {
-      setLaunch(before);
-      setLaunchError(t("settings.general.launchChangeError", { error: errorText(e) }));
-    }
-  };
-  // The late window lives in core, where the scheduler reads it.
-  const [lateWindow, setLateWindow] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    api.lateWindowMinutes().then(setLateWindow).catch((e: Error) => setError(errorText(e)));
-  }, []);
-  const changeLateWindow = async (minutes: number) => {
-    const before = lateWindow;
-    setLateWindow(minutes);
-    setError(null);
-    try {
-      await api.setLateWindowMinutes(minutes);
-    } catch (e) {
-      setLateWindow(before);
-      setError(errorText(e));
-    }
-  };
-  const choices = [5, 10, 15, 30, 60, 120];
-  if (lateWindow !== null && !choices.includes(lateWindow)) choices.push(lateWindow);
-  choices.sort((a, b) => a - b);
-  return (
-    <>
-      <Section
-        title={t("settings.general.lateTitle")}
-        description={t("settings.general.lateDescription")}
-      >
-        <label htmlFor="late-threshold" className="font-medium">
-          {t("settings.general.lateAsk")}
-        </label>
-        <div className="mt-2 flex items-center gap-2">
-          <select
-            id="late-threshold"
-            value={lateWindow ?? ""}
-            disabled={lateWindow === null}
-            onChange={(e) => void changeLateWindow(Number(e.target.value))}
-            className="h-8 rounded-btn border border-line-strong bg-field px-2 outline-none focus:border-ink"
-          >
-            {lateWindow === null && <option value="">{t("common.loading")}</option>}
-            {choices.map((m) => (
-              <option key={m} value={m}>
-                {m % 60 === 0 ? t("settings.general.hours", { count: m / 60 }) : t("settings.general.minutes", { count: m })}
-              </option>
-            ))}
-          </select>
-          <span className="text-muted">{t("settings.general.lateSuffix")}</span>
-        </div>
-        {error && (
-          <div className="mt-2">
-            <ErrorNote message={error} />
-          </div>
-        )}
-      </Section>
-      <Section title={t("updates.settings.title")}>
-        <UpdateSettings />
-      </Section>
-      <Section title={t("settings.general.startUpTitle")}>
-        <Toggle
-          label={t("settings.general.openAtLogin")}
-          description={t("settings.general.openAtLoginDescription")}
-          checked={!!launch}
-          disabled={launch === null}
-          onChange={(v) => void changeLaunch(v)}
-        />
-        {launchError && (
-          <div className="mt-2">
-            <ErrorNote message={launchError} />
-          </div>
-        )}
-      </Section>
-      <SignInPage />
-    </>
-  );
-}
 
 /** The built-in address (oauth::DEFAULT_SIGN_IN_PAGE_URL in the core). */
 const BUILT_IN_SIGN_IN_PAGE = "https://dandipost.com/oauth/";
 
 /** Advanced: the https:// page LinkedIn, Facebook, Instagram and Threads send the browser back to. */
-function SignInPage() {
+export function SignInPage() {
   const toast = useToast();
   // The connect screens read the address from ProviderInfo.oauth: refetch it after a change.
   // postsVersion moves on every change, including one made outside the app (the CLI).
@@ -229,10 +62,7 @@ function SignInPage() {
   };
   const changed = current !== undefined && draft.trim() !== (current ?? "") && !!draft.trim();
   return (
-    <Section
-      title={t("settings.signInPage.title")}
-      description={t("settings.signInPage.description")}
-    >
+    <SettingsSection description={t("settings.signInPage.description")}>
       {current === undefined && !error ? (
         <Spinner />
       ) : (
@@ -284,13 +114,13 @@ function SignInPage() {
           </div>
         </form>
       )}
-    </Section>
+    </SettingsSection>
   );
 }
 
 const EMPTY_STORAGE: StorageSettings = { endpoint: "", region: "", bucket: "", accessKey: "", secretKey: "", publicUrl: "" };
 
-function MediaHosting() {
+export function MediaHosting() {
   const toast = useToast();
   // Moves on every change, including a bucket saved or cleared with the CLI.
   const { postsVersion } = useStore();
@@ -384,10 +214,7 @@ function MediaHosting() {
   };
 
   return (
-    <Section
-      title={t("settings.mediaHosting.title")}
-      description={t("settings.mediaHosting.description")}
-    >
+    <SettingsSection description={t("settings.mediaHosting.description")}>
       {loadError ? (
         <ErrorNote message={loadError} />
       ) : saved === undefined ? (
@@ -481,18 +308,16 @@ function MediaHosting() {
           )}
         </form>
       )}
-    </Section>
+    </SettingsSection>
   );
 }
 
-function About() {
-  const update = useUpdate();
+export function About() {
   return (
     <>
-      <Section title="Dandipost">
-        <dl className="grid grid-cols-[120px_1fr] gap-y-2">
-          <dt className="text-muted">{t("settings.about.version")}</dt>
-          <dd>{update?.current}</dd>
+      <SettingsSection>
+        <UpdateStatus />
+        <dl className="mt-5 grid grid-cols-[120px_1fr] gap-y-2">
           <dt className="text-muted">{t("settings.about.licence")}</dt>
           <dd>GNU Affero General Public License v3.0 (AGPL-3.0)</dd>
           <dt className="text-muted">{t("settings.about.data")}</dt>
@@ -500,8 +325,8 @@ function About() {
           <dt className="text-muted">{t("settings.about.mode")}</dt>
           <dd>{api.inTauri ? t("settings.about.desktopApp") : t("settings.about.browserPreview")}</dd>
         </dl>
-      </Section>
-      <Section title={t("settings.about.creditsTitle")}>
+      </SettingsSection>
+      <SettingsSection title={t("settings.about.creditsTitle")}>
         <p className="text-ink-soft">
           {tr("settings.about.credits", {
             postiz: (
@@ -525,7 +350,7 @@ function About() {
             ),
           })}
         </p>
-      </Section>
+      </SettingsSection>
     </>
   );
 }

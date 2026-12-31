@@ -123,8 +123,7 @@ export function LinkSettings() {
   return (
     <div className="flex flex-col gap-6">
       <section>
-        <h2 className="font-medium">{t("links.title")}</h2>
-        <p className="mt-1 text-muted">
+        <p className="text-muted">
           {t("links.description")}
         </p>
         {saved && (

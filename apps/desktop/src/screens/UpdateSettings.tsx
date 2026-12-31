@@ -1,16 +1,16 @@
-// Settings → General → Updates: the switch, and one row with this version and
-// where the update is. Nothing here opens the alert.
+// Settings → About: this version and where the update is. Nothing here opens
+// the alert. The switch is a row of its own (SettingsPanel, "updates").
 
 import { useState } from "react";
 import { DOWNLOAD_PAGE, UpdateBar, say, updateDetail } from "../components/Update";
-import { Button, ErrorNote, Toggle } from "../components/ui";
+import { Button, ErrorNote } from "../components/ui";
 import { openExternal } from "../lib/api";
-import { checkForUpdate, requestRestart, setUpdateAutomatic, useUpdate } from "../lib/updateApi";
+import { checkForUpdate, requestRestart, useUpdate } from "../lib/updateApi";
 import { settingsWords, updateContent } from "../lib/updateWords";
 import { errorText, t, tr } from "../i18n";
 import { relativeTime } from "../i18n/format";
 
-export function UpdateSettings() {
+export function UpdateStatus() {
   const view = useUpdate();
   const [error, setError] = useState<string | null>(null);
   if (!view) return null;
@@ -37,7 +37,6 @@ export function UpdateSettings() {
   const line = words ? say(words) : content ? updateDetail(content) : view.lastCheckedAt && t("updates.settings.lastChecked", { when: relativeTime(new Date(view.lastCheckedAt)) });
   return (
     <div className="flex flex-col gap-5">
-      <Toggle label={t("updates.settings.automatic")} description={view.access === "free" ? t("updates.settings.automaticDescription") : undefined} checked={view.automatic} onChange={(on) => attempt(setUpdateAutomatic(on))} />
       <div>
         <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <p className="font-medium">{t("updates.settings.version", { version: view.current })}</p>

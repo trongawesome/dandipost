@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Cancel01Icon, Image01Icon, Loading03Icon, Tick02Icon, Video01Icon, ViewIcon, ViewOffSlashIcon } from "./icons";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
+import { ArrowDown01Icon, Cancel01Icon, Image01Icon, Loading03Icon, Tick02Icon, Video01Icon, ViewIcon, ViewOffSlashIcon } from "./icons";
 import type { Channel, PostStatus } from "../lib/types";
 import { PlatformMark } from "../lib/platforms";
 import { isTestArea } from "../lib/pinterest";
@@ -156,6 +156,31 @@ export function Modal({
   className?: string;
   staysOnOutsideClick?: boolean;
 }) {
+  const ref = useDialogLayer(onClose);
+
+  return (
+    <div
+      className="anim-fade fixed inset-0 z-40 flex items-center justify-center bg-scrim p-12"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !staysOnOutsideClick) onClose();
+      }}
+    >
+      <div
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        className={`anim-pop flex max-h-full flex-col overflow-hidden rounded-dialog bg-elevated shadow-dialog outline-none ${className}`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** What every dialog does: takes the focus and gives it back, keeps Tab inside, and closes on Escape when it is the top one. */
+export function useDialogLayer(onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -201,25 +226,7 @@ export function Modal({
     };
   }, []);
 
-  return (
-    <div
-      className="anim-fade fixed inset-0 z-40 flex items-center justify-center bg-scrim p-12"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !staysOnOutsideClick) onClose();
-      }}
-    >
-      <div
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        tabIndex={-1}
-        className={`anim-pop flex max-h-full flex-col overflow-hidden rounded-dialog bg-elevated shadow-dialog outline-none ${className}`}
-      >
-        {children}
-      </div>
-    </div>
-  );
+  return ref;
 }
 
 export function ModalHeader({ title, onClose, children }: { title: string; onClose: () => void; children?: ReactNode }) {
@@ -311,18 +318,26 @@ export function Toggle({
         </label>
         {description && <p className="mt-0.5 text-muted">{description}</p>}
       </div>
-      <button
-        id={id}
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${checked ? "bg-switch-on" : "bg-track"}`}
-      >
-        <span className={`absolute top-0.5 start-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ease-[var(--ease-snap)] ${checked ? "translate-x-4 rtl:-translate-x-4" : ""}`} />
-      </button>
+      <Switch id={id} checked={checked} disabled={disabled} onChange={onChange} className="mt-0.5" />
     </div>
+  );
+}
+
+/** The switch alone. Name it with `label`, or with a <label> for its `id`. */
+export function Switch({ id, checked, onChange, label, disabled, className = "" }: { id?: string; checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean; className?: string }) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${checked ? "bg-switch-on" : "bg-track"} ${className}`}
+    >
+      <span className={`absolute top-0.5 start-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ease-[var(--ease-snap)] ${checked ? "translate-x-4 rtl:-translate-x-4" : ""}`} />
+    </button>
   );
 }
 
@@ -543,5 +558,15 @@ export function PageHeader({ title, count, description, children }: { title: str
       </div>
       {children}
     </header>
+  );
+}
+
+/** A dropdown: the system's own list, with an arrow that has the same room as the text. `className` sizes the field. */
+export function Select({ className = "h-9", ...props }: ComponentProps<"select">) {
+  return (
+    <span className={`relative inline-flex min-w-0 ${className}`}>
+      <select {...props} className="h-full w-full min-w-0 appearance-none truncate rounded-btn border border-line-strong bg-field ps-3 pe-8 outline-none focus:border-ink disabled:opacity-50" />
+      <ArrowDown01Icon size={14} className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
+    </span>
   );
 }

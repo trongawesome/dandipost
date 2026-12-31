@@ -44,7 +44,7 @@ export function ShortenLinksOption({ checked, onChange, hasLinks, onLeave }: { c
                 className="text-ink underline underline-offset-2"
                 onClick={(e) => {
                   e.preventDefault();
-                  onLeave(() => navigate({ name: "settings", tab: "links" }));
+                  onLeave(() => navigate({ name: "settings", setting: "links" }));
                 }}
               >
                 {t("linkOptions.setupLink")}

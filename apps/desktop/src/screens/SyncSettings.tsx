@@ -29,7 +29,7 @@ import { CopyBox, GuideLimits, GuideSteps, GuideTroubleshooting } from "../compo
 import { JoinForm } from "../components/SyncJoin";
 import { KeptActions, kindLabel, versionText } from "../components/SyncNotices";
 import { Button, ErrorNote, Modal, ModalHeader, Spinner, TextField, useToast } from "../components/ui";
-import { SettingsSection } from "./AppearanceSettings";
+import { SettingsSection } from "./SettingsSection";
 import { coreMessage, errorText, t } from "../i18n";
 import { formatList, formatNumber, relativeTime } from "../i18n/format";
 
@@ -61,7 +61,7 @@ function useSyncStatus(): { status: SyncStatus | null; error: unknown; reload: (
 
 export function SyncSettings() {
   const { status, error, reload } = useSyncStatus();
-  if (!status) return <SettingsSection title={t("sync.title")}>{error ? <ErrorNote message={errorText(error)} /> : <Spinner />}</SettingsSection>;
+  if (!status) return <SettingsSection>{error ? <ErrorNote message={errorText(error)} /> : <Spinner />}</SettingsSection>;
   if (!status.enabled)
     return (
       <>
@@ -122,8 +122,8 @@ function SetUp({ onOn }: { onOn: () => Promise<void> }) {
 
   const steps = relay && setupSteps(relay, bucket);
   const ready = !!steps?.every((s) => s.done);
-  const link = (tab: "relay" | "media-hosting", text: string) => (
-    <a href={routeHref({ name: "settings", tab })} className="text-ink underline underline-offset-2">
+  const link = (setting: "relay" | "media-hosting", text: string) => (
+    <a href={routeHref({ name: "settings", setting })} className="text-ink underline underline-offset-2">
       {text}
     </a>
   );
@@ -144,7 +144,6 @@ function SetUp({ onOn }: { onOn: () => Promise<void> }) {
 
   return (
     <SettingsSection
-      title={t("sync.title")}
       description={
         <>
           {t("sync.intro")} {t("sync.privacy")}
@@ -243,7 +242,7 @@ function Running({ status, reload }: { status: SyncStatus; reload: () => Promise
 
   return (
     <>
-      <SettingsSection title={t("sync.title")} description={stateLine(status)}>
+      <SettingsSection description={stateLine(status)}>
         <div className="flex flex-col gap-4">
           {(status.problem || error) && <ErrorNote message={coreMessage(status.problem, status.problemCoded) ?? error ?? ""} />}
           {blocked && (

@@ -99,7 +99,7 @@ export function WorkspaceSwitcher() {
           <div className="my-1 border-t border-line" />
           <a
             role="menuitem"
-            href={routeHref({ name: "settings", tab: "workspaces" })}
+            href={routeHref({ name: "settings", setting: "workspaces" })}
             onClick={() => setOpen(false)}
             className="flex h-8 items-center gap-2 rounded-btn px-2 text-ink-soft hover:bg-hover"
           >

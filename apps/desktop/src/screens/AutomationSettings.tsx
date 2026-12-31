@@ -1,42 +1,18 @@
 // Settings → Automation (additions 0.11): feeds that become posts,
 // webhooks that tell other apps what happened, and the local HTTP API.
 
+import { SettingsSection } from "./SettingsSection";
 import { useEffect, useState, type ReactNode } from "react";
 import { Copy01Icon, Delete02Icon, PencilEdit02Icon, RssIcon, Tick02Icon, WebhookIcon } from "../components/icons";
 import * as api from "../lib/api";
 import { useStore } from "../lib/store";
 import { PlatformMark } from "../lib/platforms";
 import type { Feed, FeedMode, LocalApiStatus, Webhook, WebhookDelivery, WebhookEvent } from "../lib/types";
-import { Button, ErrorNote, IconButton, Spinner, TextField, Toggle, useToast } from "../components/ui";
+import { Button, ErrorNote, IconButton, Select, Spinner, TextField, Toggle, useToast } from "../components/ui";
 import { coreMessage, errorText, t, tr } from "../i18n";
 import { formatDate, relativeTime } from "../i18n/format";
 
-export function Automation() {
-  return (
-    <>
-      <Feeds />
-      <Webhooks />
-      <LocalApi />
-    </>
-  );
-}
-
 // ---------------------------------------------------------------- shared bits
-
-function Section({ title, description, action, children }: { title: string; description?: ReactNode; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="border-b border-line pb-8 not-first:pt-8 last:border-b-0">
-      <div className="flex items-start gap-4">
-        <div className="flex-1">
-          <h2 className="font-medium">{title}</h2>
-          {description && <p className="mt-1 text-muted">{description}</p>}
-        </div>
-        {action}
-      </div>
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
 
 /** Loads a list, and again after any change (postsVersion moves then). */
 function useList<T>(load: () => Promise<T[]>) {
@@ -179,7 +155,7 @@ const NEW_FEED: FeedForm = {
   enabled: true,
 };
 
-function Feeds() {
+export function Feeds() {
   const toast = useToast();
   const { postsChanged } = useStore();
   const { items, error, reload, setError } = useList(api.feeds);
@@ -221,8 +197,7 @@ function Feeds() {
   };
 
   return (
-    <Section
-      title={t("automation.feed.title")}
+    <SettingsSection
       description={t("automation.feed.description")}
       action={
         !form && (
@@ -317,7 +292,7 @@ function Feeds() {
           ))}
         </ul>
       )}
-    </Section>
+    </SettingsSection>
   );
 }
 
@@ -394,17 +369,17 @@ function FeedEditor({ initial, onCancel, onSaved }: { initial: FeedForm; onCance
       </fieldset>
       <label className="flex items-center gap-2">
         <span className="font-medium">{t("automation.feed.checkEvery")}</span>
-        <select
+        <Select
           value={f.intervalMinutes}
           onChange={(e) => set("intervalMinutes", Number(e.target.value))}
-          className="h-8 rounded-btn border border-line-strong bg-field px-2 outline-none focus:border-ink"
+          className="h-8"
         >
           {intervals.map((m) => (
             <option key={m} value={m}>
               {intervalLabel(m)}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <p className="text-[12px] text-muted">{t("automation.feed.atMostFive")}</p>
       {error && <ErrorNote message={error} />}
@@ -485,7 +460,7 @@ function DeliveryLine({ d }: { d: WebhookDelivery }) {
   );
 }
 
-function Webhooks() {
+export function Webhooks() {
   const toast = useToast();
   const { items, error, reload, setError } = useList(api.webhooks);
   const [form, setForm] = useState<HookForm | null>(null);
@@ -537,8 +512,7 @@ function Webhooks() {
   };
 
   return (
-    <Section
-      title={t("automation.webhook.title")}
+    <SettingsSection
       description={t("automation.webhook.description")}
       action={
         !form && (
@@ -661,7 +635,7 @@ function Webhooks() {
           ))}
         </ul>
       )}
-    </Section>
+    </SettingsSection>
   );
 }
 
@@ -803,7 +777,7 @@ function HookEditor({ initial, onCancel, onSaved }: { initial: HookForm; onCance
 
 // ---------------------------------------------------------------- local API
 
-function LocalApi() {
+export function LocalApi() {
   const toast = useToast();
   const [status, setStatus] = useState<LocalApiStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -858,8 +832,7 @@ function LocalApi() {
   const address = status?.address ?? `http://127.0.0.1:${status?.port ?? 8765}`;
 
   return (
-    <Section
-      title={t("automation.api.title")}
+    <SettingsSection
       description={t("automation.api.description")}
     >
       {!status && !error ? (
@@ -914,6 +887,6 @@ function LocalApi() {
           </p>
         </div>
       )}
-    </Section>
+    </SettingsSection>
   );
 }

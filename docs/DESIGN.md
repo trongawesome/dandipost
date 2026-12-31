@@ -18,7 +18,14 @@ so light and dark both follow from that file.
   eight theme presets, at an intensity from 0 to 10 set with a dial
   (`src/lib/tint.ts`, `components/WindowColour.tsx`). It sets `window`,
   `window-bg`, the accent family, and the sheet: the window shows through it as through Dia's content layer (white at 80%, dark at 60%), mixed to a solid colour so fields and cards on it match. Pick it in
-  Settings → Appearance.
+  Settings → Window colour.
+- **Settings**: a glass panel over the current page (`screens/SettingsPanel.tsx`),
+  not a page. One list: each setting is a row under a group label, with an
+  icon, its name, at most one short line, and its control on the right; one
+  that needs a form opens under its own row. Longer explanations go in the
+  form. The search reads names, short lines, values and those explanations, so
+  words worth finding belong there. ⌘, opens it; `#/settings/<setting>` opens
+  it at one setting (`SETTING_IDS` in `lib/store.tsx`).
 - **Glass** (macOS only): the window is see-through over the system's `menu`
   material (`sidebar` is flat grey in light mode; `popover` lets more through), under a wash of the window colour at 35% (`--glass-wash`), so the
   title bar, the rail and the gap round the sheet are frosted. From macOS 26,
