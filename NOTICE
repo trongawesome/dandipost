@@ -30,3 +30,9 @@ Copyright (c) 2026 Raphael Salaja, MIT License:
 Fonts in apps/desktop/public/fonts: Allo (Copyright 2026 Josh Puckett) and
 Inter (Copyright 2016 The Inter Project Authors), both under the SIL Open Font
 License 1.1 (apps/desktop/public/fonts/OFL.txt).
+
+Icons in apps/desktop/src/components/solar.ts: Solar icon set by 480 Design
+(https://www.figma.com/community/file/1166831539721848736), under the Creative
+Commons Attribution 4.0 International licence
+(https://creativecommons.org/licenses/by/4.0/). Changed: only the icons in use
+are included, and stroke widths are set by the app.

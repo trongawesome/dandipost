@@ -505,6 +505,20 @@ function About() {
             ),
           })}
         </p>
+        <p className="mt-2 text-ink-soft">
+          {tr("settings.about.iconCredits", {
+            solar: (
+              <a href="https://www.figma.com/community/file/1166831539721848736" target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                Solar
+              </a>
+            ),
+            licence: (
+              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                CC BY 4.0
+              </a>
+            ),
+          })}
+        </p>
       </Section>
     </>
   );
