@@ -1,12 +1,12 @@
-// Settings → Notifications (Additions 0.12): desktop notifications and,
-// with the person's own mail server, emails, for the same four events.
+// Settings → Desktop notifications and Settings → Email (Additions 0.12): the
+// same four events, on this computer or through the person's own mail server.
 
 import { useEffect, useState } from "react";
 import { Notification02Icon } from "../components/icons";
 import * as api from "../lib/api";
 import type { EmailSettings, NoticeKinds, NotificationSettings as Settings, SmtpSecurity } from "../lib/types";
-import { Button, ErrorNote, Modal, ModalHeader, Spinner, TextField, Toggle, useToast } from "../components/ui";
-import { SettingsSection } from "./AppearanceSettings";
+import { Button, ErrorNote, Modal, ModalHeader, Select, Spinner, TextField, Toggle, useToast } from "../components/ui";
+import { SettingsSection } from "./SettingsSection";
 import { errorText, t } from "../i18n";
 
 const KINDS = (): { key: keyof NoticeKinds; label: string; description: string }[] => [
@@ -29,39 +29,41 @@ const SECURITY: { value: SmtpSecurity; port: number }[] = [
 const securityLabel = (v: SmtpSecurity): string =>
   v === "starttls" ? t("notifications.email.securityStarttls") : v === "tls" ? t("notifications.email.securityTls") : t("notifications.email.securityNone");
 
-export function NotificationSettings() {
-  const toast = useToast();
-  const [settings, setSettings] = useState<Settings | null>(null);
+/** One side's switches. Both sides are saved together, so the other side is read again first. */
+function useKinds(side: "desktop" | "email") {
+  const [kinds, setKinds] = useState<NoticeKinds | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState<Settings | null>(null);
-  const [email, setEmail] = useState<EmailSettings | null | undefined>(undefined);
-
   useEffect(() => {
-    Promise.all([api.notificationSettings(), api.emailSettings()])
-      .then(([s, e]) => {
-        setSettings(s);
-        setEmail(e);
-      })
+    api
+      .notificationSettings()
+      .then((s) => setKinds(s[side]))
       .catch((e: Error) => setError(errorText(e)));
-  }, []);
-
-  const save = async (next: Settings) => {
-    const before = settings;
-    setSettings(next);
+  }, [side]);
+  const save = async (next: NoticeKinds) => {
+    const before = kinds;
+    setKinds(next);
     setError(null);
     try {
-      setSettings(await api.setNotificationSettings(next));
+      const now: Settings = await api.notificationSettings();
+      setKinds((await api.setNotificationSettings({ ...now, [side]: next }))[side]);
     } catch (e) {
-      setSettings(before);
+      setKinds(before);
       setError(errorText(e));
     }
   };
+  return { kinds, save, error, setError };
+}
 
-  const changeDesktop = (key: keyof NoticeKinds, on: boolean) => {
-    if (!settings) return;
-    const next = { ...settings, desktop: { ...settings.desktop, [key]: on } };
+export function NotificationSettings() {
+  const toast = useToast();
+  const { kinds, save, error, setError } = useKinds("desktop");
+  const [asking, setAsking] = useState<NoticeKinds | null>(null);
+
+  const change = (key: keyof NoticeKinds, on: boolean) => {
+    if (!kinds) return;
+    const next = { ...kinds, [key]: on };
     // The first one turned on: say what happens before the computer asks.
-    if (on && !anyOn(settings.desktop)) setAsking(next);
+    if (on && !anyOn(kinds)) setAsking(next);
     else void save(next);
   };
 
@@ -78,27 +80,21 @@ export function NotificationSettings() {
     }
   };
 
-  const changeEmail = (key: keyof NoticeKinds, on: boolean) => {
-    if (!settings) return;
-    void save({ ...settings, email: { ...settings.email, [key]: on } });
-  };
-
-  if (!settings) {
+  if (!kinds) {
     return error ? <ErrorNote message={error} /> : <Spinner />;
   }
 
   return (
     <>
       <SettingsSection
-        title={t("notifications.desktopTitle")}
         description={t("notifications.desktopDescription")}
       >
         <div className="flex flex-col gap-4">
           {KINDS().map((k) => (
-            <Toggle key={k.key} label={k.label} description={k.description} checked={settings.desktop[k.key]} onChange={(on) => changeDesktop(k.key, on)} />
+            <Toggle key={k.key} label={k.label} description={k.description} checked={kinds[k.key]} onChange={(on) => change(k.key, on)} />
           ))}
         </div>
-        {anyOn(settings.desktop) && (
+        {anyOn(kinds) && (
           <div className="mt-4">
             <Button
               size="sm"
@@ -117,28 +113,6 @@ export function NotificationSettings() {
           <div className="mt-3">
             <ErrorNote message={error} />
           </div>
-        )}
-      </SettingsSection>
-
-      <SettingsSection
-        title={t("notifications.email.title")}
-        description={t("notifications.email.description")}
-      >
-        {email === undefined ? (
-          <Spinner />
-        ) : (
-          <EmailForm
-            saved={email}
-            onSaved={(e) => setEmail(e)}
-            kinds={settings.email}
-            onKind={changeEmail}
-            onForget={async () => {
-              await api.clearEmailSettings();
-              setEmail(null);
-              if (anyOn(settings.email)) await save({ ...settings, email: { published: false, failed: false, attention: false, reconnect: false } });
-              toast(t("notifications.email.removedToast"));
-            }}
-          />
         )}
       </SettingsSection>
 
@@ -161,6 +135,43 @@ export function NotificationSettings() {
         </Modal>
       )}
     </>
+  );
+}
+
+export function EmailNoticeSettings() {
+  const toast = useToast();
+  const { kinds, save, error, setError } = useKinds("email");
+  const [email, setEmail] = useState<EmailSettings | null | undefined>(undefined);
+  useEffect(() => {
+    api
+      .emailSettings()
+      .then(setEmail)
+      .catch((e: Error) => setError(errorText(e)));
+  }, [setError]);
+  return (
+    <SettingsSection description={t("notifications.email.description")}>
+      {error && (
+        <div className="mb-3">
+          <ErrorNote message={error} />
+        </div>
+      )}
+      {email === undefined || !kinds ? (
+        !error && <Spinner />
+      ) : (
+        <EmailForm
+          saved={email}
+          onSaved={setEmail}
+          kinds={kinds}
+          onKind={(key, on) => void save({ ...kinds, [key]: on })}
+          onForget={async () => {
+            await api.clearEmailSettings();
+            setEmail(null);
+            if (anyOn(kinds)) await save({ published: false, failed: false, attention: false, reconnect: false });
+            toast(t("notifications.email.removedToast"));
+          }}
+        />
+      )}
+    </SettingsSection>
   );
 }
 
@@ -251,18 +262,18 @@ function EmailForm({
           <label htmlFor="smtp-security" className="text-[13px] font-medium">
             {t("notifications.email.security")}
           </label>
-          <select
+          <Select
             id="smtp-security"
             value={form.security}
             onChange={(e) => set({ security: e.target.value as SmtpSecurity, port: 0 })}
-            className="h-9 rounded-btn border border-line-strong bg-field px-2 outline-none focus:border-ink"
+            className="h-9"
           >
             {SECURITY.map((s) => (
               <option key={s.value} value={s.value}>
                 {securityLabel(s.value)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div className="w-[96px]">
           <TextField

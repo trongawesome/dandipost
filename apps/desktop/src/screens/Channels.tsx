@@ -899,7 +899,7 @@ function OwnKeys({
     tr("channels.setup.signInPageNote", {
       site,
       settings: (
-        <a href={routeHref({ name: "settings", tab: "general" })} className="underline underline-offset-2">
+        <a href={routeHref({ name: "settings", setting: "sign-in-page" })} className="underline underline-offset-2">
           {t("channels.setup.settingsLink")}
         </a>
       ),
@@ -1347,7 +1347,7 @@ function SignInPageOff({ info }: { info: ProviderInfo }) {
       {tr("channels.setup.signInPageOff", {
         site: signInSite(info),
         settings: (
-          <a href={routeHref({ name: "settings", tab: "general" })} className="font-medium underline underline-offset-2">
+          <a href={routeHref({ name: "settings", setting: "sign-in-page" })} className="font-medium underline underline-offset-2">
             {t("channels.setup.signInPageSettingsLink")}
           </a>
         ),

@@ -169,9 +169,8 @@ export function TerminalCommandSettings() {
   };
 
   return (
-    <section className="border-t border-line py-8">
-      <h2 className="font-medium">{t("settings.command.title")}</h2>
-      <p className="mt-1 text-muted">{t("settings.command.description")}</p>
+    <section>
+      <p className="text-muted">{t("settings.command.description")}</p>
       <div className="mt-4">
         {error && <ErrorNote message={error} onRetry={start} />}
         {!report && !error && <Spinner />}

@@ -318,7 +318,7 @@ function Conversation({
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-page">
         <h2 className="min-w-0 flex-1 truncate text-[14px] font-medium">{thread?.title || t("assistant.newConversation")}</h2>
         {info?.ready && (
-          <a href={routeHref({ name: "settings", tab: "ai" })} className="truncate text-[12px] text-muted hover:text-ink" title={t("assistant.changeAi")}>
+          <a href={routeHref({ name: "settings", setting: "ai" })} className="truncate text-[12px] text-muted hover:text-ink" title={t("assistant.changeAi")}>
             {info.model ? t("assistant.usingModel", { service: info.service ?? "", model: info.model }) : t("assistant.using", { service: info.service ?? "" })}
           </a>
         )}
@@ -331,7 +331,7 @@ function Conversation({
               <p className="font-medium">{t("assistant.setupTitle")}</p>
               <p className="text-muted">{t("assistant.setupBody")}</p>
               {info.problem && <p className="text-[12px] text-faint">{info.problem}</p>}
-              <Button variant="primary" onClick={() => navigate({ name: "settings", tab: "ai" })}>
+              <Button variant="primary" onClick={() => navigate({ name: "settings", setting: "ai" })}>
                 {t("assistant.setupAction")}
               </Button>
             </div>

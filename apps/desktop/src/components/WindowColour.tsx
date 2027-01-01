@@ -1,6 +1,6 @@
 // The window colour picker, after Dia's theme picker: a row of preset
 // swatches and a dial for how strongly the colour tints the window (0-10).
-// It sits in Settings → Appearance.
+// They are one row of the settings panel (WindowColourRow).
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { onTintChange, mix, setTintPref, tintColor, tintPref, TINT_MAX, TINTS, type Tint, type TintId } from "../lib/tint";
@@ -11,17 +11,6 @@ export function useTint(): [Tint, (t: Tint) => void] {
   const [tint, setTint] = useState<Tint>(tintPref);
   useEffect(() => onTintChange(() => setTint(tintPref())), []);
   return [tint, setTintPref];
-}
-
-/** The swatches and the dial. */
-export function WindowColourPicker() {
-  const [tint, setTint] = useTint();
-  return (
-    <div className="flex w-[296px] flex-col items-stretch gap-3">
-      <Swatches value={tint.id} onChange={(id) => setTint({ ...tint, id })} />
-      <IntensityDial tint={tint} onChange={(intensity) => setTint({ ...tint, intensity })} />
-    </div>
-  );
 }
 
 // ---------------------------------------------------------------- swatches

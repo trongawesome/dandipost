@@ -450,6 +450,29 @@
 /* The What's New screen: a row opens to say what the feature does. */
 .whats-new-row { transition: grid-template-rows 300ms var(--ease-snap), opacity 200ms ease-out; }
 
+/* The settings panel's glass (SettingsPanel). */
+.settings-glass {
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--color-elevated) 82%, transparent);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  backdrop-filter: blur(36px) saturate(180%);
+  box-shadow: var(--shadow-dialog);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .settings-glass {
+    background: var(--color-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* An open setting is a grey tint over the glass, darker than the page's lines:
+   see-through ink stays darker than whatever it is drawn on. */
+.settings-form {
+  --color-line: color-mix(in srgb, var(--color-ink) 10%, transparent);
+  --color-line-strong: color-mix(in srgb, var(--color-ink) 16%, transparent);
+}
+
 /* A bar with no way to tell how far. */
 @keyframes update-moving {
   from { transform: translateX(-100%); }

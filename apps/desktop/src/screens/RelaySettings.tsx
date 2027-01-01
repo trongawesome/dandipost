@@ -2,6 +2,7 @@
 // own Cloudflare account (0.19). The token goes to the core, which keeps it
 // in the keychain; nothing here shows it again.
 
+import { SettingsSection } from "./SettingsSection";
 import { useEffect, useState, type ReactNode } from "react";
 import { LinkSquare02Icon, Tick02Icon } from "../components/icons";
 import * as api from "../lib/api";
@@ -11,16 +12,6 @@ import type { RelaySetupGuide, RelayStatus } from "../lib/types";
 import { Button, ErrorNote, Spinner, TextField, Toggle, useToast } from "../components/ui";
 import { coreMessage, errorText, t } from "../i18n";
 import { formatDate, formatNumber, relativeTime } from "../i18n/format";
-
-function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="border-b border-line pb-8 not-first:pt-8 last:border-b-0">
-      <h2 className="font-medium">{title}</h2>
-      {description && <div className="mt-1 text-muted">{description}</div>}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -69,9 +60,9 @@ export function RelaySettings() {
   );
 
   return (
-    <Section title={t("relay.title")} description={privacy}>
+    <SettingsSection description={privacy}>
       {loadError ? <ErrorNote message={loadError} /> : !status ? <Spinner /> : status.setUp ? <RelayRunning status={status} onStatus={setStatus} /> : <RelaySetup guide={guide} onStatus={setStatus} />}
-    </Section>
+    </SettingsSection>
   );
 }
 

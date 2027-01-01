@@ -804,7 +804,7 @@ export function Composer({ request, onClose, onOpen }: { request: ComposerReques
                       setReplies(posts.slice(1).map((p) => newReply(p)));
                     }}
                     onPicture={(m) => setMedia((ms) => [...ms, toRef(m)])}
-                    onOpenSettings={() => requestClose(() => navigate({ name: "settings", tab: "ai" }))}
+                    onOpenSettings={() => requestClose(() => navigate({ name: "settings", setting: "ai" }))}
                   />
                 )}
 
@@ -902,7 +902,7 @@ export function Composer({ request, onClose, onOpen }: { request: ComposerReques
                         className="font-medium text-ink underline underline-offset-2"
                         onClick={(e) => {
                           e.preventDefault();
-                          requestClose(() => navigate({ name: "settings", tab: "media-hosting" }));
+                          requestClose(() => navigate({ name: "settings", setting: "media-hosting" }));
                         }}
                       >
                         {t("composer.setUpHosting")}

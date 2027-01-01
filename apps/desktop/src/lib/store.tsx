@@ -165,10 +165,17 @@ export type Route =
   | { name: "analytics"; channel?: string; post?: string }
   /** `options`: sign-in choices to turn on at the start (`OAuthInfo.optionalScopes` keys). */
   | { name: "channel-setup"; provider: string; reconnect?: string; options?: string[] }
-  | { name: "settings"; tab: SettingsTab };
+  /** The settings panel, over the page before it; `setting`: open at that one. */
+  | { name: "settings"; setting?: SettingId };
 
-export type SettingsTab = "general" | "recurring" | "library" | "media-hosting" | "relay" | "sync" | "ai" | "automation" | "links" | "assistants" | "appearance" | "notifications" | "workspaces" | "about";
-const SETTINGS_TABS: SettingsTab[] = ["general", "recurring", "library", "media-hosting", "relay", "sync", "ai", "automation", "links", "assistants", "appearance", "notifications", "workspaces", "about"];
+const SETTING_IDS = [
+  "open-at-login", "late-posts", "language", "time-zone", "updates", "sign-in-page", "theme", "window-colour", "text-size", "notifications", "email",
+  "recurring", "tags", "templates", "signatures", "sets", "links", "ai", "ai-pictures",
+  "relay", "media-hosting",
+  "assistants", "command", "feeds", "webhooks", "local-api",
+  "workspaces", "sync", "about",
+] as const;
+export type SettingId = (typeof SETTING_IDS)[number];
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -189,10 +196,8 @@ export function parseHash(hash: string): Route {
         return { name: "channel-setup", provider: parts[2], reconnect, options };
       }
       return { name: "channels" };
-    case "settings": {
-      const tab = SETTINGS_TABS.find((t) => t === parts[1]) ?? "general";
-      return { name: "settings", tab };
-    }
+    case "settings":
+      return { name: "settings", setting: SETTING_IDS.find((s) => s === parts[1]) };
     default:
       return { name: "calendar" };
   }
@@ -213,7 +218,7 @@ export function routeHref(r: Route): string {
     case "channel-setup":
       return `#/channels/add/${r.provider}${r.reconnect ? `/${r.reconnect}` : ""}${r.options?.length ? `/with/${r.options.join(",")}` : ""}`;
     case "settings":
-      return `#/settings/${r.tab}`;
+      return `#/settings${r.setting ? `/${r.setting}` : ""}`;
   }
 }
 

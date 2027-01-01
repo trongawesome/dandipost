@@ -84,7 +84,7 @@ export function Rail({ route, onCalendar }: { route: Route; onCalendar: () => vo
       <RailItem href={routeHref({ name: "channels" })} active={channelsActive} label={reconnect ? `${t("nav.channels")}: ${t("sidebar.needsReconnecting")}` : t("nav.channels")} icon={<AtIcon size={20} />} dot={reconnect} />
       <div className="flex-1" />
       <RailUpdate />
-      <RailItem href={routeHref({ name: "settings", tab: "general" })} active={route.name === "settings"} label={t("nav.settings")} icon={<Settings02Icon size={20} />} glass />
+      <RailItem href={routeHref({ name: "settings" })} active={route.name === "settings"} label={t("nav.settings")} icon={<Settings02Icon size={20} />} glass />
     </nav>
   );
 }

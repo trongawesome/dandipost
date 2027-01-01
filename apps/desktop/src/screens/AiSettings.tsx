@@ -25,7 +25,8 @@ import {
   type LocalServer,
   type ToolDetection,
 } from "../lib/aiTypes";
-import { Button, ErrorNote, Spinner, TextField, useToast } from "../components/ui";
+import { Button, ErrorNote, Select, Spinner, TextField, useToast } from "../components/ui";
+import { SettingsSection } from "./SettingsSection";
 import { errorText, t, tr, type MessageKey } from "../i18n";
 
 const ANTHROPIC_KEYS = "https://console.anthropic.com/settings/keys";
@@ -47,16 +48,6 @@ const APPLE_REASON: Record<AppleUnavailable, MessageKey> = {
   modelNotReady: "coreMsg.ai_apple_not_ready",
   unknown: "coreMsg.ai_apple_unknown",
 };
-
-function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="border-b border-line pb-8 not-first:pt-8 last:border-b-0">
-      <h2 className="font-medium">{title}</h2>
-      {description && <p className="mt-1 text-muted">{description}</p>}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
 
 function Outcome({ result }: { result: { ok: boolean; message: string } | null }) {
   if (!result) return null;
@@ -115,7 +106,8 @@ interface Form {
   toolModel: string;
 }
 
-export function AiSettingsTab() {
+/** The saved AI settings, read again after every change (postsVersion moves then). */
+function useAiSettings() {
   const { postsVersion } = useStore();
   const [saved, setSaved] = useState<AiSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -128,25 +120,30 @@ export function AiSettingsTab() {
       })
       .catch((e: Error) => setLoadError(errorText(e)));
   }, [postsVersion]);
+  return { saved, setSaved, loadError };
+}
 
+export function AiWritingSettings() {
+  const { saved, setSaved, loadError } = useAiSettings();
   return (
-    <>
-      <Section title={t("ai.writingTitle")} description={t("ai.writingDescriptionChoices")}>
-        {loadError ? <ErrorNote message={loadError} /> : !saved ? <Spinner /> : <TextForm saved={saved} onSaved={setSaved} />}
-      </Section>
-      {saved && (
-        <Section
-          title={t("ai.picturesTitle")}
-          description={
-            <>
-              {t("ai.picturesDescription")} {onThisComputer(saved.provider) ? t("ai.picturesTextOnly") : toolOf(saved.provider) ? t("ai.picturesToolKeyOnly") : ""}
-            </>
-          }
-        >
-          <ImageForm saved={saved} onSaved={setSaved} />
-        </Section>
-      )}
-    </>
+    <SettingsSection description={t("ai.writingDescriptionChoices")}>
+      {loadError ? <ErrorNote message={loadError} /> : !saved ? <Spinner /> : <TextForm saved={saved} onSaved={setSaved} />}
+    </SettingsSection>
+  );
+}
+
+export function AiPictureSettings() {
+  const { saved, setSaved, loadError } = useAiSettings();
+  return (
+    <SettingsSection
+      description={
+        <>
+          {t("ai.picturesDescription")} {saved && (onThisComputer(saved.provider) ? t("ai.picturesTextOnly") : toolOf(saved.provider) ? t("ai.picturesToolKeyOnly") : "")}
+        </>
+      }
+    >
+      {loadError ? <ErrorNote message={loadError} /> : !saved ? <Spinner /> : <ImageForm saved={saved} onSaved={setSaved} />}
+    </SettingsSection>
   );
 }
 
@@ -546,7 +543,7 @@ function TextForm({ saved, onSaved }: { saved: AiSettings; onSaved: (s: AiSettin
       <p className="text-[12px] text-muted">
         {tr("ai.assistantsLine", {
           link: (
-            <a href={routeHref({ name: "settings", tab: "assistants" })} className="text-ink underline underline-offset-2">
+            <a href={routeHref({ name: "settings", setting: "assistants" })} className="text-ink underline underline-offset-2">
               {t("settings.tab.assistants")}
             </a>
           ),
@@ -565,18 +562,18 @@ function TextForm({ saved, onSaved }: { saved: AiSettings; onSaved: (s: AiSettin
                 {t("ai.model")}
               </label>
               {server && server.models.length ? (
-                <select
+                <Select
                   id="ai-local-model"
                   value={form.localModel}
                   onChange={(e) => set("localModel")(e.target.value)}
-                  className="h-9 rounded-btn border border-line-strong bg-field px-2.5 outline-none focus:border-ink"
+                  className="h-9"
                 >
                   {server.models.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.loaded === false ? t("ai.modelNotLoaded", { model: m.id }) : m.id}
                     </option>
                   ))}
-                </select>
+                </Select>
               ) : (
                 <input
                   id="ai-local-model"
@@ -613,11 +610,11 @@ function TextForm({ saved, onSaved }: { saved: AiSettings; onSaved: (s: AiSettin
               <label htmlFor="ai-model" className="text-[13px] font-medium">
                 {t("ai.model")}
               </label>
-              <select
+              <Select
                 id="ai-model"
                 value={form.model}
                 onChange={(e) => set("model")(e.target.value)}
-                className="h-9 rounded-btn border border-line-strong bg-field px-2.5 outline-none focus:border-ink"
+                className="h-9"
               >
                 {saved.models.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -625,7 +622,7 @@ function TextForm({ saved, onSaved }: { saved: AiSettings; onSaved: (s: AiSettin
                   </option>
                 ))}
                 {!saved.models.some((m) => m.id === form.model) && <option value={form.model}>{form.model}</option>}
-              </select>
+              </Select>
               <p className="text-[12px] text-muted">{t("ai.modelHint")}</p>
             </div>
           </>

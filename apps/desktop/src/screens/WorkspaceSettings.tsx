@@ -7,7 +7,7 @@ import { createWorkspace, deleteWorkspace, requestSwitch, updateWorkspace, useWo
 import { WORKSPACE_COLORS, type Workspace, type WorkspaceColor, type WorkspaceInput } from "../lib/workspaceTypes";
 import { WorkspaceMark } from "../components/WorkspaceSwitcher";
 import { Button, ErrorNote, Modal, ModalHeader, Spinner, TextField, useToast } from "../components/ui";
-import { SettingsSection } from "./AppearanceSettings";
+import { SettingsSection } from "./SettingsSection";
 import { errorText, t, tr } from "../i18n";
 
 /** "For the Client A workspace…" under the Settings title once there are several workspaces. */
@@ -38,7 +38,6 @@ export function WorkspaceSettings() {
   return (
     <>
       <SettingsSection
-        title={t("workspaces.title")}
         description={t("workspaces.description")}
       >
         {!list ? (
